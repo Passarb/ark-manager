@@ -42,11 +42,18 @@ Discord OAuth2 (`identify` scope) handled by Pages Functions:
 | Route | Purpose |
 |---|---|
 | `GET /api/auth/login` | sets `ark_oauth_state`, redirects to Discord |
-| `GET /api/auth/callback` | validates state, exchanges code, checks the allow-list, sets signed `ark_session` (HMAC-SHA256, 7 days, HttpOnly/Secure/SameSite=Lax) |
-| `GET /api/auth/me` | `{ authenticated, user }` |
-| `POST`/`GET /api/auth/logout` | clears `ark_session` |
+| `GET /api/auth/callback` | validates state, exchanges code, checks the allow-list, sets signed `ark_session` (HMAC-SHA256, 7 days, HttpOnly/Secure/SameSite=Lax). If the Discord user is not allow-listed, clears `ark_session`, sets a 15-minute signed `ark_pending_user` cookie and redirects to `/?auth_error=not_allowed` |
+| `GET /api/auth/me` | `{ authenticated: true, user }`; or `{ authenticated: false, pendingApproval: true, pendingUser }` for a valid pending cookie (never grants access); or `{ authenticated: false }` |
+| `POST`/`GET /api/auth/logout` | clears `ark_session` and `ark_pending_user` |
 
-Environment variables (Cloudflare Pages, production + preview): `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET` (encrypted), `ALLOWED_DISCORD_IDS` (comma-separated), `SESSION_SECRET` (encrypted). Never commit real values.
+Environment variables (Cloudflare Pages, production + preview): `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET` (encrypted), `ALLOWED_DISCORD_IDS` (comma-separated), `SESSION_SECRET` (encrypted), optional `ALLOW_OPEN_SIGNUP`. Never commit real values.
+
+### Who can sign in
+
+- **Now (private beta):** `ALLOW_OPEN_SIGNUP` is unset/`false` and `ALLOWED_DISCORD_IDS` is just the owner's Discord User ID.
+- **Add tribemates:** append their Discord User IDs to `ALLOWED_DISCORD_IDS`, comma-separated, e.g. `ALLOWED_DISCORD_IDS=434196554757177354,111111111111111111,222222222222222222` (Cloudflare dashboard → Workers & Pages → `ark-manager` → Settings → Variables and Secrets, for Production and Preview; takes effect on the next deployment). A tribemate who isn't listed yet signs in with Discord and sees a **Private Beta · Access Pending** card with their Discord User ID and a **Copy ID** button, so they can send it to you.
+- **Open sign-ups to everyone later:** set `ALLOW_OPEN_SIGNUP=true` (or put `*` in `ALLOWED_DISCORD_IDS`). Any Discord account can then sign in.
+- `/api/auth/me` re-checks the allow-list on every request, so a user removed from `ALLOWED_DISCORD_IDS` loses access on their next page load.
 
 ## Deploy
 

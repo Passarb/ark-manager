@@ -58,13 +58,18 @@ export function parseCookies(request) {
   return out;
 }
 
+export function isOpenSignup(env) {
+  return String((env && env.ALLOW_OPEN_SIGNUP) || '').trim().toLowerCase() === 'true';
+}
+
 export function isAllowedDiscordUser(discordId, env) {
   if (!discordId) return false;
+  if (isOpenSignup(env)) return true;
   const allowed = String((env && env.ALLOWED_DISCORD_IDS) || '')
     .split(',')
     .map((s) => s.trim())
     .filter(Boolean);
-  return allowed.includes(String(discordId));
+  return allowed.includes('*') || allowed.includes(String(discordId));
 }
 
 export function randomHex(bytes = 16) {
@@ -82,11 +87,15 @@ export function timingSafeEqualStr(a, b) {
 
 export const SESSION_COOKIE = 'ark_session';
 export const STATE_COOKIE = 'ark_oauth_state';
+export const PENDING_COOKIE = 'ark_pending_user';
 export const SESSION_MAX_AGE = 60 * 60 * 24 * 7;
+export const PENDING_MAX_AGE = 60 * 15;
 
 export const sessionCookie = (token) => `${SESSION_COOKIE}=${token}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${SESSION_MAX_AGE}`;
 export const clearSessionCookie = () => `${SESSION_COOKIE}=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0`;
 export const stateCookie = (state) => `${STATE_COOKIE}=${state}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=600`;
+export const pendingCookie = (token) => `${PENDING_COOKIE}=${token}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${PENDING_MAX_AGE}`;
+export const clearPendingCookie = () => `${PENDING_COOKIE}=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0`;
 export const clearStateCookie = () => `${STATE_COOKIE}=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0`;
 
 export function redirect(location, cookies = []) {
@@ -99,6 +108,15 @@ export function redirect(location, cookies = []) {
 export async function getSessionUser(request, env) {
   const token = parseCookies(request)[SESSION_COOKIE];
   const payload = await verifySession(token, env.SESSION_SECRET);
-  if (!payload || !isAllowedDiscordUser(payload.id, env)) return null;
+  // A pending-approval token must never act as a session, even if pasted into ark_session.
+  if (!payload || payload.pending === true || !isAllowedDiscordUser(payload.id, env)) return null;
+  return payload;
+}
+
+// Returns the verified pending (not allow-listed) Discord user, or null.
+export async function getPendingUser(request, env) {
+  const token = parseCookies(request)[PENDING_COOKIE];
+  const payload = await verifySession(token, env.SESSION_SECRET);
+  if (!payload || payload.pending !== true || !payload.id) return null;
   return payload;
 }

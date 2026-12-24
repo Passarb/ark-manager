@@ -1,12 +1,12 @@
-import { clearSessionCookie, redirect } from './_session.js';
+import { clearSessionCookie, clearPendingCookie, redirect } from './_session.js';
 
 export async function onRequestPost() {
-  return new Response(JSON.stringify({ ok: true }), {
-    status: 200,
-    headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'Set-Cookie': clearSessionCookie() },
-  });
+  const headers = new Headers({ 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+  headers.append('Set-Cookie', clearSessionCookie());
+  headers.append('Set-Cookie', clearPendingCookie());
+  return new Response(JSON.stringify({ ok: true }), { status: 200, headers });
 }
 
 export async function onRequestGet() {
-  return redirect('/', [clearSessionCookie()]);
+  return redirect('/', [clearSessionCookie(), clearPendingCookie()]);
 }

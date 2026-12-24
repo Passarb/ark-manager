@@ -42,17 +42,74 @@ function hideLoading() {
   document.body.classList.remove('auth-pending');
   const l = $('#auth-loading'); if (l) l.remove();
 }
+const DISCORD_ICON = `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="currentColor"><path d="M19.3 5.3A17.4 17.4 0 0 0 15 4l-.2.4a12 12 0 0 1 3.8 1.9 13.2 13.2 0 0 0-11.2 0A12 12 0 0 1 11.2 4.4L11 4a17.4 17.4 0 0 0-4.3 1.3C4 9.3 3.3 13.2 3.6 17a17.5 17.5 0 0 0 5.3 2.7l.6-1a11 11 0 0 1-1.8-.9l.4-.3a12.4 12.4 0 0 0 10.6 0l.4.3a11 11 0 0 1-1.8.9l.6 1a17.4 17.4 0 0 0 5.3-2.7c.4-4.4-.6-8.3-3-11.7ZM9.5 14.7c-1 0-1.9-1-1.9-2.1s.8-2.1 1.9-2.1 1.9 1 1.9 2.1-.8 2.1-1.9 2.1Zm5 0c-1 0-1.9-1-1.9-2.1s.8-2.1 1.9-2.1 1.9 1 1.9 2.1-.8 2.1-1.9 2.1Z"/></svg>`;
+function signInBrand() {
+  return `<div class="signin-mark" aria-hidden="true"><span class="brand-mark"></span></div>
+      <div class="signin-title">ARK <em>MANAGER</em></div>
+      <div class="signin-sub">ASA Dino &amp; Blueprint Tracker</div>`;
+}
+function renderPendingCard(u) {
+  const name = u.displayName || u.username || 'Discord user';
+  const avatar = u.avatarUrl
+    ? `<img class="avatar pending-avatar" src="${esc(u.avatarUrl)}" alt="" referrerpolicy="no-referrer">`
+    : `<span class="avatar pending-avatar">${esc(String(name).charAt(0).toUpperCase())}</span>`;
+  return `<div class="signin-screen">
+    <div class="signin-card pending-card panel">
+      ${signInBrand()}
+      <span class="pill locked signin-badge">⏳ Private Beta · Access Pending</span>
+      <div class="pending-user">${avatar}<div class="pending-names"><b>${esc(name)}</b><span class="muted">@${esc(u.username || '')}</span></div></div>
+      <div class="pending-id-label small muted">Your Discord User ID</div>
+      <div class="pending-id">
+        <code id="pending-id-value">${esc(u.id)}</code>
+        <button class="btn sm" type="button" data-action="copy-pending-id" data-id-value="${esc(u.id)}">📋 Copy ID</button>
+      </div>
+      <p class="small pending-help">Send this ID to Brian to be added to the Ark Manager beta allowlist.</p>
+      <div class="pending-actions">
+        <a class="btn discord block" href="/api/auth/login">${DISCORD_ICON}<span>Try Signing In Again</span></a>
+        <button class="btn block ghost" type="button" data-action="switch-account">Switch Account</button>
+      </div>
+    </div>
+  </div>`;
+}
+function showPending(u) {
+  authUser = null;
+  closeModal();
+  setChromeVisible(false);
+  $('#app').innerHTML = renderPendingCard(u);
+  hideLoading();
+}
+async function copyPendingId(btn) {
+  const value = btn.dataset.idValue || '';
+  let ok = false;
+  try { await navigator.clipboard.writeText(value); ok = true; }
+  catch {
+    const ta = document.createElement('textarea'); ta.value = value; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select(); ta.setSelectionRange(0, value.length);
+    try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+    ta.remove();
+  }
+  if (!ok) {
+    const code = $('#pending-id-value');
+    if (code) { const range = document.createRange(); range.selectNodeContents(code); const sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(range); }
+    btn.textContent = 'Press Ctrl+C';
+  } else {
+    btn.textContent = '✓ Copied!'; btn.classList.add('copied');
+  }
+  clearTimeout(btn._t); btn._t = setTimeout(() => { btn.textContent = '📋 Copy ID'; btn.classList.remove('copied'); }, 2000);
+}
+async function switchAccount() {
+  try { await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin', cache: 'no-store' }); } catch {}
+  showSignIn(null);
+}
 function renderSignInGate(errKey) {
   const msg = errKey ? (AUTH_ERRORS[errKey] || AUTH_ERRORS.oauth_failed) : '';
   return `<div class="signin-screen">
     <div class="signin-card panel">
-      <div class="signin-mark" aria-hidden="true"><span class="brand-mark"></span></div>
-      <div class="signin-title">ARK <em>MANAGER</em></div>
-      <div class="signin-sub">ASA Dino &amp; Blueprint Tracker</div>
+      ${signInBrand()}
       <span class="pill locked signin-badge">🔒 Private Beta · Invite-only · Sign-ups closed</span>
       ${msg ? `<div class="auth-error" role="alert">${esc(msg)}</div>` : ''}
       <a class="btn discord block" href="/api/auth/login">
-        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="currentColor"><path d="M19.3 5.3A17.4 17.4 0 0 0 15 4l-.2.4a12 12 0 0 1 3.8 1.9 13.2 13.2 0 0 0-11.2 0A12 12 0 0 1 11.2 4.4L11 4a17.4 17.4 0 0 0-4.3 1.3C4 9.3 3.3 13.2 3.6 17a17.5 17.5 0 0 0 5.3 2.7l.6-1a11 11 0 0 1-1.8-.9l.4-.3a12.4 12.4 0 0 0 10.6 0l.4.3a11 11 0 0 1-1.8.9l.6 1a17.4 17.4 0 0 0 5.3-2.7c.4-4.4-.6-8.3-3-11.7ZM9.5 14.7c-1 0-1.9-1-1.9-2.1s.8-2.1 1.9-2.1 1.9 1 1.9 2.1-.8 2.1-1.9 2.1Zm5 0c-1 0-1.9-1-1.9-2.1s.8-2.1 1.9-2.1 1.9 1 1.9 2.1-.8 2.1-1.9 2.1Z"/></svg>
+        ${DISCORD_ICON}
         <span>Sign in with Discord</span>
       </a>
       <p class="small muted signin-note">Access is limited to allow-listed Discord accounts. There is no public sign-up.</p>
@@ -85,6 +142,7 @@ async function boot() {
   if (errKey) { params.delete('auth_error'); const q = params.toString(); history.replaceState(null, '', location.pathname + (q ? '?' + q : '') + location.hash); }
   const me = await fetchMe();
   if (me && me.authenticated && me.user && me.user.id) { adoptUser(me.user); showApp(); }
+  else if (me && !me.authenticated && me.pendingApproval && me.pendingUser && me.pendingUser.id) showPending(me.pendingUser);
   else showSignIn(errKey);
 }
 async function signOut() {
@@ -941,6 +999,8 @@ document.addEventListener('click', (e) => {
   if (a === 'copy-invite') { copyText($('#invite-link').value, 'Invite link copied'); return; }
   if (a === 'new-invite') { state.tribe.invite_code = 'IRON-' + Math.random().toString(36).slice(2, 6).toUpperCase(); saveState(); render(); toast('New invite link generated'); return; }
   if (a === 'signout') { signOut(); return; }
+  if (a === 'copy-pending-id') { copyPendingId(el); return; }
+  if (a === 'switch-account') { switchAccount(); return; }
 });
 
 document.addEventListener('input', (e) => {

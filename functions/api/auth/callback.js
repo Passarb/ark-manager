@@ -1,6 +1,6 @@
 import {
   parseCookies, timingSafeEqualStr, isAllowedDiscordUser, signSession,
-  sessionCookie, clearStateCookie, redirect, SESSION_MAX_AGE, STATE_COOKIE,
+  sessionCookie, clearSessionCookie, pendingCookie, clearPendingCookie, clearStateCookie, redirect, PENDING_MAX_AGE, SESSION_MAX_AGE, STATE_COOKIE,
 } from './_session.js';
 
 function defaultAvatar(id) {
@@ -49,13 +49,27 @@ export async function onRequestGet({ request, env }) {
   }
 
   if (!user || !user.id) return fail('oauth_failed');
-  if (!isAllowedDiscordUser(user.id, env)) return fail('not_allowed');
-
   const avatarUrl = user.avatar
     ? `https://cdn.discordapp.com/avatars/${user.id}/${user.avatar}.${String(user.avatar).startsWith('a_') ? 'gif' : 'png'}?size=128`
     : defaultAvatar(user.id);
 
   const now = Math.floor(Date.now() / 1000);
+
+  if (!isAllowedDiscordUser(user.id, env)) {
+    // Signed in with Discord, but not on the beta allowlist: remember who they are for 15 minutes
+    // so the sign-in screen can show their Discord User ID. This never grants app access.
+    const pendingToken = await signSession({
+      id: String(user.id),
+      username: user.username,
+      displayName: user.global_name || user.username,
+      avatarUrl,
+      pending: true,
+      iat: now,
+      exp: now + PENDING_MAX_AGE,
+    }, env.SESSION_SECRET);
+    return redirect('/?auth_error=not_allowed', [clearStateCookie(), clearSessionCookie(), pendingCookie(pendingToken)]);
+  }
+
   const payload = {
     id: String(user.id),
     username: user.username,
@@ -66,5 +80,5 @@ export async function onRequestGet({ request, env }) {
     exp: now + SESSION_MAX_AGE,
   };
   const token = await signSession(payload, env.SESSION_SECRET);
-  return redirect('/', [sessionCookie(token), clearStateCookie()]);
+  return redirect('/', [sessionCookie(token), clearPendingCookie(), clearStateCookie()]);
 }
