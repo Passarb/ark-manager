@@ -1205,7 +1205,7 @@ document.addEventListener('change', (e) => {
     if (['server_mode','server_name'].includes(t.dataset.draft)) applyLocationChange(scan.draft, t.dataset.draft, t.value);
     else setDraftField(t.dataset.draft, t.type === 'checkbox' ? t.checked : t.value);
     if (t.dataset.draft === 'category') { const s = {}; BP_STATS_BY_CAT[t.value].forEach(k => s[k] = (scan.draft.stats || {})[k] ?? ''); scan.draft.stats = s; }
-    if (t.tagName === 'SELECT') { render(); return; }
+    if (t.tagName === 'SELECT' || t.type === 'checkbox') { render(); return; }
     // Re-render on the next tick so a click on Save right after typing is not swallowed.
     setTimeout(() => { if (route.view === 'scan' && !(document.activeElement && document.activeElement.dataset.draft)) render(); else updateSaveLabel(); }, 150);
   }
