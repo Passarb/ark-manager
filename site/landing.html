@@ -3,14 +3,22 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Ark Manager — ASA Dino, Blueprint &amp; Progression Tracker</title>
-  <meta name="description" content="Track Ark: Survival Ascended dinos, blueprints, tribes, Official servers, and character progression from your phone camera or screenshots." />
+  <title>Ark Manager — Track ASA Dinos, Blueprints &amp; Character Progress</title>
+  <meta name="description" content="Cross-platform web inventory for ARK: Survival Ascended. Scan dinos, blueprints, and Survivor Implants from your phone camera or screenshots, manage multi-tribe vaults, and climb Official PvE &amp; PvP leaderboards." />
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://myarkmanager.com/" />
-  <meta property="og:title" content="Ark Manager — ASA Dino, Blueprint &amp; Progression Tracker" />
-  <meta property="og:description" content="Snap a photo or screenshot to log ASA dinos, blueprints, and Survivor Implants. Built for solo players, tribes, and Official PvE/PvP leaderboards." />
+  <meta property="og:title" content="Ark Manager — Track ASA Dinos, Blueprints &amp; Character Progress" />
+  <meta property="og:description" content="Cross-platform web inventory for ARK: Survival Ascended. Scan dinos, blueprints, and Survivor Implants from your phone camera or screenshots, manage multi-tribe vaults, and climb Official PvE &amp; PvP leaderboards." />
+  <meta property="og:image" content="https://myarkmanager.com/og-preview-1200x630.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Ark Manager — Track ASA Dinos, Blueprints &amp; Character Progress" />
+  <meta name="twitter:description" content="Snap a photo or screenshot to log ASA dinos, blueprints, and Survivor Implants across solo and tribe vaults." />
+  <meta name="twitter:image" content="https://myarkmanager.com/og-preview-1200x630.png" />
   <meta name="theme-color" content="#0b1117" />
-  <link rel="icon" href="/icons/icon-192.png" type="image/png" />
+  <link rel="icon" href="/favicon-64.png" sizes="64x64" type="image/png" />
+  <link rel="apple-touch-icon" href="/favicon-512.png" />
   <style>
     :root {
       --bg: #0b1117;
@@ -24,6 +32,7 @@
       --radius: 14px;
     }
     * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
     body {
       margin: 0;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
@@ -33,12 +42,12 @@
     }
     a { color: var(--accent); text-decoration: none; }
     a:hover { text-decoration: underline; }
-    .wrap { max-width: 1020px; margin: 0 auto; padding: 24px 20px 64px; }
+    .wrap { max-width: 1040px; margin: 0 auto; padding: 24px 20px 64px; }
     header {
       display: flex; align-items: center; justify-content: space-between;
-      gap: 16px; padding-bottom: 24px; border-bottom: 1px solid var(--border);
+      gap: 16px; padding-bottom: 20px; border-bottom: 1px solid var(--border);
     }
-    .brand { display: flex; align-items: center; gap: 12px; font-weight: 700; font-size: 1.1rem; color: var(--text); }
+    .brand { display: flex; align-items: center; gap: 12px; font-weight: 700; font-size: 1.12rem; color: var(--text); }
     .brand img { width: 34px; height: 34px; border-radius: 8px; }
     .btn {
       display: inline-flex; align-items: center; gap: 8px;
@@ -47,22 +56,29 @@
       color: #061018; text-decoration: none; border: none;
     }
     .btn:hover { opacity: 0.92; text-decoration: none; }
-    .btn-ghost {
-      background: transparent; color: var(--text); border: 1px solid var(--border);
-    }
-    .hero { padding: 56px 0 40px; max-width: 760px; }
+    .btn-ghost { background: transparent; color: var(--text); border: 1px solid var(--border); }
+    .hero { padding: 48px 0 32px; max-width: 780px; }
     .pill {
       display: inline-block; padding: 4px 11px; border-radius: 999px;
-      font-size: 0.78rem; font-weight: 600; letter-spacing: 0.03em;
+      font-size: 0.76rem; font-weight: 700; letter-spacing: 0.06em;
       background: rgba(53, 208, 186, 0.12); color: var(--accent);
       border: 1px solid rgba(53, 208, 186, 0.3); margin-bottom: 16px;
     }
-    h1 { margin: 0 0 16px; font-size: clamp(2rem, 4.5vw, 3rem); line-height: 1.12; letter-spacing: -0.02em; }
-    .lead { margin: 0 0 28px; color: var(--muted); font-size: 1.1rem; }
+    h1 { margin: 0 0 16px; font-size: clamp(2rem, 4.4vw, 3.05rem); line-height: 1.12; letter-spacing: -0.02em; }
+    .lead { margin: 0 0 26px; color: var(--muted); font-size: 1.08rem; }
     .cta-row { display: flex; flex-wrap: wrap; gap: 12px; }
-    section { margin-top: 48px; }
-    h2 { margin: 0 0 18px; font-size: 1.4rem; letter-spacing: -0.01em; }
-    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; }
+    .showcase {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 18px; margin-top: 28px;
+    }
+    .showcase figure {
+      margin: 0; background: var(--panel); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 12px; overflow: hidden;
+    }
+    .showcase img { width: 100%; height: auto; display: block; border-radius: 10px; }
+    section { margin-top: 52px; }
+    h2 { margin: 0 0 18px; font-size: 1.42rem; letter-spacing: -0.01em; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 16px; }
     .card {
       background: var(--panel); border: 1px solid var(--border);
       border-radius: var(--radius); padding: 20px;
@@ -81,8 +97,15 @@
     }
     .faq-item strong { display: block; margin-bottom: 4px; }
     .faq-item span { color: var(--muted); font-size: 0.93rem; }
+    .footer-cta {
+      margin-top: 48px; background: linear-gradient(135deg, rgba(53,208,186,0.12), rgba(59,130,246,0.12));
+      border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 24px; display: flex; flex-wrap: wrap; align-items: center;
+      justify-content: space-between; gap: 16px;
+    }
+    .footer-cta p { margin: 0; font-size: 1.05rem; font-weight: 600; }
     footer {
-      margin-top: 56px; padding-top: 20px; border-top: 1px solid var(--border);
+      margin-top: 40px; padding-top: 20px; border-top: 1px solid var(--border);
       display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px;
       color: var(--muted); font-size: 0.86rem;
     }
@@ -92,45 +115,53 @@
   <div class="wrap">
     <header>
       <a class="brand" href="https://myarkmanager.com/">
-        <img src="/icons/icon-192.png" alt="Ark Manager" />
+        <img src="/favicon-64.png" alt="Ark Manager" />
         <span>Ark Manager</span>
       </a>
-      <a class="btn" href="https://arkmanager.app">Launch App &rarr;</a>
+      <a class="btn" href="https://arkmanager.app">Launch Ark Manager &rarr;</a>
     </header>
 
     <main>
       <div class="hero">
-        <span class="pill">Ark: Survival Ascended · Invite-Only Beta</span>
-        <h1>Track ASA dinos, blueprints, and progression from your camera or screenshots.</h1>
+        <span class="pill">ARK: SURVIVAL ASCENDED · WEB APP</span>
+        <h1>Track every Dino, Blueprint &amp; Survivor — right from your phone.</h1>
         <p class="lead">
-          Ark Manager turns quick phone photos or PC screenshots into structured tribe vaults,
-          shareable stat cards, and verified Official PvE/PvP top-stat leaderboards — works on
-          phone, tablet, and desktop.
+          Snap a photo of your screen or upload a screenshot to log stats, sync across solo and
+          tribe vaults, and share verified stat cards on any platform.
         </p>
         <div class="cta-row">
-          <a class="btn" href="https://arkmanager.app">Open arkmanager.app &rarr;</a>
-          <a class="btn btn-ghost" href="#how-it-works">How it works</a>
+          <a class="btn" href="https://arkmanager.app">Launch Ark Manager &rarr;</a>
+          <a class="btn btn-ghost" href="#how-it-works">See how it works</a>
         </div>
       </div>
 
+      <div class="showcase">
+        <figure>
+          <img src="/dino-stat-card-mock.png" alt="Ark Manager Dino Stat Card preview" loading="lazy" />
+        </figure>
+        <figure>
+          <img src="/blueprint-stat-card-mock.png" alt="Ark Manager Blueprint Stat Card preview" loading="lazy" />
+        </figure>
+      </div>
+
       <section>
-        <h2>Built for solo survivors and full tribes</h2>
+        <h2>Everything your vault needs</h2>
         <div class="grid">
           <div class="card">
-            <h3>Vision Scan &amp; Confirm</h3>
-            <p>Snap your monitor or upload a screenshot to auto-extract dino stats, mutation points, blueprint armor/damage, and Survivor Implants.</p>
+            <h3>Camera &amp; Screenshot Scanning</h3>
+            <p>Snap a TV, monitor, or screenshot from PC, PlayStation, or Xbox. Vision parsing pulls dino stats, wild/mutated points, blueprint costs, and Survivor Implants into a fast confirm card.</p>
           </div>
           <div class="card">
-            <h3>Multi-Tribe Vaults &amp; Servers</h3>
-            <p>Keep Official PvE, Official PvP, Unofficial clusters, and Single Player cleanly separated with live ASA map and Official server pickers.</p>
+            <h3>Multi-Tribe Vaults &amp; Live Official Servers</h3>
+            <p>Keep separate tribes across Official PvE, Official PvP, and Unofficial clusters without inventories bleeding together. Pick from the live Official ASA server list and auto-fill the map.</p>
           </div>
           <div class="card">
-            <h3>Character Progression</h3>
-            <p>Track multiple characters across maps — Gamma/Beta/Alpha bosses, Ascension caps, Bob's Tall Tales, Chibis, Explorer Notes, and Tekgrams.</p>
+            <h3>Character Progress &amp; Tekgrams</h3>
+            <p>Track every survivor's level cap, Gamma/Beta/Alpha boss ascensions across all 2026 ASA maps, Chibi and Explorer Note bonuses, and difficulty-tiered Tekgram unlocks.</p>
           </div>
           <div class="card">
-            <h3>Official Leaderboards</h3>
-            <p>Compare base stat lines across Official PvE and Official PvP with strict environment separation and public Showcase sharing.</p>
+            <h3>Official PvE &amp; PvP Leaderboards</h3>
+            <p>Toggle any item public to showcase your top lines or compete on separate Official PvE and Official PvP boards — backed by attached scan proof and server-name privacy controls.</p>
           </div>
         </div>
       </section>
@@ -141,42 +172,51 @@
           <div class="card">
             <div class="step-num">1</div>
             <h3>Snap or upload</h3>
-            <p>Take a quick phone photo or drop a screenshot of a dino inventory, blueprint tooltip, or Survivor Implant.</p>
+            <p>Point your phone camera at a dino tooltip, Tek Binoculars, blueprint, or Survivor Implant, or drop in a screenshot.</p>
           </div>
           <div class="card">
             <div class="step-num">2</div>
-            <h3>Confirm stats &amp; tag server</h3>
-            <p>Review the extracted values, pick your Official server or Unofficial cluster, and save to your personal or tribe vault.</p>
+            <h3>Confirm &amp; tag server</h3>
+            <p>Review extracted stats in seconds, tag your Official server or Unofficial cluster, and save to your solo or tribe vault.</p>
           </div>
           <div class="card">
             <div class="step-num">3</div>
-            <h3>Share cards or climb boards</h3>
-            <p>Post clean stat cards to Discord, manage breeding lines with your tribe, and submit Official stats to the leaderboards.</p>
+            <h3>Share or climb</h3>
+            <p>Generate clean stat cards for Discord and X, or flip items public to rank on Official PvE and PvP leaderboards.</p>
           </div>
         </div>
       </section>
 
       <section>
-        <h2>FAQ &amp; Beta Access</h2>
+        <h2>Quick FAQ &amp; Beta Note</h2>
         <div class="faq">
           <div class="faq-item">
-            <strong>How do I get access during beta?</strong>
-            <span>Head to <a href="https://arkmanager.app">arkmanager.app</a> and sign in with Discord. New accounts automatically queue for quick beta approval.</span>
+            <strong>How do I get access?</strong>
+            <span>Sign in with Discord at <a href="https://arkmanager.app">arkmanager.app</a>. During beta, new accounts request approval automatically — once approved, you're right in.</span>
           </div>
           <div class="faq-item">
-            <strong>Who can appear on the global leaderboards?</strong>
-            <span>Only Official ASA servers (separated into Official PvE and Official PvP). Unofficial clusters and Single Player stay in their own private/tribe spaces.</span>
+            <strong>Does it work on console and PC?</strong>
+            <span>Yes. Ark Manager is a web app that runs in any mobile or desktop browser with no Windows installs or save-file exports required.</span>
           </div>
           <div class="faq-item">
-            <strong>Does it work on my phone?</strong>
-            <span>Yes — Ark Manager is a Progressive Web App (PWA) you can install straight to your home screen on iOS, Android, or desktop.</span>
+            <strong>How do leaderboards stay fair?</strong>
+            <span>Rankings are Official-only, split cleanly into Official PvE and Official PvP, and require an attached scan image. Unofficial and Single Player items still get full vaults, tribe sharing, and public showcase cards.</span>
+          </div>
+          <div class="faq-item">
+            <strong>Will public cards expose my PvP server?</strong>
+            <span>No. Server names stay private in your solo and tribe vaults unless you explicitly opt in to display them.</span>
           </div>
         </div>
       </section>
+
+      <div class="footer-cta">
+        <p>Ready to organize your vault?</p>
+        <a class="btn" href="https://arkmanager.app">Open arkmanager.app &rarr;</a>
+      </div>
     </main>
 
     <footer>
-      <span>Ark Manager · Unofficial community tool for Ark: Survival Ascended.</span>
+      <span>Ark Manager · Unofficial community tool for ARK: Survival Ascended.</span>
       <a href="https://arkmanager.app">arkmanager.app</a>
     </footer>
   </div>
