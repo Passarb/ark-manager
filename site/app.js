@@ -6,7 +6,7 @@ const ME = { owner_id:null, owner_handle:'', name:'', username:'', role:'Member'
 
 /* ---------------- Discord auth ---------------- */
 let authUser = null;
-const APP_VERSION = '20261224-20';
+const APP_VERSION = '20261224-21';
 const AUTH_ERRORS = {
   not_allowed: "This Discord account isn't on the beta allowlist. Public sign-ups are currently closed.",
   cancelled: 'Discord sign-in was cancelled. Nothing was changed — you can try again.',
@@ -1644,7 +1644,7 @@ function charCard(c) {
   return '<article class="item char-card" data-action="' + (c.mine ? 'char-edit' : 'char-view') + '" data-id="' + esc(c.id) + '" style="--accent:' + (c.environment.endsWith('_pvp') ? 'var(--red)' : 'var(--green)') + '">' +
     '<div class="char-body">' +
       '<div class="char-head">' + modePill(c.environment) + (c.cluster_name ? '<span class="pill cluster">🔗 ' + esc(c.cluster_name) + '</span>' : '') + '<span class="pill role">' + esc(c.role) + '</span>' + (c.sample ? '<span class="pill locked">Sample</span>' : '') + '<span class="spacer"></span>' + tribePill(c.tribe_name) + '</div>' +
-      '<div><div class="char-title-row"><h3>' + esc(c.name) + '</h3></div>' + (!c.mine && c.owner_handle ? '<div class="char-sub">' + esc(c.owner_handle) + '</div>' : '') + '</div>' +
+      '<div><div class="char-title-row"><h3>' + esc(c.name) + '</h3>' + (c.sample_id ? '<span class="small faint">Sample #' + esc(c.sample_id) + '</span>' : '') + '</div>' + (!c.mine && c.owner_handle ? '<div class="char-sub">' + esc(c.owner_handle) + '</div>' : '') + '</div>' +
       '<div class="lvl-block">' + levelBar(c) + '</div>' +
       bossBadgesHtml(c) +
       '<div class="char-meta"><span>🔷 <b>' + esc(tek) + '</b> Tekgram' + (tek === 1 ? '' : 's') + '</span><span class="faint">' + (c.mine ? 'Tap to edit →' : 'View →') + '</span></div>' +
@@ -1692,6 +1692,7 @@ function renderCharacterEditor(id) {
     ((c.lowConf || []).length ? '<div class="note" style="margin-top:8px">⚠️ <span>Low confidence: ' + esc(c.lowConf.join(', ')) + ' — please double-check before saving.</span></div>' : '') +
     '<div class="section-title">Survivor</div><div class="grid-form">' +
       '<label class="f">Survivor name<input type="text" maxlength="60" value="' + esc(c.name) + '" data-char="name"></label>' +
+      '<label class="f">Sample # <span class="faint small">(survivor ID)</span><input type="text" maxlength="32" value="' + esc(c.sample_id || '') + '" placeholder="e.g. 1234567890" data-char="sample_id"></label>' +
       '<label class="f">Role<select data-char="role">' + [...new Set([...p.roles, c.role])].map(r => opt(r, r, c.role)).join('') + '</select></label>' +
       '<label class="f">Level<input type="number" min="1" value="' + esc(c.level) + '" data-char="level"></label>' +
       '<label class="f">Environment<select data-char="environment">' + Object.entries(MODES).map(([k, v]) => opt(k, v, c.environment)).join('') + '</select></label>' +
@@ -1742,6 +1743,7 @@ function applyImplant(c, r) {
   if (r.ok && r.item_type === 'implant') {
     const d = r.draft;
     if (d.survivor_name) c.name = d.survivor_name;
+    if (d.sample_id) c.sample_id = d.sample_id;
     if (d.level) c.level = d.level;
     const rank = prog().diff_rank || { none:0, gamma:1, beta:2, alpha:3 };
     const mergedBosses = { ...(c.bosses || {}) };
@@ -1782,8 +1784,9 @@ function implantConfirmCard() {
     scan.warnings.map(w => '<div class="note" style="margin-top:8px">⚠️ <span>' + esc(w) + '</span></div>').join('') +
     (scan.lowConf.length ? '<div class="note" style="margin-top:8px">⚠️ <span>Low confidence: ' + esc(scan.lowConf.join(', ')) + ' — please double-check.</span></div>' : '') +
     (scan.image ? '<div class="preview" style="max-width:420px"><img src="' + scan.image + '" alt="Survivor Implant photo"></div>' : '') +
-    ((data.characters || []).filter(c => c.mine).length ? '<div style="margin-top:10px"><label class="f">Save as<select data-implant="update_char_id">' + opt('', '＋ Create new character', d.update_char_id || '') + (data.characters || []).filter(c => c.mine).map(c => opt(c.id, '🔄 Update existing: ' + c.name + ' (Lv. ' + c.level + ')', d.update_char_id || '')).join('') + '</select></label></div>' : '') +
+    ((data.characters || []).filter(c => c.mine).length ? '<div style="margin-top:10px"><label class="f">Save as<select data-implant="update_char_id">' + opt('', '＋ Create new character', d.update_char_id || '') + (data.characters || []).filter(c => c.mine).map(c => opt(c.id, '🔄 Update existing: ' + c.name + (c.sample_id ? ' · #' + c.sample_id : '') + ' (Lv. ' + c.level + ')', d.update_char_id || '')).join('') + '</select></label></div>' : '') +
     '<div class="grid-form" style="margin-top:10px"><label class="f">Survivor name<input type="text" maxlength="60" value="' + esc(d.name) + '" data-implant="name"></label>' +
+    '<label class="f">Sample # <span class="faint small">(survivor ID)</span><input type="text" maxlength="32" value="' + esc(d.sample_id || '') + '" placeholder="e.g. 1234567890" data-implant="sample_id"></label>' +
     '<label class="f">Level<input type="number" min="1" value="' + esc(d.level) + '" data-implant="level"></label>' +
     '<label class="f">Role<select data-implant="role">' + p.roles.map(r => opt(r, r, d.role)).join('') + '</select></label>' +
     '<label class="f">Environment<select data-implant="environment">' + Object.entries(MODES).map(([k, v]) => opt(k, v, env)).join('') + '</select></label>' +
@@ -1799,14 +1802,17 @@ function implantConfirmCard() {
 function implantDraftFrom(r) {
   const a = prefs.activeServer;
   const d = r && r.ok ? r.draft : {};
-  const match = d.survivor_name ? (data.characters || []).find(c => c.mine && c.name.trim().toLowerCase() === d.survivor_name.trim().toLowerCase()) : null;
+  const sid = String(d.sample_id || '').trim().toLowerCase();
+  const mineChars = (data.characters || []).filter(c => c.mine);
+  const match = (sid ? mineChars.find(c => String(c.sample_id || '').trim().toLowerCase() === sid) : null)
+    || (d.survivor_name ? mineChars.find(c => c.name.trim().toLowerCase() === d.survivor_name.trim().toLowerCase()) : null);
   const rank = prog().diff_rank || { none:0, gamma:1, beta:2, alpha:3 };
   const bosses = { ...(match ? (match.bosses || {}) : {}) };
   for (const [bk, bv] of Object.entries(d.bosses || {})) {
     if ((rank[bv] || 0) >= (rank[bosses[bk]] || 0)) bosses[bk] = bv;
   }
   const tekgrams = [...new Set([...(match ? (match.tekgrams || []) : []), ...unlockedTekgramsForBosses(bosses)])];
-  return { type: 'implant', update_char_id: match ? match.id : '', name: d.survivor_name || (match ? match.name : ''), level: d.level || (match ? match.level : 1), role: match ? match.role : 'Main',
+  return { type: 'implant', update_char_id: match ? match.id : '', sample_id: d.sample_id || (match ? (match.sample_id || '') : ''), name: d.survivor_name || (match ? match.name : ''), level: d.level || (match ? match.level : 1), role: match ? match.role : 'Main',
     environment: match ? match.environment : a.server_mode, cluster_name: match ? (match.cluster_name || '') : (a.cluster_name || ''), server_name: match ? (match.server_name || '') : '', map: match ? (match.map || 'The Island') : (a.map || 'The Island'), tribe_id: match ? (match.tribe_id || '') : '',
     bosses, chibi_bonus: Math.max(match ? (match.chibi_bonus || 0) : 0, d.chibi_bonus || 0), explorer_notes: { ...(match ? (match.explorer_notes || {}) : {}), ...(d.explorer_notes || {}) }, tekgrams };
 }
