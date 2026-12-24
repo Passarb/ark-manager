@@ -22,7 +22,7 @@ export async function onRequest(context) {
   // Serve the info/landing page on myarkmanager.com
   if (host === INFO_HOST) {
     if (url.pathname === '/' || url.pathname === '/index.html') {
-      const landingUrl = new URL('/landing.html', url.origin);
+      const landingUrl = new URL('/landing', url.origin);
       return context.env.ASSETS.fetch(new Request(landingUrl, context.request));
     }
     // Keep /icons/, /manifest.webmanifest, /og-*.png etc. working; redirect /api or app paths to arkmanager.app
