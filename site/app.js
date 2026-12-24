@@ -186,7 +186,7 @@ async function copyText(text, okMsg='Copied') {
 /* ---------------- preferences (the only thing kept in the browser) ---------------- */
 const PREF_KEY = 'ark-manager:prefs:v2';
 const JOIN_KEY = 'ark_join';
-const prefs = Object.assign({ activeServer: { server_name:'', map:'The Island', server_mode:'official_pve' }, vaultScope:'solo', lbTab:'official_pve', lbType:'dino', lbSubject:'', lbStat:'melee' },
+const prefs = Object.assign({ activeServer: { server_name:'', map:'The Island', server_mode:'official_pve' }, vaultScope:'solo', lbTab:'official_pve', lbType:'dino', lbSubject:'', lbStat:'melee', defaultPublic:false },
   (() => { try { return JSON.parse(localStorage.getItem(PREF_KEY)) || {}; } catch { return {}; } })());
 prefs.activeServer = { cluster_name:'', ...prefs.activeServer };
 if (!MODES[prefs.activeServer.server_mode]) prefs.activeServer.server_mode = 'unofficial_pve';
@@ -659,7 +659,7 @@ function scanEdited() {
 function blankDraft(type) {
   const fit = prefs.activeServer.server_mode !== 'single_player' ? fittingTribes(prefs.activeServer.server_mode, prefs.activeServer.cluster_name) : [];
   const defaultTribe = fit.length === 1 ? fit[0].id : (prefs.vaultTribe && fit.some(t => t.id === prefs.vaultTribe) ? prefs.vaultTribe : '');
-  const base = { type, ...prefs.activeServer, access: fit.length ? 'tribe' : 'private', is_public: false, tribe_id: defaultTribe, show_server_publicly: false, notes: '' };
+  const base = { type, ...prefs.activeServer, access: fit.length ? 'tribe' : 'private', is_public: !!prefs.defaultPublic, tribe_id: defaultTribe, show_server_publicly: false, notes: '' };
   return type === 'dino'
     ? { ...base, species:'', nickname:'', level:'', sex:'F', imprint_pct:0, capture_source:'inventory', final_stats:{hp:'',stamina:'',oxygen:'',food:'',weight:'',melee:''}, traits:[], deceased:false }
     : { ...base, item_name:'', category:'saddle', quality_tier:'Journeyman', stats:{}, crafting_costs:null, clipped_tooltip:false };
@@ -914,6 +914,9 @@ function renderAccount() {
           <dt>Your items</dt><dd>${mine.length} (${mine.filter(i => i.type === 'dino').length} dinos, ${mine.filter(i => i.type === 'blueprint').length} blueprints)${samples ? ' · ' + samples + ' sample' : ''}</dd>
           <dt>AI reader</dt><dd>${esc(data.scanInfo ? data.scanInfo.label || 'Not set up' : '—')}</dd>
         </dl>
+        <hr class="sep">
+        <div class="section-title" style="margin-top:0">Item Preferences</div>
+        <label class="check"><input type="checkbox" data-pref="defaultPublic" ${prefs.defaultPublic ? 'checked' : ''}> 🌐 Default new items to Public <span class="faint small">(pre-checks Public on Scan &amp; Add; you can still toggle per item)</span></label>
         <hr class="sep">
         <div class="row"><button class="btn sm" type="button" data-action="seed">Load Sample Items</button>${samples ? '<button class="btn sm ghost" type="button" data-action="unseed">Remove Sample Items</button>' : ''}<span class="spacer"></span><button class="btn sm danger" type="button" data-action="signout">Sign Out</button></div>
       </div>
@@ -1231,6 +1234,7 @@ document.addEventListener('change', (e) => {
     render(); return;
   }
   if (t.dataset.lb) { prefs[t.dataset.lb] = t.value; savePrefs(); refresh(); return; }
+  if (t.dataset.pref) { prefs[t.dataset.pref] = t.type === 'checkbox' ? t.checked : t.value; savePrefs(); toast(t.dataset.pref === 'defaultPublic' ? (t.checked ? 'New items will default to Public' : 'New items will default to not Public') : 'Preference saved'); return; }
   if (t.dataset.scanHint !== undefined) { scan.hint = t.value; return; }
   if (t.dataset.tribeEnv !== undefined) { newTribeEnv = t.value; render(); return; }
   if (t.dataset.charNote && charEdit) { charEdit.explorer_notes = { ...(charEdit.explorer_notes || {}) }; if (t.checked) charEdit.explorer_notes[t.dataset.charNote] = true; else delete charEdit.explorer_notes[t.dataset.charNote]; refreshCap(); return; }
