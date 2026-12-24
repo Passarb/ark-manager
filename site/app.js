@@ -6,7 +6,7 @@ const ME = { owner_id:null, owner_handle:'', name:'', username:'', role:'Member'
 
 /* ---------------- Discord auth ---------------- */
 let authUser = null;
-const APP_VERSION = '20261224-23';
+const APP_VERSION = '20261224-24';
 const AUTH_ERRORS = {
   not_allowed: "This Discord account isn't on the beta allowlist. Public sign-ups are currently closed.",
   cancelled: 'Discord sign-in was cancelled. Nothing was changed — you can try again.',
@@ -378,7 +378,16 @@ const mapInputHtml = (attr, cur, mode) => isOfficial(mode)
   ? `<select ${attr}>${allMaps(cur).map(m => opt(m, m, cur)).join('')}</select>`
   : `<input type="text" list="all-maps-list" maxlength="60" value="${esc(cur || '')}" ${attr} placeholder="Pick or type a mod map">`;
 const modePill = (m) => `<span class="pill mode-${esc(m)}">${esc(MODES[m] || m)}</span>`;
-const verPill = (v) => `<span class="pill ver-${esc(v)}">${v === 'verified_scan' ? '✓ ' : v === 'edited_scan' ? '✎ ' : ''}${esc(VERIF[v] || v)}</span>`;
+const VERIF_BADGE = {
+  verified_scan: ['✓', 'Verified', 'Verified: matches the AI-scanned screenshot'],
+  edited_scan: ['✎', 'User Modified', 'User Modified: stats or fields were edited after scanning. Use Re-verify Proof to check them against the saved screenshot.'],
+  manual: ['✍', 'Manual', 'Manual: entered by hand, not read from a scan'],
+};
+const verPill = (v) => {
+  const b = VERIF_BADGE[v];
+  if (!b) return `<span class="pill ver-badge ver-${esc(v)}">${esc(VERIF[v] || v)}</span>`;
+  return `<span class="pill ver-badge ver-${esc(v)}" title="${esc(b[2])}" aria-label="${esc(b[2])}"><span class="ver-ico" aria-hidden="true">${b[0]}</span>${esc(b[1])}</span>`;
+};
 const tierPill = (t) => `<span class="pill tier-${esc(tierKey(t))}">${esc(t)}</span>`;
 const visPill = (v) => `<span class="pill vis-${esc(v)}">${VIS_ICON[v] || ''} ${esc(v)}</span>`;
 const itemScope = (i) => i.tribe_id ? 'tribe' : 'private';
@@ -1681,7 +1690,7 @@ function charCard(c) {
   return '<article class="item char-card" data-action="' + (c.mine ? 'char-edit' : 'char-view') + '" data-id="' + esc(c.id) + '" style="--accent:' + (c.environment.endsWith('_pvp') ? 'var(--red)' : 'var(--green)') + '">' +
     '<div class="char-body">' +
       '<div class="char-head">' + modePill(c.environment) + (c.cluster_name ? '<span class="pill cluster">🔗 ' + esc(c.cluster_name) + '</span>' : '') + '<span class="pill role">' + esc(c.role) + '</span>' + (c.sample ? '<span class="pill locked">Sample</span>' : '') + '<span class="spacer"></span>' + tribePill(c.tribe_name) + '</div>' +
-      '<div><div class="char-title-row"><h3>' + esc(c.name) + '</h3>' + (c.sample_id ? '<span class="small faint">Sample #' + esc(c.sample_id) + '</span>' : '') + '</div>' + (!c.mine && c.owner_handle ? '<div class="char-sub">' + esc(c.owner_handle) + '</div>' : '') + '</div>' +
+      '<div><div class="char-title-row"><h3>' + esc(c.name) + '</h3>' + (c.sample_id ? '<span class="small faint" title="Survivor ID (Sample # on the implant)">Survivor ID ' + esc(c.sample_id) + '</span>' : '') + '</div>' + (!c.mine && c.owner_handle ? '<div class="char-sub">' + esc(c.owner_handle) + '</div>' : '') + '</div>' +
       '<div class="lvl-block">' + levelBar(c) + '</div>' +
       bossBadgesHtml(c) +
       '<div class="char-meta"><span>🔷 <b>' + esc(tek) + '</b> Tekgram' + (tek === 1 ? '' : 's') + '</span><span class="faint">' + (c.mine ? 'Tap to edit →' : 'View →') + '</span></div>' +
@@ -1729,7 +1738,7 @@ function renderCharacterEditor(id) {
     ((c.lowConf || []).length ? '<div class="note" style="margin-top:8px">⚠️ <span>Low confidence: ' + esc(c.lowConf.join(', ')) + ' — please double-check before saving.</span></div>' : '') +
     '<div class="section-title">Survivor</div><div class="grid-form">' +
       '<label class="f">Survivor name<input type="text" maxlength="60" value="' + esc(c.name) + '" data-char="name"></label>' +
-      '<label class="f">Sample # <span class="faint small">(survivor ID)</span><input type="text" maxlength="32" value="' + esc(c.sample_id || '') + '" placeholder="e.g. 1234567890" data-char="sample_id"></label>' +
+      '<label class="f">Survivor ID<input type="text" maxlength="32" value="' + esc(c.sample_id || '') + '" placeholder="e.g. 1234567890" data-char="sample_id"></label>' +
       '<label class="f">Role<select data-char="role">' + [...new Set([...p.roles, c.role])].map(r => opt(r, r, c.role)).join('') + '</select></label>' +
       '<label class="f">Level<input type="number" min="1" value="' + esc(c.level) + '" data-char="level"></label>' +
       '<label class="f">Environment<select data-char="environment">' + Object.entries(MODES).map(([k, v]) => opt(k, v, c.environment)).join('') + '</select></label>' +
@@ -1823,7 +1832,7 @@ function implantConfirmCard() {
     (scan.image ? '<div class="preview" style="max-width:420px"><img src="' + scan.image + '" alt="Survivor Implant photo"></div>' : '') +
     ((data.characters || []).filter(c => c.mine).length ? '<div style="margin-top:10px"><label class="f">Save as<select data-implant="update_char_id">' + opt('', '＋ Create new character', d.update_char_id || '') + (data.characters || []).filter(c => c.mine).map(c => opt(c.id, '🔄 Update existing: ' + c.name + (c.sample_id ? ' · #' + c.sample_id : '') + ' (Lv. ' + c.level + ')', d.update_char_id || '')).join('') + '</select></label></div>' : '') +
     '<div class="grid-form" style="margin-top:10px"><label class="f">Survivor name<input type="text" maxlength="60" value="' + esc(d.name) + '" data-implant="name"></label>' +
-    '<label class="f">Sample # <span class="faint small">(survivor ID)</span><input type="text" maxlength="32" value="' + esc(d.sample_id || '') + '" placeholder="e.g. 1234567890" data-implant="sample_id"></label>' +
+    '<label class="f">Survivor ID<input type="text" maxlength="32" value="' + esc(d.sample_id || '') + '" placeholder="e.g. 1234567890" data-implant="sample_id"></label>' +
     '<label class="f">Level<input type="number" min="1" value="' + esc(d.level) + '" data-implant="level"></label>' +
     '<label class="f">Role<select data-implant="role">' + p.roles.map(r => opt(r, r, d.role)).join('') + '</select></label>' +
     '<label class="f">Environment<select data-implant="environment">' + Object.entries(MODES).map(([k, v]) => opt(k, v, env)).join('') + '</select></label>' +

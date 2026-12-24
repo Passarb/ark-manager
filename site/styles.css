@@ -102,6 +102,14 @@ select{appearance:none;background-image:linear-gradient(45deg,transparent 50%,va
 .pill.ver-verified_scan{color:#7dd3fc;border-color:#1d5f86;background:rgba(56,189,248,.10)}
 .pill.ver-edited_scan{color:#fcd34d;border-color:#7a5a12;background:rgba(245,179,36,.10)}
 .pill.ver-manual{color:#cbd5e1;border-color:#475569;background:rgba(148,163,184,.08)}
+/* Verification badges: verified vs user modified vs manual */
+.pill.ver-badge{letter-spacing:.05em;padding:3px 9px 3px 7px;gap:4px;cursor:help}
+.pill.ver-badge .ver-ico{font-size:11px;line-height:1;font-weight:900}
+.pill.ver-badge.ver-verified_scan{color:#6ee7b7;border-color:#1f9d63;background:rgba(16,185,129,.18);box-shadow:0 0 0 1px rgba(16,185,129,.18) inset}
+.pill.ver-badge.ver-edited_scan{color:#fdba74;border-color:#c2620f;background:rgba(249,115,22,.18);box-shadow:0 0 0 1px rgba(249,115,22,.18) inset}
+.pill.ver-badge.ver-manual{color:#cbd5e1;border-color:#475569;background:rgba(100,116,139,.16)}
+/* Keep paired form fields aligned from the top */
+.grid-form > label.f{min-width:0;align-content:start}
 .pill.neutral{color:#cbd5e1;border-color:var(--border2);background:rgba(148,163,184,.06)}
 .pill.rank{color:#fcd34d;border-color:#7a5a12;background:rgba(245,179,36,.10)}
 .pill.tier-primitive{color:var(--t-primitive);border-color:#4b5563;background:rgba(156,163,175,.10)}
