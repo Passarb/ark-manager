@@ -6,7 +6,7 @@ const ME = { owner_id:null, owner_handle:'', name:'', username:'', role:'Member'
 
 /* ---------------- Discord auth ---------------- */
 let authUser = null;
-const APP_VERSION = '20261224-16';
+const APP_VERSION = '20261224-17';
 const AUTH_ERRORS = {
   not_allowed: "This Discord account isn't on the beta allowlist. Public sign-ups are currently closed.",
   cancelled: 'Discord sign-in was cancelled. Nothing was changed — you can try again.',
@@ -1602,17 +1602,24 @@ function levelBar(c) {
   const cap = c.max_level_cap || computeCap(c).max; const pct = Math.max(2, Math.min(100, c.level / cap * 100));
   return '<div class="lvl-row"><span>Level <b>' + esc(c.level) + '</b> / Max Cap <b>' + esc(cap) + '</b></span><span>' + Math.round(c.level / cap * 100) + '%</span></div><div class="lvl-bar ' + (c.level > cap ? 'over' : '') + '"><i style="width:' + pct + '%"></i></div>';
 }
-function ascensionSummary(c) {
-  const p = prog(); const parts = [];
-  for (const b of p.bosses) { const d = (c.bosses || {})[b.id]; if (d) parts.push(b.name + ' ' + d[0].toUpperCase()); }
-  return parts.length ? parts.join(' · ') : 'No bosses beaten yet';
+function bossBadgesHtml(c) {
+  const p = prog(); const chips = [];
+  for (const b of p.bosses) {
+    const d = (c.bosses || {})[b.id];
+    if (d && d !== 'none') chips.push('<span class="boss-chip d-' + esc(d) + '">👑 ' + esc(b.name) + ' · ' + esc(d[0].toUpperCase()) + '</span>');
+  }
+  return chips.length ? '<div class="char-bosses">' + chips.join('') + '</div>' : '<div class="small faint">No bosses beaten yet</div>';
 }
 function charCard(c) {
+  const tek = c.tekgram_count ?? (c.tekgrams || []).length;
   return '<article class="item char-card" data-action="' + (c.mine ? 'char-edit' : 'char-view') + '" data-id="' + esc(c.id) + '" style="--accent:' + (c.environment.endsWith('_pvp') ? 'var(--red)' : 'var(--green)') + '">' +
-    '<div class="row">' + modePill(c.environment) + (c.cluster_name ? '<span class="pill cluster">🔗 ' + esc(c.cluster_name) + '</span>' : '') + '<span class="pill role">' + esc(c.role) + '</span>' + (c.sample ? '<span class="pill locked">Sample</span>' : '') + '<span class="spacer"></span>' + tribePill(c.tribe_name) + '</div>' +
-    '<h3>' + esc(c.name) + '</h3><div class="small muted">' + (c.mine ? '' : esc(c.owner_handle || '') + ' · ') + '🖥️ ' + esc(c.server_name || 'Single Player') + ' · ' + esc(c.map) + '</div>' +
-    levelBar(c) +
-    '<div class="char-meta"><span>👑 ' + esc(ascensionSummary(c)) + '</span><span>🔷 ' + esc(c.tekgram_count ?? (c.tekgrams || []).length) + ' Tekgrams</span></div></article>';
+    '<div class="char-body">' +
+      '<div class="char-head">' + modePill(c.environment) + (c.cluster_name ? '<span class="pill cluster">🔗 ' + esc(c.cluster_name) + '</span>' : '') + '<span class="pill role">' + esc(c.role) + '</span>' + (c.sample ? '<span class="pill locked">Sample</span>' : '') + '<span class="spacer"></span>' + tribePill(c.tribe_name) + '</div>' +
+      '<div><div class="char-title-row"><h3>' + esc(c.name) + '</h3></div><div class="char-sub">' + (c.mine ? '' : esc(c.owner_handle || '') + ' · ') + '🖥️ ' + esc(c.server_name || 'Single Player') + ' · ' + esc(c.map) + '</div></div>' +
+      '<div class="lvl-block">' + levelBar(c) + '</div>' +
+      bossBadgesHtml(c) +
+      '<div class="char-meta"><span>🔷 <b>' + esc(tek) + '</b> Tekgram' + (tek === 1 ? '' : 's') + '</span><span class="faint">' + (c.mine ? 'Tap to edit →' : 'View →') + '</span></div>' +
+    '</div></article>';
 }
 function renderCharacters() {
   if (route.arg) return renderCharacterEditor(route.arg);
