@@ -13,7 +13,8 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="styles.css">
 </head>
-<body>
+<body class="auth-pending">
+<div id="auth-loading" class="auth-loading" role="status" aria-live="polite"><span class="brand-mark" aria-hidden="true"></span><span class="spinner" aria-hidden="true"></span><span class="small muted">Loading Ark Manager…</span></div>
 <div class="demo-banner" role="note">
   <span class="demo-dot"></span>
   <span><strong>Interactive test mockup</strong> · sample/demo data saved in this browser only · AI scan parsing is simulated</span>
@@ -34,8 +35,8 @@
     <a href="#account" data-nav="account">Account</a>
   </nav>
   <div class="topbar-user" role="link" tabindex="0" title="Account" aria-label="Account">
-    <span class="avatar">P</span>
-    <span class="handle">Brian · @Passarb<small>Owner · Invite-only</small></span>
+    <span class="avatar">?</span>
+    <span class="handle">Account</span>
   </div>
 </header>
 

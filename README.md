@@ -4,7 +4,7 @@ Interactive, mobile-first **test mockup** of Ark Manager, a tracker for *Ark: Su
 
 > **Demo notice:** all data is sample/demo data stored only in your browser's `localStorage`. AI scan parsing is simulated. Use **Reset Sample Data** in the top banner to restore the sample set.
 
-Live test site: https://ark.passaro.us (protected by Cloudflare Access — owner only, invite-only, sign-ups closed).
+Live test site: https://ark.passaro.us (app-level Discord login — allow-listed to the owner only, invite-only, sign-ups closed).
 
 ## What's in the mockup
 
@@ -13,7 +13,7 @@ Live test site: https://ark.passaro.us (protected by Cloudflare Access — owner
 - **Community Showcase** — public items as shareable stat cards with quality-tier accents, server-mode pill, verification badge, rank badge, proof viewer and **Copy Share Card Text / Link**. Server names are hidden unless `show_server_publicly` is on.
 - **Leaderboards** — **Official PvE** and **Official PvP** tabs only; Unofficial, Small Tribes, Manual and non-public entries are excluded. Filter by species/blueprint item and stat; shows rank, value, player/tribe, verification, proof and Flag Entry.
 - **Tribe Workspace** — mock invite link generator, member roster with Owner/Admin/Member roles, shared Tribe Vault.
-- **Account** — Brian (`@Passarb`) as sole authorized **Owner**, **Invite-only · Sign-ups closed** badge, session info (reads the Cloudflare Access identity on `ark.passaro.us`), disabled Discord/email sign-in placeholders, and a preview of the locked sign-in gate.
+- **Account** — Brian (`@Passarb`) as sole authorized **Owner**, **Invite-only · Sign-ups closed** badge, Discord identity (avatar, display name, @username) from the app session, disabled Discord/email sign-in placeholders, and a preview of the locked sign-in gate.
 
 ## Schema
 
@@ -26,12 +26,27 @@ Every Dino and Blueprint carries: `owner_id`, `owner_handle`, `tribe_name`, `vis
 
 ## Run locally
 
-Static site, no build step:
+The auth API lives in `functions/api/auth/` (Cloudflare Pages Functions), so run it with Wrangler:
 
 ```bash
-cd site && python3 -m http.server 8787
-# open http://localhost:8787
+cp .dev.vars.example .dev.vars   # fill in local values
+npx wrangler pages dev site
 ```
+
+A plain static server (`python3 -m http.server` in `site/`) has no `/api/auth/*`, so it only shows the sign-in gate.
+
+## Auth
+
+Discord OAuth2 (`identify` scope) handled by Pages Functions:
+
+| Route | Purpose |
+|---|---|
+| `GET /api/auth/login` | sets `ark_oauth_state`, redirects to Discord |
+| `GET /api/auth/callback` | validates state, exchanges code, checks the allow-list, sets signed `ark_session` (HMAC-SHA256, 7 days, HttpOnly/Secure/SameSite=Lax) |
+| `GET /api/auth/me` | `{ authenticated, user }` |
+| `POST`/`GET /api/auth/logout` | clears `ark_session` |
+
+Environment variables (Cloudflare Pages, production + preview): `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET` (encrypted), `ALLOWED_DISCORD_IDS` (comma-separated), `SESSION_SECRET` (encrypted). Never commit real values.
 
 ## Deploy
 

@@ -3,7 +3,95 @@
 'use strict';
 
 const STORE_KEY = 'ark-manager:v1';
-const ME = { owner_id: 'usr_brian_passarb', owner_handle: '@Passarb', name: 'Brian', role: 'Owner', tribe_name: 'Ironfang' };
+const LEGACY_OWNER_ID = 'usr_brian_passarb';
+const ME = { owner_id: LEGACY_OWNER_ID, owner_handle: '@Passarb', name: 'Brian', username: 'Passarb', role: 'Owner', tribe_name: 'Ironfang', avatarUrl: null, discord_id: null };
+
+/* ---------------- Discord auth ---------------- */
+let authUser = null;
+const AUTH_ERRORS = {
+  not_allowed: "This Discord account isn't on the beta allowlist. Public sign-ups are currently closed.",
+  cancelled: 'Discord sign-in was cancelled. Nothing was changed — you can try again.',
+  oauth_failed: 'Discord sign-in could not be completed. Please try again.',
+};
+function avatarHtml() {
+  if (ME.avatarUrl) return `<img class="avatar" src="${esc(ME.avatarUrl)}" alt="" referrerpolicy="no-referrer">`;
+  return `<span class="avatar">${esc((ME.name || '?').charAt(0).toUpperCase())}</span>`;
+}
+function adoptUser(user) {
+  authUser = user;
+  const prevId = ME.owner_id;
+  ME.discord_id = String(user.id);
+  ME.owner_id = 'discord:' + user.id;
+  ME.owner_handle = '@' + user.username;
+  ME.username = user.username;
+  ME.name = user.displayName || user.username;
+  ME.avatarUrl = user.avatarUrl || null;
+  ME.role = user.role === 'owner' ? 'Owner' : (user.role || 'Member');
+  // Re-key the owner's existing local records (legacy sample owner id) to the Discord account.
+  const legacy = new Set([LEGACY_OWNER_ID, prevId]);
+  let changed = false;
+  const rekey = (i) => { if (i && legacy.has(i.owner_id) && i.owner_id !== ME.owner_id) { i.owner_id = ME.owner_id; i.owner_handle = ME.owner_handle; changed = true; } };
+  (state.items || []).forEach(rekey);
+  (state.leaderboard || []).forEach(rekey);
+  ((state.tribe && state.tribe.members) || []).forEach(m => { if (m.role === 'Owner' && legacy.has(m.owner_id)) { m.owner_id = ME.owner_id; m.handle = ME.owner_handle; m.name = ME.name; changed = true; } });
+  if (state.ui && state.ui.locked) { state.ui.locked = false; changed = true; }
+  if (changed) saveState();
+}
+function setChromeVisible(on) { document.body.classList.toggle('signed-out', !on); }
+function hideLoading() {
+  document.body.classList.remove('auth-pending');
+  const l = $('#auth-loading'); if (l) l.remove();
+}
+function renderSignInGate(errKey) {
+  const msg = errKey ? (AUTH_ERRORS[errKey] || AUTH_ERRORS.oauth_failed) : '';
+  return `<div class="signin-screen">
+    <div class="signin-card panel">
+      <div class="signin-mark" aria-hidden="true"><span class="brand-mark"></span></div>
+      <div class="signin-title">ARK <em>MANAGER</em></div>
+      <div class="signin-sub">ASA Dino &amp; Blueprint Tracker</div>
+      <span class="pill locked signin-badge">🔒 Private Beta · Invite-only · Sign-ups closed</span>
+      ${msg ? `<div class="auth-error" role="alert">${esc(msg)}</div>` : ''}
+      <a class="btn discord block" href="/api/auth/login">
+        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="currentColor"><path d="M19.3 5.3A17.4 17.4 0 0 0 15 4l-.2.4a12 12 0 0 1 3.8 1.9 13.2 13.2 0 0 0-11.2 0A12 12 0 0 1 11.2 4.4L11 4a17.4 17.4 0 0 0-4.3 1.3C4 9.3 3.3 13.2 3.6 17a17.5 17.5 0 0 0 5.3 2.7l.6-1a11 11 0 0 1-1.8-.9l.4-.3a12.4 12.4 0 0 0 10.6 0l.4.3a11 11 0 0 1-1.8.9l.6 1a17.4 17.4 0 0 0 5.3-2.7c.4-4.4-.6-8.3-3-11.7ZM9.5 14.7c-1 0-1.9-1-1.9-2.1s.8-2.1 1.9-2.1 1.9 1 1.9 2.1-.8 2.1-1.9 2.1Zm5 0c-1 0-1.9-1-1.9-2.1s.8-2.1 1.9-2.1 1.9 1 1.9 2.1-.8 2.1-1.9 2.1Z"/></svg>
+        <span>Sign in with Discord</span>
+      </a>
+      <p class="small muted signin-note">Access is limited to allow-listed Discord accounts. There is no public sign-up.</p>
+    </div>
+  </div>`;
+}
+function showSignIn(errKey) {
+  authUser = null;
+  closeModal();
+  setChromeVisible(false);
+  $('#app').innerHTML = renderSignInGate(errKey);
+  hideLoading();
+}
+function showApp() {
+  setChromeVisible(true);
+  render();
+  renderChrome();
+  hideLoading();
+}
+async function fetchMe() {
+  try {
+    const res = await fetch('/api/auth/me', { credentials: 'same-origin', cache: 'no-store', headers: { accept: 'application/json' } });
+    if (!res.ok || !(res.headers.get('content-type') || '').includes('json')) return null;
+    return await res.json();
+  } catch { return null; }
+}
+async function boot() {
+  const params = new URLSearchParams(location.search);
+  const errKey = params.get('auth_error');
+  if (errKey) { params.delete('auth_error'); const q = params.toString(); history.replaceState(null, '', location.pathname + (q ? '?' + q : '') + location.hash); }
+  const me = await fetchMe();
+  if (me && me.authenticated && me.user && me.user.id) { adoptUser(me.user); showApp(); }
+  else showSignIn(errKey);
+}
+async function signOut() {
+  try { await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin', cache: 'no-store' }); } catch {}
+  showSignIn(null);
+  toast('Signed out');
+}
 
 const MAPS = ['The Island','Scorched Earth','The Center','Aberration','Extinction','Astraeos','Ragnarok','Valguero'];
 const MODES = { official_pve:'Official PvE', official_pvp:'Official PvP', small_tribes:'Small Tribes', unofficial:'Unofficial' };
@@ -697,49 +785,32 @@ function renderTribe() {
   ${shared.length ? `<div class="cards">${shared.map(i => itemCard(i)).join('')}</div>` : `<div class="empty">No shared tribe items yet.</div>`}`;
 }
 
-/* ---- account / auth ---- */
-let access = { checked: false, email: null, status: 'unknown' };
-async function checkAccessIdentity() {
-  if (access.checked) return;
-  access.checked = true;
-  // The Access identity endpoint only exists behind Cloudflare Access on the custom domain.
-  if (location.hostname !== 'ark.passaro.us') { access.status = 'none'; renderChrome(); return; }
-  try {
-    const res = await fetch('/cdn-cgi/access/get-identity', { credentials: 'include', headers: { accept: 'application/json' } });
-    if (res.ok && (res.headers.get('content-type') || '').includes('json')) { const j = await res.json(); access.email = j.email || null; access.status = 'access'; }
-    else access.status = 'none';
-  } catch { access.status = 'none'; }
-  renderChrome(); if (route.view === 'account') render();
-}
-function sessionLabel() {
-  if (access.status === 'access' && access.email) return `Cloudflare Access session · ${access.email}`;
-  if (/(\.pages\.dev|localhost|127\.0\.0\.1)$/.test(location.hostname)) return 'Local owner session (preview host — no Cloudflare Access on this URL)';
-  return 'Owner session (Cloudflare Access identity not readable from this page)';
-}
+/* ---- account ---- */
 function renderAccount() {
   const mine = allItems().filter(isMine);
-  return `<div class="page-head"><div><div class="eyebrow">Account</div><h1>Owner Account</h1><p>Authentication &amp; user tracking</p></div><span class="pill locked">🔒 Invite-only · Sign-ups closed</span></div>
+  return `<div class="page-head"><div><div class="eyebrow">Account</div><h1>Owner Account</h1><p>Discord sign-in &amp; user tracking</p></div><span class="pill locked">🔒 Invite-only · Sign-ups closed</span></div>
   <div class="scan-layout">
     <div class="panel">
-      <div class="account-hero"><span class="avatar">B</span><div><div style="font-size:20px;font-weight:900">${esc(ME.name)} <span class="muted" style="font-weight:600">${esc(ME.owner_handle)}</span></div><div class="row" style="margin-top:4px"><span class="pill rank">Role: ${esc(ME.role)}</span><span class="pill ver-verified_scan">✓ Signed in</span></div></div></div>
+      <div class="account-hero">${avatarHtml()}<div><div style="font-size:20px;font-weight:900">${esc(ME.name)} <span class="muted" style="font-weight:600">${esc(ME.owner_handle)}</span></div><div class="row" style="margin-top:4px"><span class="pill rank">Role: ${esc(ME.role)}</span><span class="pill ver-verified_scan">✓ Signed in with Discord</span></div></div></div>
       <hr class="sep">
       <dl class="kv">
+        <dt>Discord</dt><dd>${esc(ME.owner_handle)}${ME.discord_id ? ` <span class="faint small">ID ${esc(ME.discord_id)}</span>` : ''}</dd>
         <dt>owner_id</dt><dd><code>${esc(ME.owner_id)}</code></dd>
         <dt>owner_handle</dt><dd>${esc(ME.owner_handle)}</dd>
         <dt>Tribe</dt><dd>${esc(state.tribe.name)}</dd>
-        <dt>Session</dt><dd>${esc(sessionLabel())}</dd>
-        <dt>Edge gate</dt><dd>Cloudflare Access · One-Time PIN · allow-list: Brian only</dd>
+        <dt>Session</dt><dd>Discord OAuth · signed session cookie (7 days)</dd>
+        <dt>Access</dt><dd>App-level Discord login · allow-list: owner only</dd>
         <dt>Owned records</dt><dd>${mine.length} (${mine.filter(i => i.type === 'dino').length} dinos, ${mine.filter(i => i.type === 'blueprint').length} blueprints)</dd>
       </dl>
       <hr class="sep">
-      <div class="row"><button class="btn sm" type="button" data-action="lock">🔒 Preview locked sign-in gate</button><button class="btn sm ghost" type="button" data-action="reset">Reset Sample Data</button></div>
+      <div class="row"><button class="btn sm danger" type="button" data-action="signout">Sign Out</button><button class="btn sm ghost" type="button" data-action="reset">Reset Sample Data</button></div>
     </div>
     <div class="panel">
       <div class="section-title" style="margin-top:0">Sign-in &amp; sign-ups</div>
-      <div class="note info">🔐 <span>Access is currently limited to the owner. <b>Public sign-ups are disabled</b> — there is no create-account option.</span></div>
-      <button class="btn block" type="button" disabled>Continue with Discord (coming later)</button>
-      <button class="btn block" type="button" disabled style="margin-top:8px">Email magic link (coming later)</button>
-      <p class="small muted">Every Dino and Blueprint stores <code>owner_id</code> and <code>owner_handle</code>, so records can be tied to Discord OAuth or email accounts when sign-ups open.</p>
+      <div class="note info">🔐 <span>Sign-in is handled by this app with <b>Discord</b>. Access is limited to the owner. <b>Public sign-ups are disabled</b> — there is no create-account option.</span></div>
+      <button class="btn block" type="button" disabled>Steam / Xbox login (later)</button>
+      <button class="btn block" type="button" disabled style="margin-top:8px">Email magic link (later)</button>
+      <p class="small muted">Every Dino and Blueprint stores <code>owner_id</code> and <code>owner_handle</code>, so records are tied to the Discord account that saved them.</p>
       <div class="section-title">Records by owner_id</div>
       <div class="members">${ownerSummary().map(o => `<div class="member"><div><b>${esc(o.handle)}</b><div class="small faint"><code>${esc(o.id)}</code></div></div><span class="spacer"></span><span class="pill neutral">${o.count} items</span></div>`).join('')}</div>
     </div>
@@ -750,14 +821,6 @@ function ownerSummary() {
   allItems().forEach(i => { const e = m.get(i.owner_id) || { id: i.owner_id, handle: i.owner_handle, count: 0 }; e.count++; m.set(i.owner_id, e); });
   return [...m.values()].sort((a, b) => b.count - a.count);
 }
-function renderGate() {
-  return `<div class="gate panel"><div class="lock">🔒</div><h1 style="margin:8px 0 4px">Ark Manager is invite-only</h1>
-    <p class="muted">Sign-ups are closed. Access is restricted to the owner through Cloudflare Access.</p>
-    <span class="pill locked">Invite-only · Sign-ups closed</span>
-    <div style="margin-top:18px"><button class="btn primary block" type="button" data-action="unlock">Continue as Brian (Owner)</button></div>
-    <p class="small faint">Preview of the locked state for testing. The real gate is enforced by Cloudflare Access before this page loads.</p></div>`;
-}
-
 /* ---------------- modals ---------------- */
 function openModal(title, body) {
   $('#modal-root').innerHTML = `<div class="modal-backdrop" data-action="close-modal"><div class="modal" role="dialog" aria-modal="true"><div class="modal-head"><h2>${title}</h2><button class="icon-btn" type="button" data-action="close-modal-btn" aria-label="Close">✕</button></div><div class="modal-body">${body}</div></div></div>`;
@@ -819,12 +882,15 @@ function moveItem(id, srv) {
 /* ---------------- render ---------------- */
 function renderChrome() {
   document.querySelectorAll('[data-nav]').forEach(a => a.classList.toggle('active', a.dataset.nav === route.view));
-  const u = $('.topbar-user'); if (u) u.title = sessionLabel();
+  const u = $('.topbar-user');
+  if (u && authUser) {
+    u.title = `Signed in with Discord as ${ME.owner_handle}`;
+    u.innerHTML = `${avatarHtml()}<span class="handle">${esc(ME.name)} · ${esc(ME.owner_handle)}<small>${esc(ME.role)} · Discord</small></span>`;
+  }
 }
 function render() {
   parseHash();
   const app = $('#app');
-  if (state.ui.locked) { app.innerHTML = renderGate(); renderChrome(); return; }
   const views = { vault: renderVault, scan: renderScan, showcase: renderShowcase, leaderboards: renderLeaderboards, tribe: renderTribe, account: renderAccount };
   app.innerHTML = views[route.view]();
   renderChrome();
@@ -874,8 +940,7 @@ document.addEventListener('click', (e) => {
   if (a === 'flag') { state.flags[id] = !state.flags[id]; saveState(); render(); toast(state.flags[id] ? 'Entry flagged for review (demo)' : 'Flag removed'); return; }
   if (a === 'copy-invite') { copyText($('#invite-link').value, 'Invite link copied'); return; }
   if (a === 'new-invite') { state.tribe.invite_code = 'IRON-' + Math.random().toString(36).slice(2, 6).toUpperCase(); saveState(); render(); toast('New invite link generated'); return; }
-  if (a === 'lock') { state.ui.locked = true; saveState(); render(); return; }
-  if (a === 'unlock') { state.ui.locked = false; saveState(); render(); toast('Signed in as Brian (Owner)'); return; }
+  if (a === 'signout') { signOut(); return; }
 });
 
 document.addEventListener('input', (e) => {
@@ -918,8 +983,7 @@ document.addEventListener('dragover', (e) => { const dz = e.target.closest && e.
 document.addEventListener('dragleave', (e) => { const dz = e.target.closest && e.target.closest('#dropzone'); if (dz) dz.classList.remove('over'); });
 document.addEventListener('drop', (e) => { const dz = e.target.closest && e.target.closest('#dropzone'); if (dz) { e.preventDefault(); dz.classList.remove('over'); handleFile(e.dataTransfer.files[0]); } });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeModal(); });
-window.addEventListener('hashchange', () => { closeModal(); render(); window.scrollTo(0, 0); });
+window.addEventListener('hashchange', () => { if (!authUser) return; closeModal(); render(); window.scrollTo(0, 0); });
 
-render();
-checkAccessIdentity();
+boot();
 })();
