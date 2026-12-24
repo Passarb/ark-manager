@@ -6,7 +6,7 @@ const ME = { owner_id:null, owner_handle:'', name:'', username:'', role:'Member'
 
 /* ---------------- Discord auth ---------------- */
 let authUser = null;
-const APP_VERSION = '20261224-17';
+const APP_VERSION = '20261224-18';
 const AUTH_ERRORS = {
   not_allowed: "This Discord account isn't on the beta allowlist. Public sign-ups are currently closed.",
   cancelled: 'Discord sign-in was cancelled. Nothing was changed — you can try again.',
@@ -1598,9 +1598,15 @@ function computeCap(c) {
   return { max: lines.reduce((s, x) => s + x.bonus, 0), lines };
 }
 const capBox = (c) => { const cap = computeCap(c); return '<div class="cap-box"><div class="small muted">Max level cap</div><div class="big" id="cap-value">' + cap.max + '</div><div class="cap-lines" id="cap-lines">' + cap.lines.map(l => '<span>' + esc(l.label) + ' <b>+' + l.bonus + '</b></span>').join('') + '</div></div>'; };
+function unlockedTekgramsForBosses(bosses) {
+  const p = prog(); const rank = p.diff_rank || { none:0, gamma:1, beta:2, alpha:3 }; const bs = bosses || {};
+  return (p.tekgrams || []).filter(t => (t.unlocked_by || []).some(r => { const [id, md] = Array.isArray(r) ? r : [r, 'gamma']; return (rank[bs[id]] || 0) >= (rank[md] || 1); })).map(t => t.id);
+}
 function levelBar(c) {
   const cap = c.max_level_cap || computeCap(c).max; const pct = Math.max(2, Math.min(100, c.level / cap * 100));
-  return '<div class="lvl-row"><span>Level <b>' + esc(c.level) + '</b> / Max Cap <b>' + esc(cap) + '</b></span><span>' + Math.round(c.level / cap * 100) + '%</span></div><div class="lvl-bar ' + (c.level > cap ? 'over' : '') + '"><i style="width:' + pct + '%"></i></div>';
+  const over = c.level - cap;
+  const right = over > 0 ? '<span style="color:#fcd34d" title="Check Chibi, Explorer Notes, or Ascensions">+' + over + ' over cap</span>' : '<span>' + Math.round(c.level / cap * 100) + '%</span>';
+  return '<div class="lvl-row"><span>Level <b>' + esc(c.level) + '</b> / Max Cap <b>' + esc(cap) + '</b></span>' + right + '</div><div class="lvl-bar ' + (over > 0 ? 'over' : '') + '"><i style="width:' + pct + '%"></i></div>';
 }
 function bossBadgesHtml(c) {
   const p = prog(); const chips = [];
@@ -1611,11 +1617,13 @@ function bossBadgesHtml(c) {
   return chips.length ? '<div class="char-bosses">' + chips.join('') + '</div>' : '<div class="small faint">No bosses beaten yet</div>';
 }
 function charCard(c) {
-  const tek = c.tekgram_count ?? (c.tekgrams || []).length;
+  const tekSet = new Set([...(c.tekgrams || []), ...unlockedTekgramsForBosses(c.bosses)]);
+  const tek = Math.max(c.tekgram_count || 0, tekSet.size);
+  const srvLabel = c.server_name || (c.environment === 'single_player' ? 'Single Player' : 'Unassigned server');
   return '<article class="item char-card" data-action="' + (c.mine ? 'char-edit' : 'char-view') + '" data-id="' + esc(c.id) + '" style="--accent:' + (c.environment.endsWith('_pvp') ? 'var(--red)' : 'var(--green)') + '">' +
     '<div class="char-body">' +
       '<div class="char-head">' + modePill(c.environment) + (c.cluster_name ? '<span class="pill cluster">🔗 ' + esc(c.cluster_name) + '</span>' : '') + '<span class="pill role">' + esc(c.role) + '</span>' + (c.sample ? '<span class="pill locked">Sample</span>' : '') + '<span class="spacer"></span>' + tribePill(c.tribe_name) + '</div>' +
-      '<div><div class="char-title-row"><h3>' + esc(c.name) + '</h3></div><div class="char-sub">' + (c.mine ? '' : esc(c.owner_handle || '') + ' · ') + '🖥️ ' + esc(c.server_name || 'Single Player') + ' · ' + esc(c.map) + '</div></div>' +
+      '<div><div class="char-title-row"><h3>' + esc(c.name) + '</h3></div><div class="char-sub">' + (c.mine ? '' : esc(c.owner_handle || '') + ' · ') + '🖥️ ' + esc(srvLabel) + ' · ' + esc(c.map) + '</div></div>' +
       '<div class="lvl-block">' + levelBar(c) + '</div>' +
       bossBadgesHtml(c) +
       '<div class="char-meta"><span>🔷 <b>' + esc(tek) + '</b> Tekgram' + (tek === 1 ? '' : 's') + '</span><span class="faint">' + (c.mine ? 'Tap to edit →' : 'View →') + '</span></div>' +
