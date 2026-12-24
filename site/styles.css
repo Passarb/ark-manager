@@ -305,3 +305,30 @@ img.avatar{object-fit:cover;background:var(--surface3);padding:0}
 .pending-id .btn.copied{color:#04121a;background:var(--green);border-color:var(--green)}
 .pending-help{margin:12px 0 18px;color:#cbd5e1}
 .pending-actions{display:flex;flex-direction:column;gap:8px}
+
+/* Sync status + owner admin card */
+.signed-out .sync-status,.auth-pending .sync-status{display:none}
+.sync-status{max-width:1180px;margin:6px auto 0;padding:0 16px;text-align:right;font-size:11px;color:#64748b}
+.sync-status::before{content:'';display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:6px;background:var(--green)}
+.sync-status[data-kind="busy"]::before{background:#f5b324}
+.sync-status[data-kind="err"]::before{background:var(--red)}
+.switch-row{display:flex;justify-content:space-between;align-items:center;gap:12px;cursor:pointer}
+.switch{position:relative;width:48px;height:26px;flex:none}
+.switch input{position:absolute;inset:0;width:100%;height:100%;opacity:0;margin:0;cursor:pointer;z-index:1}
+.switch i{position:absolute;inset:0;border-radius:99px;background:#1e293b;border:1px solid var(--border2);transition:.15s}
+.switch i::after{content:'';position:absolute;top:2px;left:2px;width:20px;height:20px;border-radius:50%;background:#e2e8f0;transition:.15s}
+.switch input:checked+i{background:var(--green)}
+.switch input:checked+i::after{left:24px}
+.admin-card .f{margin-top:8px}
+.invite{display:flex;gap:8px}
+.invite input{flex:1;min-width:0}
+
+/* Install as app */
+.install-btn{margin-left:auto;white-space:nowrap}
+.install-btn[hidden]{display:none}
+.install-btn+.topbar-user{margin-left:0}
+.topbar{padding-top:calc(10px + env(safe-area-inset-top))}
+.install-steps{margin:0 0 16px;padding-left:20px;line-height:1.9}
+@media (max-width:420px){.brand-text small{display:none}.install-btn{padding-left:8px;padding-right:8px}}
+
+@media (max-width:560px){.topbar-user .handle{display:none}.install-btn+.topbar-user{margin-left:0}}

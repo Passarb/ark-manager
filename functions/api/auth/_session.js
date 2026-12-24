@@ -62,14 +62,27 @@ export function isOpenSignup(env) {
   return String((env && env.ALLOW_OPEN_SIGNUP) || '').trim().toLowerCase() === 'true';
 }
 
-export function isAllowedDiscordUser(discordId, env) {
+export const OWNER_ID = '434196554757177354';
+
+export function envAllowlist(env) {
+  return String((env && env.ALLOWED_DISCORD_IDS) || '').split(',').map((s) => s.trim()).filter(Boolean);
+}
+
+// Access: open sign-up (env or D1 setting), env allow-list, or the D1 allow-list. Fails closed.
+export async function isAllowedDiscordUser(discordId, env) {
   if (!discordId) return false;
   if (isOpenSignup(env)) return true;
-  const allowed = String((env && env.ALLOWED_DISCORD_IDS) || '')
-    .split(',')
-    .map((s) => s.trim())
-    .filter(Boolean);
-  return allowed.includes('*') || allowed.includes(String(discordId));
+  const allowed = envAllowlist(env);
+  if (allowed.includes('*') || allowed.includes(String(discordId))) return true;
+  if (!env || !env.DB) return false;
+  try {
+    const open = await env.DB.prepare("SELECT value FROM app_settings WHERE key = 'open_signup'").first();
+    if (open && open.value === 'true') return true;
+    return !!(await env.DB.prepare('SELECT 1 FROM allowlist WHERE discord_id = ?').bind(String(discordId)).first());
+  } catch (e) {
+    console.error('allowlist lookup failed', String((e && e.message) || e));
+    return false;
+  }
 }
 
 export function randomHex(bytes = 16) {
@@ -109,7 +122,7 @@ export async function getSessionUser(request, env) {
   const token = parseCookies(request)[SESSION_COOKIE];
   const payload = await verifySession(token, env.SESSION_SECRET);
   // A pending-approval token must never act as a session, even if pasted into ark_session.
-  if (!payload || payload.pending === true || !isAllowedDiscordUser(payload.id, env)) return null;
+  if (!payload || payload.pending === true || !(await isAllowedDiscordUser(payload.id, env))) return null;
   return payload;
 }
 

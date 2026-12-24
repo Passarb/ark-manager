@@ -1,0 +1,79 @@
+import { requireAuth, json, fail, readJson, membership, now, deleteImageIfUnused } from '../_helpers.js';
+import { MAPS, MODES, VISIBILITY, str, cleanData, statSignature, parseData, toItem } from '../_items.js';
+
+async function load(env, user, id) {
+  const row = await env.DB.prepare('SELECT * FROM items WHERE id = ?').bind(id).first();
+  if (!row) return {};
+  const isOwner = row.owner_id === user.id;
+  const m = isOwner ? null : await membership(env, user.id);
+  const tribeRole = m && row.tribe_id === m.tribe_id && row.visibility !== 'private' && !row.is_sample ? m.role : null;
+  return { row, isOwner, tribeRole };
+}
+const canSee = (a) => a.row && (a.isOwner || a.tribeRole || (a.row.visibility === 'public' && !a.row.is_sample));
+
+export async function onRequestPatch({ request, env, params }) {
+  const { user, response } = await requireAuth(request, env);
+  if (response) return response;
+  const a = await load(env, user, params.id);
+  if (!canSee(a)) return fail(404, 'Item not found');
+  const { row, isOwner, tribeRole } = a;
+  if (!isOwner && tribeRole !== 'Owner' && tribeRole !== 'Admin') return fail(403, 'Only the owner or a tribe Owner/Admin can edit this item');
+  const b = await readJson(request, 100000);
+  if (!b) return fail(400, 'Invalid JSON body');
+  if (!isOwner && (b.visibility !== undefined || b.show_server_publicly !== undefined)) {
+    return fail(403, 'Only the item owner can change visibility or server privacy');
+  }
+
+  const type = row.item_type;
+  const before = cleanData(type, parseData(row));
+  const merged = cleanData(type, { ...before, ...b });
+  if (type === 'dino' && !merged.species) return fail(400, 'Species is required');
+  if (type === 'blueprint' && !merged.item_name) return fail(400, 'Item name is required');
+
+  const next = {
+    visibility: row.visibility,
+    server_mode: row.server_mode,
+    server_name: row.server_name,
+    map: row.map,
+    show_server_publicly: row.show_server_publicly,
+    verification: row.verification,
+  };
+  if (b.visibility !== undefined) {
+    if (!VISIBILITY.includes(b.visibility)) return fail(400, 'Unknown visibility');
+    next.visibility = b.visibility;
+  }
+  if (b.server_mode !== undefined) {
+    if (!MODES.includes(b.server_mode)) return fail(400, 'Unknown server mode');
+    next.server_mode = b.server_mode;
+  }
+  if (b.map !== undefined) {
+    if (!MAPS.includes(b.map)) return fail(400, 'Unknown map');
+    next.map = b.map;
+  }
+  if (b.server_name !== undefined) {
+    if (!str(b.server_name)) return fail(400, 'Server name is required');
+    next.server_name = str(b.server_name);
+  }
+  if (b.show_server_publicly !== undefined) next.show_server_publicly = b.show_server_publicly === true ? 1 : 0;
+  if (next.verification === 'verified_scan' && statSignature(type, before) !== statSignature(type, merged)) next.verification = 'edited_scan';
+
+  await env.DB.prepare(
+    'UPDATE items SET visibility=?, server_mode=?, server_name=?, map=?, show_server_publicly=?, verification=?, data_json=?, updated_at=? WHERE id=?'
+  ).bind(next.visibility, next.server_mode, next.server_name, next.map, next.show_server_publicly, next.verification, JSON.stringify(merged), now(), row.id).run();
+  const updated = await env.DB.prepare('SELECT * FROM items WHERE id = ?').bind(row.id).first();
+  return json({ item: toItem(updated) });
+}
+
+export async function onRequestDelete({ request, env, params }) {
+  const { user, response } = await requireAuth(request, env);
+  if (response) return response;
+  const a = await load(env, user, params.id);
+  if (!canSee(a)) return fail(404, 'Item not found');
+  if (!a.isOwner && a.tribeRole !== 'Owner') return fail(403, 'Only the item owner or the tribe Owner can delete this item');
+  await env.DB.batch([
+    env.DB.prepare('DELETE FROM flags WHERE item_id = ?').bind(a.row.id),
+    env.DB.prepare('DELETE FROM items WHERE id = ?').bind(a.row.id),
+  ]);
+  await deleteImageIfUnused(env, a.row.image_id);
+  return json({ ok: true });
+}

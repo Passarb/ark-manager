@@ -1,0 +1,59 @@
+import { requireAuth, json, fail, readJson, membership } from '../_helpers.js';
+import { str } from '../_items.js';
+import { tribeState, detachItems } from './_tribes.js';
+
+async function context(request, env) {
+  const { user, response } = await requireAuth(request, env);
+  if (response) return { response };
+  const m = await membership(env, user.id);
+  if (!m) return { response: fail(404, 'You are not in a tribe') };
+  const b = (await readJson(request, 2000)) || {};
+  const targetId = str(b.user_id, 32) || user.id;
+  const target = await env.DB.prepare('SELECT user_id, role FROM tribe_members WHERE tribe_id = ? AND user_id = ?').bind(m.tribe_id, targetId).first();
+  if (!target) return { response: fail(404, 'That member is not in your tribe') };
+  return { user, m, b, target };
+}
+
+export async function onRequestPatch({ request, env }) {
+  const { user, m, b, target, response } = await context(request, env);
+  if (response) return response;
+  if (m.role !== 'Owner' && m.role !== 'Admin') return fail(403, 'Only a tribe Owner or Admin can change roles');
+  if (target.role === 'Owner') return fail(403, "The tribe Owner's role cannot be changed");
+  if (b.role !== 'Admin' && b.role !== 'Member') return fail(400, 'role must be Admin or Member');
+  await env.DB.prepare('UPDATE tribe_members SET role = ? WHERE tribe_id = ? AND user_id = ?').bind(b.role, m.tribe_id, target.user_id).run();
+  return json(await tribeState(request, env, user));
+}
+
+// Remove a member (Owner/Admin), or leave the tribe (anyone, by omitting user_id).
+export async function onRequestDelete({ request, env }) {
+  const { user, m, target, response } = await context(request, env);
+  if (response) return response;
+  if (target.user_id !== user.id) {
+    if (m.role !== 'Owner' && m.role !== 'Admin') return fail(403, 'Only a tribe Owner or Admin can remove members');
+    if (target.role === 'Owner') return fail(403, 'The tribe Owner cannot be removed');
+  }
+  const statements = [
+    env.DB.prepare('DELETE FROM tribe_members WHERE tribe_id = ? AND user_id = ?').bind(m.tribe_id, target.user_id),
+    detachItems(env, target.user_id),
+    env.DB.prepare('DELETE FROM tribe_invites WHERE tribe_id = ? AND created_by = ?').bind(m.tribe_id, target.user_id),
+  ];
+  if (target.role === 'Owner') {
+    // Hand the tribe to the longest-standing Admin (else member); delete it if nobody is left.
+    const heir = await env.DB.prepare(
+      "SELECT user_id FROM tribe_members WHERE tribe_id = ? AND user_id != ? ORDER BY CASE role WHEN 'Admin' THEN 0 ELSE 1 END, joined_at LIMIT 1"
+    ).bind(m.tribe_id, target.user_id).first();
+    if (heir) {
+      statements.push(
+        env.DB.prepare("UPDATE tribe_members SET role = 'Owner' WHERE tribe_id = ? AND user_id = ?").bind(m.tribe_id, heir.user_id),
+        env.DB.prepare('UPDATE tribes SET owner_id = ? WHERE id = ?').bind(heir.user_id, m.tribe_id),
+      );
+    } else {
+      statements.push(
+        env.DB.prepare('DELETE FROM tribe_invites WHERE tribe_id = ?').bind(m.tribe_id),
+        env.DB.prepare('DELETE FROM tribes WHERE id = ?').bind(m.tribe_id),
+      );
+    }
+  }
+  await env.DB.batch(statements);
+  return json(await tribeState(request, env, user));
+}

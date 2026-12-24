@@ -1,0 +1,124 @@
+// Item validation and shaping shared by the item, showcase, leaderboard and scan routes.
+export const MAPS = ['The Island', 'Scorched Earth', 'The Center', 'Aberration', 'Extinction', 'Astraeos', 'Ragnarok', 'Valguero'];
+export const MODES = ['official_pve', 'official_pvp', 'small_tribes', 'unofficial'];
+export const OFFICIAL = ['official_pve', 'official_pvp'];
+export const TIERS = ['Primitive', 'Ramshackle', 'Apprentice', 'Journeyman', 'Mastercraft', 'Ascendant'];
+export const CAPTURE = ['inventory', 'tek_binoculars', 'gene_scanner', 'cryopod'];
+export const CATS = ['armor', 'saddle', 'weapon', 'tool'];
+export const DSTATS = ['hp', 'stamina', 'oxygen', 'food', 'weight', 'melee'];
+export const BP_STATS = {
+  armor: ['armor', 'durability', 'hypo_insulation', 'hyper_insulation'],
+  saddle: ['armor'],
+  weapon: ['damage', 'durability'],
+  tool: ['damage', 'durability'],
+};
+export const VISIBILITY = ['private', 'tribe', 'public'];
+
+export const str = (v, max = 80) => (typeof v === 'string' || typeof v === 'number' ? String(v).trim().slice(0, max) : '');
+export const num = (v, max = 10000000) => {
+  const n = Number(typeof v === 'string' ? v.replace(/[,%\s]/g, '') : v);
+  return Number.isFinite(n) ? Math.min(max, Math.max(0, Math.round(n * 10) / 10)) : 0;
+};
+const pick = (v, list, fallback) => (list.includes(v) ? v : fallback);
+
+function statPoints(v) {
+  if (!v || typeof v !== 'object') return null;
+  const out = {};
+  for (const k of DSTATS) {
+    const p = v[k];
+    if (p && typeof p === 'object' && (num(p.wild) || num(p.mutated))) out[k] = { wild: num(p.wild, 1000), mutated: num(p.mutated, 1000) };
+  }
+  return Object.keys(out).length ? out : null;
+}
+function costs(v) {
+  if (!v || typeof v !== 'object') return null;
+  const out = {};
+  for (const [k, n] of Object.entries(v).slice(0, 30)) {
+    const key = str(k, 60);
+    if (key && key !== '__proto__') out[key] = num(n);
+  }
+  return Object.keys(out).length ? out : null;
+}
+
+// Normalises the dino / blueprint specific fields.
+export function cleanData(type, src) {
+  const s = src || {};
+  if (type === 'dino') {
+    const fs = s.final_stats || {};
+    return {
+      species: str(s.species),
+      nickname: str(s.nickname),
+      level: Math.round(num(s.level, 100000)),
+      sex: pick(s.sex, ['M', 'F'], 'F'),
+      imprint_pct: num(s.imprint_pct, 100),
+      capture_source: pick(s.capture_source, CAPTURE, 'inventory'),
+      final_stats: Object.fromEntries(DSTATS.map((k) => [k, num(fs[k])])),
+      stat_points: statPoints(s.stat_points),
+      traits: (Array.isArray(s.traits) ? s.traits : typeof s.traits === 'string' ? s.traits.split(',') : [])
+        .map((t) => str(t, 60)).filter(Boolean).slice(0, 20),
+    };
+  }
+  const category = pick(s.category, CATS, 'saddle');
+  const stats = s.stats || {};
+  return {
+    item_name: str(s.item_name),
+    category,
+    quality_tier: pick(s.quality_tier, TIERS, 'Primitive'),
+    stats: Object.fromEntries(BP_STATS[category].map((k) => [k, num(stats[k])])),
+    crafting_costs: costs(s.crafting_costs),
+    clipped_tooltip: !!s.clipped_tooltip,
+  };
+}
+
+// Fields whose change means a scan was edited by hand.
+export function statSignature(type, d) {
+  if (type === 'dino') return JSON.stringify([d.species.toLowerCase(), d.level, DSTATS.map((k) => d.final_stats[k]), DSTATS.map((k) => d.stat_points?.[k] ? [d.stat_points[k].wild, d.stat_points[k].mutated] : null)]);
+  return JSON.stringify([d.item_name.toLowerCase(), d.category, d.quality_tier, BP_STATS[d.category].map((k) => d.stats[k])]);
+}
+
+export function parseData(row) {
+  try { return JSON.parse(row.data_json) || {}; } catch { return {}; }
+}
+
+export function toItem(row) {
+  return {
+    ...cleanData(row.item_type, parseData(row)),
+    id: row.id,
+    type: row.item_type,
+    owner_id: row.owner_id,
+    owner_handle: row.owner_handle,
+    tribe_id: row.tribe_id,
+    tribe_name: row.tribe_name,
+    visibility: row.visibility,
+    server_mode: row.server_mode,
+    server_name: row.server_name,
+    map: row.map,
+    show_server_publicly: !!row.show_server_publicly,
+    verification: row.verification,
+    image_id: row.image_id,
+    source_image_url: row.image_id ? '/api/images/' + row.image_id : null,
+    sample: !!row.is_sample,
+    created_at: row.created_at,
+    updated_at: row.updated_at,
+  };
+}
+
+// Public cards: server name only if the owner opted in; no internal tribe id.
+export function toPublicItem(row) {
+  const item = toItem(row);
+  if (!item.show_server_publicly) delete item.server_name;
+  delete item.tribe_id;
+  item.flag_count = row.flag_count || 0;
+  item.flagged_by_me = !!row.flagged_by_me;
+  return item;
+}
+
+export const PUBLIC_SELECT = `SELECT i.*,
+  (SELECT COUNT(*) FROM flags f WHERE f.item_id = i.id AND f.status = 'open') AS flag_count,
+  (SELECT COUNT(*) FROM flags f WHERE f.item_id = i.id AND f.reporter_id = ?1) AS flagged_by_me
+  FROM items i WHERE i.visibility = 'public' AND (i.is_sample = 0 OR i.owner_id = ?1)`;
+
+export const statsOf = (item) => (item.type === 'dino' ? item.final_stats : item.stats) || {};
+
+export const isRankable = (item) =>
+  OFFICIAL.includes(item.server_mode) && item.verification !== 'manual' && !!item.image_id;

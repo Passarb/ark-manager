@@ -1,7 +1,8 @@
 import {
   parseCookies, timingSafeEqualStr, isAllowedDiscordUser, signSession,
-  sessionCookie, clearSessionCookie, pendingCookie, clearPendingCookie, clearStateCookie, redirect, PENDING_MAX_AGE, SESSION_MAX_AGE, STATE_COOKIE,
+  sessionCookie, clearSessionCookie, pendingCookie, clearPendingCookie, clearStateCookie, redirect, PENDING_MAX_AGE, SESSION_MAX_AGE, STATE_COOKIE, OWNER_ID,
 } from './_session.js';
+import { upsertUser } from '../_helpers.js';
 
 function defaultAvatar(id) {
   let idx = 0;
@@ -55,7 +56,7 @@ export async function onRequestGet({ request, env }) {
 
   const now = Math.floor(Date.now() / 1000);
 
-  if (!isAllowedDiscordUser(user.id, env)) {
+  if (!(await isAllowedDiscordUser(user.id, env))) {
     // Signed in with Discord, but not on the beta allowlist: remember who they are for 15 minutes
     // so the sign-in screen can show their Discord User ID. This never grants app access.
     const pendingToken = await signSession({
@@ -75,10 +76,15 @@ export async function onRequestGet({ request, env }) {
     username: user.username,
     displayName: user.global_name || user.username,
     avatarUrl,
-    role: 'owner',
+    role: String(user.id) === OWNER_ID ? 'owner' : 'member',
     iat: now,
     exp: now + SESSION_MAX_AGE,
   };
+  try {
+    await upsertUser(env, payload);
+  } catch (e) {
+    console.error('user upsert failed', String((e && e.message) || e)); // requireAuth retries later
+  }
   const token = await signSession(payload, env.SESSION_SECRET);
   return redirect('/', [sessionCookie(token), clearPendingCookie(), clearStateCookie()]);
 }

@@ -1,0 +1,18 @@
+# Reference for bindings and local tooling (wrangler d1 execute, etc). No secrets here.
+# pages_build_output_dir is intentionally omitted: the Cloudflare Pages project settings stay the
+# source of truth for variables, secrets and bindings, so a CLI deploy never overwrites them.
+name = "ark-manager"
+compatibility_date = "2026-12-24"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "ark-manager-db"
+database_id = "1a3f9b59-d583-4786-86f4-33fe612b1747"
+migrations_dir = "migrations"
+
+[[kv_namespaces]]
+binding = "IMAGES"
+id = "36aa8ae92ad04d75a28796dc9a5a30d8"
+
+[ai]
+binding = "AI"
