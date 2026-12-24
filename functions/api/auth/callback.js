@@ -2,7 +2,8 @@ import {
   parseCookies, timingSafeEqualStr, isAllowedDiscordUser, signSession,
   sessionCookie, clearSessionCookie, pendingCookie, clearPendingCookie, clearStateCookie, redirect, PENDING_MAX_AGE, SESSION_MAX_AGE, STATE_COOKIE, OWNER_ID,
 } from './_session.js';
-import { upsertUser } from '../_helpers.js';
+import { upsertUser, now as isoNow } from '../_helpers.js';
+import { sendNotification } from '../_notify.js';
 
 function defaultAvatar(id) {
   let idx = 0;
@@ -10,7 +11,7 @@ function defaultAvatar(id) {
   return `https://cdn.discordapp.com/embed/avatars/${idx}.png`;
 }
 
-export async function onRequestGet({ request, env }) {
+export async function onRequestGet({ request, env, waitUntil }) {
   const url = new URL(request.url);
   const clear = [clearStateCookie()];
   const fail = (reason) => redirect(`/?auth_error=${reason}`, clear);
@@ -55,14 +56,55 @@ export async function onRequestGet({ request, env }) {
     : defaultAvatar(user.id);
 
   const now = Math.floor(Date.now() / 1000);
+  const discordId = String(user.id);
+  const displayName = user.global_name || user.username;
 
-  if (!(await isAllowedDiscordUser(user.id, env))) {
-    // Signed in with Discord, but not on the beta allowlist: remember who they are for 15 minutes
-    // so the sign-in screen can show their Discord User ID. This never grants app access.
+  if (!(await isAllowedDiscordUser(discordId, env))) {
+    // Log or update a pending access request in D1 (deduped so retries never spam notifications).
+    let shouldNotify = false;
+    if (env && env.DB) {
+      try {
+        const t = isoNow();
+        const existing = await env.DB.prepare('SELECT discord_id, status FROM access_requests WHERE discord_id = ?').bind(discordId).first();
+        if (!existing) {
+          await env.DB.prepare(
+            `INSERT INTO access_requests (discord_id, username, display_name, avatar_url, status, first_requested_at, last_requested_at, request_count)
+             VALUES (?1,?2,?3,?4,'pending',?5,?5,1)`
+          ).bind(discordId, user.username, displayName, avatarUrl, t).run();
+          shouldNotify = true;
+        } else if (existing.status === 'approved') {
+          // Was approved previously, then removed from allowlist -> put back into pending once and notify.
+          await env.DB.prepare(
+            `UPDATE access_requests SET username = ?1, display_name = ?2, avatar_url = ?3, status = 'pending', last_requested_at = ?4, request_count = request_count + 1, reviewed_at = NULL, reviewed_by = NULL WHERE discord_id = ?5`
+          ).bind(user.username, displayName, avatarUrl, t, discordId).run();
+          shouldNotify = true;
+        } else {
+          // Already pending or denied -> update profile/timestamp only, no duplicate alert.
+          await env.DB.prepare(
+            `UPDATE access_requests SET username = ?1, display_name = ?2, avatar_url = ?3, last_requested_at = ?4, request_count = request_count + 1 WHERE discord_id = ?5`
+          ).bind(user.username, displayName, avatarUrl, t, discordId).run();
+        }
+      } catch (e) {
+        console.error('access_request upsert failed', String((e && e.message) || e));
+      }
+    }
+
+    if (shouldNotify) {
+      const p = sendNotification(env, 'access_request', {
+        discord_id: discordId,
+        username: user.username,
+        displayName,
+        avatarUrl,
+      });
+      if (typeof waitUntil === 'function') waitUntil(p);
+      else await p;
+    }
+
+    // Remember who they are for 15 minutes so the pending screen can show their profile and status.
     const pendingToken = await signSession({
-      id: String(user.id),
+      id: discordId,
       username: user.username,
-      displayName: user.global_name || user.username,
+      displayName,
       avatarUrl,
       pending: true,
       iat: now,
@@ -72,11 +114,11 @@ export async function onRequestGet({ request, env }) {
   }
 
   const payload = {
-    id: String(user.id),
+    id: discordId,
     username: user.username,
-    displayName: user.global_name || user.username,
+    displayName,
     avatarUrl,
-    role: String(user.id) === OWNER_ID ? 'owner' : 'member',
+    role: discordId === OWNER_ID ? 'owner' : 'member',
     iat: now,
     exp: now + SESSION_MAX_AGE,
   };

@@ -377,3 +377,11 @@ img.avatar{object-fit:cover;background:var(--surface3);padding:0}
 .workspace-bar button{border:1px solid var(--border2);background:var(--surface);color:var(--muted);border-radius:999px;padding:6px 12px;font-size:13px;font-weight:700}
 .workspace-bar button.active{color:#04121a;background:linear-gradient(135deg,#22d3ee,#38bdf8);border-color:transparent}
 @media (max-width:420px){.boss-row{grid-template-columns:1fr}.diff-pills{justify-content:flex-start}.bottomnav a{font-size:10px}}
+
+/* Feedback & pending approvals */
+.fb-list { display: flex; flex-direction: column; gap: 10px; }
+.fb-item { padding: 12px; border: 1px solid var(--border); border-radius: 10px; background: rgba(255,255,255,.02); }
+.fb-status { padding: 4px 8px; font-size: 12px; border-radius: 8px; width: auto; }
+.pending-req .avatar.sm { width: 32px; height: 32px; border-radius: 50%; object-fit: cover; flex-shrink: 0; }
+.feedback-btn { white-space: nowrap; }
+@media (max-width: 640px) { .feedback-btn { padding: 6px 8px; font-size: 12px; } }

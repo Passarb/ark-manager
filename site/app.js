@@ -6,6 +6,7 @@ const ME = { owner_id:null, owner_handle:'', name:'', username:'', role:'Member'
 
 /* ---------------- Discord auth ---------------- */
 let authUser = null;
+const APP_VERSION = '20261224-7';
 const AUTH_ERRORS = {
   not_allowed: "This Discord account isn't on the beta allowlist. Public sign-ups are currently closed.",
   cancelled: 'Discord sign-in was cancelled. Nothing was changed — you can try again.',
@@ -51,7 +52,7 @@ function renderPendingCard(u) {
         <code id="pending-id-value">${esc(u.id)}</code>
         <button class="btn sm" type="button" data-action="copy-pending-id" data-id-value="${esc(u.id)}">📋 Copy ID</button>
       </div>
-      <p class="small pending-help">Send this ID to Brian to be added to the Ark Manager beta allowlist.</p>
+      <p class="small pending-help"><b>✓ Access request sent to Brian automatically.</b> Once approved, tap <b>Try Signing In Again</b> below.</p>
       <div class="pending-actions">
         <a class="btn discord block" href="/api/auth/login">${DISCORD_ICON}<span>Try Signing In Again</span></a>
         <button class="btn block ghost" type="button" data-action="switch-account">Switch Account</button>
@@ -192,7 +193,7 @@ if (!MODES[prefs.activeServer.server_mode]) prefs.activeServer.server_mode = 'un
 function savePrefs() { try { localStorage.setItem(PREF_KEY, JSON.stringify(prefs)); } catch {} }
 
 /* ---------------- server data ---------------- */
-const emptyData = () => ({ mine:[], tribeItems:[], servers:[], officialServers:[], officialByName:new Map(), officialMaps:[], officialLoaded:false, showcase:[], lb:null, tribe:{ tribe:null, members:[], invites:[] }, tribes:[], characters:[], tribeCharacters:[], progression:null, admin:null, scanInfo:null, loaded:new Set() });
+const emptyData = () => ({ mine:[], tribeItems:[], servers:[], officialServers:[], officialByName:new Map(), officialMaps:[], officialLoaded:false, showcase:[], lb:null, tribe:{ tribe:null, members:[], invites:[] }, tribes:[], characters:[], tribeCharacters:[], progression:null, admin:null, feedback:[], feedbackFilter:"all", scanInfo:null, loaded:new Set() });
 let data = emptyData();
 let pending = 0, loadSeq = 0;
 
@@ -276,8 +277,8 @@ const loaders = {
   characters: async () => { await Promise.all([loadSolo(), loadTribe(), loadCharacters()]); },
   account: async () => {
     await loadSolo(); await loadTribe();
-    const [admin, info] = await Promise.all([ME.isOwner ? api('/api/admin/allowlist') : null, api('/api/scan')]);
-    data.admin = admin; data.scanInfo = info;
+    const [admin, info, fb] = await Promise.all([ME.isOwner ? api('/api/admin/allowlist') : null, api('/api/scan'), api('/api/feedback')]);
+    data.admin = admin; data.scanInfo = info; data.feedback = (fb && fb.items) || [];
   },
 };
 async function refresh() {
@@ -785,11 +786,29 @@ function renderLeaderboards() {
 }
 
 /* ---------------- account ---------------- */
+const FB_STATUS_LABELS = { open: 'Open', planned: 'Planned', done: 'Done', dismissed: 'Dismissed' };
+function fmtShortDate(iso) {
+  if (!iso) return '';
+  try { return new Date(iso).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }); } catch { return ''; }
+}
 function adminCard() {
   const a = data.admin; if (!a) return '';
   const open = a.open_signup || a.env_open_signup;
   const extra = a.env_ids.filter(id => !a.entries.some(e => e.discord_id === id));
+  const pendingReqs = a.pending_requests || [];
+  const deniedReqs = a.denied_requests || [];
   return `<div class="panel admin-card">
+    <div class="section-title" style="margin-top:0">Pending Login Approvals ${pendingReqs.length ? '<span class="pill ver-manual">' + pendingReqs.length + ' waiting</span>' : '<span class="small muted">0 waiting</span>'}</div>
+    ${pendingReqs.length ? `<div class="members">${pendingReqs.map(r => `<div class="member pending-req">
+      ${r.avatar_url ? `<img class="avatar sm" src="${esc(r.avatar_url)}" alt="" referrerpolicy="no-referrer">` : ''}
+      <div><b>${esc(r.display_name || r.username)}</b> <span class="small muted">@${esc(r.username)}</span>
+      <div class="small faint"><code>${esc(r.discord_id)}</code> · ${esc(fmtShortDate(r.last_requested_at))}${r.request_count > 1 ? ' · ' + r.request_count + ' tries' : ''}</div></div>
+      <span class="spacer"></span>
+      <button class="btn sm success" type="button" data-action="allow-approve" data-id="${esc(r.discord_id)}" data-name="${esc(r.display_name || r.username)}">✓ Approve</button>
+      <button class="btn sm ghost" type="button" data-action="allow-deny" data-id="${esc(r.discord_id)}">✕ Deny</button>
+    </div>`).join('')}</div>` : '<p class="small muted" style="margin:4px 0 0">When someone new signs in with Discord, they show up right here for one-click approval.</p>'}
+    ${deniedReqs.length ? `<details style="margin-top:10px"><summary class="small muted" style="cursor:pointer">Denied requests (${deniedReqs.length})</summary><div class="members" style="margin-top:8px">${deniedReqs.map(r => `<div class="member"><div><b>${esc(r.display_name || r.username)}</b> <span class="small muted">@${esc(r.username)}</span><div class="small faint"><code>${esc(r.discord_id)}</code></div></div><span class="spacer"></span><button class="btn sm" type="button" data-action="allow-approve" data-id="${esc(r.discord_id)}" data-name="${esc(r.display_name || r.username)}">Approve</button></div>`).join('')}</div></details>` : ''}
+    <hr class="sep">
     <div class="section-title" style="margin-top:0">Beta Allowlist &amp; Access</div>
     <label class="switch-row"><span><b>Open Sign-Ups</b><br><span class="small muted">${open ? 'Open to All Discord Users' : 'Private Beta'}</span></span>
       <span class="switch"><input type="checkbox" data-open-signup ${open ? 'checked' : ''} ${a.env_open_signup ? 'disabled' : ''}><i></i></span></label>
@@ -798,28 +817,105 @@ function adminCard() {
     <label class="f">Discord User ID<input type="text" id="allow-id" inputmode="numeric" maxlength="20" placeholder="17–20 digits"></label>
     <label class="f">Label<input type="text" id="allow-note" maxlength="80" placeholder="Jake (Tribemate)"></label>
     <button class="btn primary block" type="button" data-action="allow-add" style="margin-top:8px">Add to Allowlist</button>
-    <div class="members" style="margin-top:12px">${a.entries.map(e => `<div class="member"><div><b>${esc(e.note || e.username || 'Unnamed')}</b><div class="small faint"><code>${esc(e.discord_id)}</code>${e.username ? ' · @' + esc(e.username) : ' · not signed in yet'}</div></div><span class="spacer"></span>${e.discord_id === a.owner_id ? '<span class="pill rank">Owner</span>' : `<button class="btn sm danger" type="button" data-action="allow-remove" data-id="${esc(e.discord_id)}">Remove</button>`}</div>`).join('')}
+    <div class="members" style="margin-top:12px">${a.entries.map(e => `<div class="member"><div><b>${esc(e.note || e.display_name || e.username || 'Unnamed')}</b><div class="small faint"><code>${esc(e.discord_id)}</code>${e.username ? ' · @' + esc(e.username) : ' · not signed in yet'}</div></div><span class="spacer"></span>${e.discord_id === a.owner_id ? '<span class="pill rank">Owner</span>' : `<button class="btn sm danger" type="button" data-action="allow-remove" data-id="${esc(e.discord_id)}">Remove</button>`}</div>`).join('')}
     ${extra.map(id => `<div class="member"><div><b>Server setting</b><div class="small faint"><code>${esc(id)}</code> · ALLOWED_DISCORD_IDS</div></div></div>`).join('')}</div>
+  </div>`;
+}
+function notifyCard() {
+  const a = data.admin; if (!a) return '';
+  const n = a.notify || {};
+  return `<div class="panel admin-card" style="margin-top:16px">
+    <div class="row" style="justify-content:space-between;align-items:center">
+      <div class="section-title" style="margin:0">Grok Bot / Webhook Alerts</div>
+      ${n.configured ? '<span class="pill ver-verified_scan">✓ Connected</span>' : '<span class="pill">Not configured</span>'}
+    </div>
+    <p class="small muted" style="margin:6px 0 10px">Get pinged in Grok Bot (or a Discord webhook) whenever someone requests access or submits feedback.</p>
+    <label class="f">Webhook URL<input type="url" id="notify-url" maxlength="500" placeholder="${esc(n.url_preview || 'https://api2.cursor.sh/automations/webhook/...')}" autocomplete="off"></label>
+    <label class="f">Webhook Key <span class="small muted">(for Grok Bot webhooks; leave blank for Discord)</span><input type="password" id="notify-key" maxlength="500" placeholder="${n.has_key ? 'Saved — leave blank to keep current key' : 'Paste sender key from Grok Bot routine'}" autocomplete="new-password"></label>
+    <div class="row" style="gap:16px;margin:8px 0">
+      <label class="check"><input type="checkbox" id="notify-access" ${n.notify_on_access !== false ? 'checked' : ''}> New login requests</label>
+      <label class="check"><input type="checkbox" id="notify-feedback" ${n.notify_on_feedback !== false ? 'checked' : ''}> New suggestions &amp; bugs</label>
+    </div>
+    <div class="row" style="margin-top:8px">
+      <button class="btn primary sm" type="button" data-action="notify-save">Save Alert Settings</button>
+      ${n.configured ? '<button class="btn sm" type="button" data-action="notify-test">🔔 Send Test Alert</button>' : ''}
+    </div>
+  </div>`;
+}
+function feedbackCard() {
+  const all = data.feedback || [];
+  const openCount = all.filter(f => f.status === 'open').length;
+  const cur = data.feedbackFilter || 'all';
+  const shown = cur === 'all' ? all : all.filter(f => f.status === cur);
+  const filters = ['all', 'open', 'planned', 'done', 'dismissed'];
+  return `<div class="panel" style="margin-top:16px">
+    <div class="row" style="justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+      <div class="section-title" style="margin:0">${ME.isOwner ? 'Feedback Inbox' : 'Your Suggestions &amp; Issues'} ${openCount ? '<span class="pill ver-manual">' + openCount + ' open</span>' : ''}</div>
+      <button class="btn sm primary" type="button" data-action="open-feedback">+ Send Feedback</button>
+    </div>
+    ${ME.isOwner && all.length ? `<div class="workspace-bar" style="margin-top:10px">${filters.map(k => `<button type="button" data-action="fb-filter" data-filter-val="${k}" class="${cur === k ? 'active' : ''}">${k === 'all' ? 'All (' + all.length + ')' : FB_STATUS_LABELS[k] + ' (' + all.filter(x => x.status === k).length + ')'}</button>`).join('')}</div>` : ''}
+    ${shown.length ? `<div class="fb-list" style="margin-top:10px">${shown.map(f => `<div class="fb-item">
+      <div class="row" style="justify-content:space-between;align-items:flex-start;gap:8px;flex-wrap:wrap">
+        <div>
+          <span class="pill ${f.kind === 'bug' ? 'mode-official_pvp' : 'mode-official_pve'}">${f.kind === 'bug' ? '🐛 Bug' : '💡 Suggestion'}</span>
+          <b style="margin-left:6px">${esc(f.title)}</b>
+          <div class="small faint" style="margin-top:2px">@${esc(f.username)} · ${esc(fmtShortDate(f.created_at))}${f.page_tab ? ' · ' + esc(f.page_tab) : ''}${f.environment ? ' · ' + esc(MODES[f.environment] || f.environment) : ''}${f.app_version ? ' · v' + esc(f.app_version) : ''}</div>
+        </div>
+        <div class="row" style="gap:6px">
+          ${ME.isOwner
+            ? `<select class="fb-status" data-fb-status="${esc(f.id)}">${['open','planned','done','dismissed'].map(s => opt(s, FB_STATUS_LABELS[s], f.status)).join('')}</select>`
+            : `<span class="pill ${f.status === 'done' ? 'ver-verified_scan' : ''}">${esc(FB_STATUS_LABELS[f.status] || f.status)}</span>`}
+          <button class="btn sm ghost" type="button" data-action="fb-delete" data-id="${esc(f.id)}" title="Delete">✕</button>
+        </div>
+      </div>
+      <p class="small" style="margin:6px 0 0;white-space:pre-wrap">${esc(f.details)}</p>
+      ${f.admin_note ? `<div class="small muted" style="margin-top:4px"><b>Note:</b> ${esc(f.admin_note)}</div>` : ''}
+    </div>`).join('')}</div>` : '<p class="small muted" style="margin:10px 0 0">No feedback items here yet. Use <b>💬 Feedback</b> anytime to suggest a feature or report a bug.</p>'}
   </div>`;
 }
 function renderAccount() {
   const mine = data.mine; const samples = mine.filter(i => i.sample).length + data.characters.filter(c => c.sample).length;
   return `<div class="page-head"><div><div class="eyebrow">Account</div><h1>${ME.isOwner ? 'Owner Account' : 'Your Account'}</h1><p>Discord sign-in</p></div></div>
   <div class="scan-layout">
-    <div class="panel">
-      <div class="account-hero">${avatarHtml()}<div><div style="font-size:20px;font-weight:900">${esc(ME.name)} <span class="muted" style="font-weight:600">${esc(ME.owner_handle)}</span></div><div class="row" style="margin-top:4px"><span class="pill rank">${esc(ME.role)}</span><span class="pill ver-verified_scan">✓ Signed in with Discord</span></div></div></div>
-      <hr class="sep">
-      <dl class="kv">
-        <dt>Discord ID</dt><dd><code>${esc(ME.owner_id)}</code></dd>
-        <dt>Tribes</dt><dd>${myTribes().length ? myTribes().map(x => esc(x.name) + ' <span class="faint">(' + esc(MODES[x.environment]) + ')</span>').join(', ') : '—'}</dd>
-        <dt>Your items</dt><dd>${mine.length} (${mine.filter(i => i.type === 'dino').length} dinos, ${mine.filter(i => i.type === 'blueprint').length} blueprints)${samples ? ' · ' + samples + ' sample' : ''}</dd>
-        <dt>AI reader</dt><dd>${esc(data.scanInfo ? data.scanInfo.label || 'Not set up' : '—')}</dd>
-      </dl>
-      <hr class="sep">
-      <div class="row"><button class="btn sm" type="button" data-action="seed">Load Sample Items</button>${samples ? '<button class="btn sm ghost" type="button" data-action="unseed">Remove Sample Items</button>' : ''}<span class="spacer"></span><button class="btn sm danger" type="button" data-action="signout">Sign Out</button></div>
+    <div>
+      <div class="panel">
+        <div class="account-hero">${avatarHtml()}<div><div style="font-size:20px;font-weight:900">${esc(ME.name)} <span class="muted" style="font-weight:600">${esc(ME.owner_handle)}</span></div><div class="row" style="margin-top:4px"><span class="pill rank">${esc(ME.role)}</span><span class="pill ver-verified_scan">✓ Signed in with Discord</span></div></div></div>
+        <hr class="sep">
+        <dl class="kv">
+          <dt>Discord ID</dt><dd><code>${esc(ME.owner_id)}</code></dd>
+          <dt>Tribes</dt><dd>${myTribes().length ? myTribes().map(x => esc(x.name) + ' <span class="faint">(' + esc(MODES[x.environment]) + ')</span>').join(', ') : '—'}</dd>
+          <dt>Your items</dt><dd>${mine.length} (${mine.filter(i => i.type === 'dino').length} dinos, ${mine.filter(i => i.type === 'blueprint').length} blueprints)${samples ? ' · ' + samples + ' sample' : ''}</dd>
+          <dt>AI reader</dt><dd>${esc(data.scanInfo ? data.scanInfo.label || 'Not set up' : '—')}</dd>
+        </dl>
+        <hr class="sep">
+        <div class="row"><button class="btn sm" type="button" data-action="seed">Load Sample Items</button>${samples ? '<button class="btn sm ghost" type="button" data-action="unseed">Remove Sample Items</button>' : ''}<span class="spacer"></span><button class="btn sm danger" type="button" data-action="signout">Sign Out</button></div>
+      </div>
+      ${feedbackCard()}
     </div>
-    ${ME.isOwner ? adminCard() : ''}
+    <div>
+      ${ME.isOwner ? adminCard() + notifyCard() : ''}
+    </div>
   </div>`;
+}
+function feedbackModal() {
+  const tab = route.view || 'vault';
+  const env = (prefs.activeServer && prefs.activeServer.server_mode) || '';
+  openModal('Send Suggestion or Report Issue', `
+    <label class="f">Type
+      <select id="fb-kind">
+        <option value="suggestion">💡 Suggestion / Feature Idea</option>
+        <option value="bug">🐛 Bug / Issue</option>
+      </select>
+    </label>
+    <label class="f">Short title<input type="text" id="fb-title" maxlength="120" placeholder="e.g. Add search by dino nickname"></label>
+    <label class="f">Details<textarea id="fb-details" rows="4" maxlength="2000" placeholder="What happened, or what would make Ark Manager better?"></textarea></label>
+    <p class="small faint" style="margin:6px 0 0">Includes context: ${esc(tab)} · ${esc(MODES[env] || env || 'none')} · v${esc(APP_VERSION)}</p>
+    <div class="row" style="margin-top:14px">
+      <button class="btn primary" type="button" data-action="submit-feedback">Submit</button>
+      <button class="btn ghost" type="button" data-action="close-modal-btn">Cancel</button>
+    </div>
+  `);
+  const t = $('#fb-title'); if (t) t.focus();
 }
 
 /* ---------------- modals ---------------- */
@@ -957,6 +1053,37 @@ const actions = {
   'leave-tribe': (el) => { if (confirm('Leave this tribe? Items you shared with it become private again.')) { openTribeId = null; tribeCall('/api/tribes/members', 'DELETE', { tribe_id: el.dataset.tribe }, 'You left the tribe'); } },
   'allow-add': () => { const discord_id = $('#allow-id').value.trim(); if (!/^\d{17,20}$/.test(discord_id)) { toast('A Discord User ID is 17–20 digits'); return; } adminCall('POST', { discord_id, note: $('#allow-note').value.trim() }, 'Added to allowlist'); },
   'allow-remove': (el, id) => { if (confirm('Remove this person from the allowlist?')) adminCall('DELETE', { discord_id:id }, 'Removed'); },
+  'allow-approve': (el, id) => adminCall('POST', { discord_id: id, note: el.dataset.name || '' }, 'Approved ' + (el.dataset.name || id)),
+  'allow-deny': (el, id) => { if (confirm('Deny this access request?')) adminCall('PATCH', { action: 'deny', discord_id: id }, 'Request denied'); },
+  'notify-save': () => run(async () => {
+    const url = ($('#notify-url') && $('#notify-url').value.trim()) || '';
+    const key = ($('#notify-key') && $('#notify-key').value.trim()) || '';
+    const body = { action: 'save_notify', notify_on_access: !!($('#notify-access') && $('#notify-access').checked), notify_on_feedback: !!($('#notify-feedback') && $('#notify-feedback').checked) };
+    if (url) body.webhook_url = url;
+    if (key) body.webhook_key = key;
+    data.admin = await api('/api/admin/allowlist', { method: 'PATCH', body });
+    toast('Alert settings saved'); render();
+  }),
+  'notify-test': () => run(async () => {
+    const r = await api('/api/admin/allowlist', { method: 'PATCH', body: { action: 'test_notify' } });
+    data.admin = r;
+    const tr = r.test_result || {};
+    toast(tr.ok ? '✓ Test alert sent!' : ('Alert failed: ' + (tr.error || tr.reason || 'check URL/key')));
+    render();
+  }),
+  'open-feedback': () => feedbackModal(),
+  'submit-feedback': () => run(async () => {
+    const kind = ($('#fb-kind') && $('#fb-kind').value) || 'suggestion';
+    const title = ($('#fb-title') && $('#fb-title').value.trim()) || '';
+    const details = ($('#fb-details') && $('#fb-details').value.trim()) || '';
+    if (title.length < 3) { toast('Please enter a short title'); return; }
+    if (details.length < 5) { toast('Please include a few details'); return; }
+    const r = await api('/api/feedback', { method: 'POST', body: { kind, title, details, page_tab: route.view || 'vault', environment: (prefs.activeServer && prefs.activeServer.server_mode) || '', app_version: APP_VERSION } });
+    if (r && r.feedback) data.feedback = [r.feedback, ...(data.feedback || [])];
+    closeModal(); toast('Thanks — feedback sent!'); if (route.view === 'account') render();
+  }),
+  'fb-filter': (el) => { data.feedbackFilter = el.dataset.filterVal || 'all'; render(); },
+  'fb-delete': (el, id) => { if (confirm('Delete this feedback item?')) run(async () => { await api('/api/feedback', { method: 'DELETE', body: { id } }); data.feedback = (data.feedback || []).filter(x => x.id !== id); toast('Deleted'); render(); }); },
   'new-character-implant': () => { implantTarget = 'scan'; scan.hint = 'implant'; $('#file-upload').click(); },
   'implant-boss': (el) => { const d = scan.draft; if (!d) return; d.bosses = { ...(d.bosses || {}) }; if (el.dataset.diff === 'none') delete d.bosses[el.dataset.boss]; else d.bosses[el.dataset.boss] = el.dataset.diff; render(); },
   'implant-save': () => run(async () => {
@@ -1039,6 +1166,7 @@ document.addEventListener('change', (e) => {
   if (t.dataset.implant && scan.draft) { scan.draft[t.dataset.implant] = t.value; if (t.dataset.implant === 'server_name' && autoFillOfficialMap(scan.draft, t.value, 'environment')) { render(); return; } if (t.dataset.implant === 'environment') { scan.draft.tribe_id = ''; render(); } return; }
   if (t.dataset.showServer) { patchItem(t.dataset.showServer, { show_server_publicly: t.checked }, t.checked ? 'Server name will show publicly' : 'Server name hidden publicly'); return; }
   if (t.dataset.memberRole) { tribeCall('/api/tribes/members', 'PATCH', { user_id: t.dataset.memberRole, tribe_id: t.dataset.tribe, role: t.value }, 'Role updated'); return; }
+  if (t.dataset.fbStatus) { run(async () => { const r = await api('/api/feedback', { method: 'PATCH', body: { id: t.dataset.fbStatus, status: t.value } }); data.feedback = (data.feedback || []).map(x => x.id === t.dataset.fbStatus ? r.feedback : x); toast('Status updated'); render(); }); return; }
   if (t.dataset.openSignup !== undefined) {
     if (t.checked && !confirm('Open Ark Manager to ANY Discord user?')) { t.checked = false; return; }
     adminCall('PATCH', { open_signup: t.checked }, t.checked ? 'Sign-ups are open' : 'Back to private beta'); return;
