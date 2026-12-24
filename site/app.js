@@ -6,7 +6,7 @@ const ME = { owner_id:null, owner_handle:'', name:'', username:'', role:'Member'
 
 /* ---------------- Discord auth ---------------- */
 let authUser = null;
-const APP_VERSION = '20261224-19';
+const APP_VERSION = '20261224-20';
 const AUTH_ERRORS = {
   not_allowed: "This Discord account isn't on the beta allowlist. Public sign-ups are currently closed.",
   cancelled: 'Discord sign-in was cancelled. Nothing was changed — you can try again.',
@@ -651,12 +651,13 @@ function fld(label, field, inputHtml) {
 }
 
 function saveLabel() {
-  if (scan.editing) return scan.editing.verification === 'manual' ? 'MANUAL' : (scan.editing.verification === 'edited_scan' || scan.draft.server_mode !== scan.editing.server_mode || scanEdited()) ? 'EDITED SCAN' : 'VERIFIED SCAN';
+  if (scan.editing && !scan.scanId) return scan.editing.verification === 'manual' ? 'MANUAL' : (scan.editing.verification === 'edited_scan' || scan.draft.server_mode !== scan.editing.server_mode || scanEdited()) ? 'EDITED SCAN' : 'VERIFIED SCAN';
   return scan.manual ? 'MANUAL' : scanEdited() ? 'EDITED SCAN' : 'VERIFIED SCAN';
 }
 
 function confirmCard() {
   const d = scan.draft; const isDino = d.type === 'dino'; const own = !scan.editing || isMine(scan.editing);
+  const rescanBar = scan.editing ? `<div class="note info" style="margin-bottom:12px;align-items:center;flex-wrap:wrap;gap:8px"><span>🔄 <b>Re-scan with AI</b> — upload a clearer screenshot to re-read stats &amp; refresh scan proof (keeps your server, tribe &amp; notes).</span><span class="spacer"></span><button class="btn sm" type="button" data-action="camera" ${scan.scanning ? 'disabled' : ''}>📷 Re-scan Photo</button><button class="btn sm" type="button" data-action="upload" ${scan.scanning ? 'disabled' : ''}>🖼️ Upload Screenshot</button>${scan.scanning ? '<span class="small muted">Analyzing…</span>' : ''}</div>` : '';
   const common = `
     <div class="section-title">Personal notes (optional)</div>
     <div class="grid-form">
@@ -704,7 +705,7 @@ function confirmCard() {
     </div>`;
   }
   const todo = scan.lowConf.filter(f => !scan.confirmed.has(f)).length;
-  return `<div class="panel">
+  return `<div class="panel">${rescanBar}
     <div class="row"><div><div class="eyebrow">Confirm &amp; Edit Card</div><h2 style="margin:2px 0 0;font-size:20px">${scan.editing ? esc(itemTitle(scan.editing)) : scan.manual ? 'Manual entry' : 'Review extracted stats'}</h2></div><span class="spacer"></span>
       ${scan.editing ? '' : `<div class="seg"><button type="button" data-action="draft-type" data-type="dino" class="${isDino ? 'active' : ''}">Dino</button><button type="button" data-action="draft-type" data-type="blueprint" class="${!isDino ? 'active' : ''}">Blueprint</button></div>`}</div>
     ${scan.editing && d.server_mode !== scan.editing.server_mode ? `<div class="note" style="margin-top:10px">⚠️ <span>Items can't transfer between environments in-game, so change this only to fix a data entry mistake. An entry whose environment was changed does not rank on Official leaderboards.</span></div>` : ''}
@@ -747,9 +748,17 @@ async function runScan() {
       scan.draft = implantDraftFrom(r); scan.original = null; scan.scanId = r.scan_id; scan.manual = false;
       scan.lowConf = r.low_confidence || []; scan.warnings = r.warnings || []; scan.message = '';
     } else if (r.ok) {
-      scan.draft = { ...blankDraft(r.item_type), ...r.draft, type: r.item_type };
-      scan.original = clone(scan.draft); scan.scanId = r.scan_id; scan.manual = false;
-      scan.lowConf = r.low_confidence || []; scan.warnings = r.warnings || []; scan.message = '';
+      if (scan.editing && scan.draft) {
+        const keep = { server_name: scan.draft.server_name, map: scan.draft.map, server_mode: scan.draft.server_mode, cluster_name: scan.draft.cluster_name, access: scan.draft.access, is_public: scan.draft.is_public, tribe_id: scan.draft.tribe_id, show_server_publicly: scan.draft.show_server_publicly, notes: scan.draft.notes || '', deceased: !!scan.draft.deceased };
+        scan.draft = { ...scan.draft, ...r.draft, ...keep, type: scan.editing.type };
+        scan.original = clone(scan.draft); scan.scanId = r.scan_id; scan.manual = false;
+        scan.lowConf = r.low_confidence || []; scan.warnings = r.warnings || [];
+        scan.message = 'Re-scanned with AI — review the updated stats below, then Save changes.';
+      } else {
+        scan.draft = { ...blankDraft(r.item_type), ...r.draft, type: r.item_type };
+        scan.original = clone(scan.draft); scan.scanId = r.scan_id; scan.manual = false;
+        scan.lowConf = r.low_confidence || []; scan.warnings = r.warnings || []; scan.message = '';
+      }
     } else {
       scan.draft = current.hint === 'implant' ? implantDraftFrom(null) : blankDraft(current.hint || 'dino'); scan.original = null; scan.scanId = null; scan.manual = true;
       scan.lowConf = []; scan.warnings = []; scan.message = r.message;
@@ -782,6 +791,10 @@ async function handleFile(file) {
   if (!authUser || !file || !file.type.startsWith('image/')) { toast('Please choose an image'); return; }
   try {
     const image = await compressImage(file);
+    if (scan.editing && scan.draft) {
+      scan.image = image; scan.imageName = file.name || 'rescan.jpg'; scan.imageId = null; scan.hint = scan.editing.type;
+      render(); await runScan(); return;
+    }
     scan = { ...freshScan(), hint: scan.hint, image, imageName: file.name || 'photo.jpg' };
     render(); toast('Image ready — tap Scan with AI');
   } catch (e) { toast(e.message); }
@@ -821,7 +834,12 @@ async function saveDraft() {
   current.saving = true; render();
   try {
     let saved;
-    if (current.editing) saved = (await api('/api/items/' + current.editing.id, { method:'PATCH', body })).item;
+    if (current.editing) {
+      if (current.image && !current.imageId) current.imageId = (await api('/api/images', { method:'POST', body:{ dataUrl: current.image } })).id;
+      if (current.imageId) body.image_id = current.imageId;
+      if (current.scanId) body.scan_id = current.scanId;
+      saved = (await api('/api/items/' + current.editing.id, { method:'PATCH', body })).item;
+    }
     else {
       if (current.image && !current.imageId) current.imageId = (await api('/api/images', { method:'POST', body:{ dataUrl: current.image } })).id;
       saved = (await api('/api/items', { method:'POST', body:{ ...body, item_type:d.type, image_id: current.imageId, scan_id: current.scanId } })).item;
@@ -1257,8 +1275,12 @@ const actions = {
     const d = scan.draft; if (!d || !String(d.name).trim()) { toast('Survivor name is required'); return; }
     let img = null;
     if (scan.image) img = (await api('/api/images', { method: 'POST', body: { dataUrl: scan.image } })).id;
-    const r = await api('/api/characters', { method: 'POST', body: { ...charBody({ ...d, implant_image_id: img }) } });
-    scan = freshScan(); toast('Saved ' + r.character.name + ' · Max cap ' + r.character.max_level_cap); go('characters');
+    const tek = [...new Set([...(d.tekgrams || []), ...unlockedTekgramsForBosses(d.bosses)])];
+    const targetId = d.update_char_id || '';
+    const r = targetId
+      ? await api('/api/characters/' + targetId, { method: 'PATCH', body: { ...charBody({ ...d, tekgrams: tek, implant_image_id: img || undefined }) } })
+      : await api('/api/characters', { method: 'POST', body: { ...charBody({ ...d, tekgrams: tek, implant_image_id: img }) } });
+    scan = freshScan(); toast((targetId ? 'Updated ' : 'Saved ') + r.character.name + ' · Max cap ' + r.character.max_level_cap); go('characters');
   }),
   'implant-edit': () => { const d = scan.draft; if (!d) return; charEdit = { ...blankCharacter(), ...clone(d), id: null, scanImage: scan.image, lowConf: scan.lowConf, warnings: scan.warnings, message: scan.message, scanning: false }; scan = freshScan(); go('characters/new'); },
   'char-env': (el) => { charFilters.env = el.dataset.env; render(); },
@@ -1662,7 +1684,7 @@ function renderCharacterEditor(id) {
   return '<div class="page-head"><div><div class="eyebrow">Character Progress</div><h1>🧬 ' + (isNew ? 'New Character' : esc(c.name)) + '</h1><p>' + (isNew ? 'Track a survivor\'s level, ascensions and Tekgrams' : 'Edit progress') + '</p></div><a class="btn" href="#characters">← Back</a></div>' +
   '<div class="panel">' +
     '<div class="section-title" style="margin-top:0">Survivor Implant</div>' +
-    '<div class="row"><button class="btn" type="button" data-action="char-implant-camera">📷 Scan Survivor Implant</button><button class="btn" type="button" data-action="char-implant-upload">🖼️ Upload Implant Photo</button>' +
+    '<div class="row"><button class="btn" type="button" data-action="char-implant-camera">📷 ' + (isNew ? 'Scan Survivor Implant' : 'Re-scan Implant to Update') + '</button><button class="btn" type="button" data-action="char-implant-upload">🖼️ ' + (isNew ? 'Upload Implant Photo' : 'Upload New Implant') + '</button>' +
       (c.scanning ? '<span class="small muted">Reading implant…</span>' : '') + '</div>' +
     (c.scanImage ? '<div class="preview" style="max-width:420px"><img src="' + c.scanImage + '" alt="Survivor Implant photo"><span class="pill ver-verified_scan tag">Implant photo</span></div>' : (c.implant_image_url ? '<div class="preview" style="max-width:420px"><img src="' + esc(c.implant_image_url) + '" alt="Survivor Implant photo"></div>' : '')) +
     (c.message ? '<div class="note info" style="margin-top:10px">ℹ️ <span>' + esc(c.message) + '</span></div>' : '') +
@@ -1721,10 +1743,16 @@ function applyImplant(c, r) {
     const d = r.draft;
     if (d.survivor_name) c.name = d.survivor_name;
     if (d.level) c.level = d.level;
-    c.bosses = { ...(c.bosses || {}), ...(d.bosses || {}) };
-    if (d.chibi_bonus) c.chibi_bonus = d.chibi_bonus;
+    const rank = prog().diff_rank || { none:0, gamma:1, beta:2, alpha:3 };
+    const mergedBosses = { ...(c.bosses || {}) };
+    for (const [bk, bv] of Object.entries(d.bosses || {})) {
+      if ((rank[bv] || 0) >= (rank[mergedBosses[bk]] || 0)) mergedBosses[bk] = bv;
+    }
+    c.bosses = mergedBosses;
+    c.tekgrams = [...new Set([...(c.tekgrams || []), ...unlockedTekgramsForBosses(mergedBosses)])];
+    if (d.chibi_bonus) c.chibi_bonus = Math.max(c.chibi_bonus || 0, d.chibi_bonus);
     c.explorer_notes = { ...(c.explorer_notes || {}), ...(d.explorer_notes || {}) };
-    c.lowConf = r.low_confidence || []; c.warnings = r.warnings || []; c.message = 'Implant read — review the survivor, level and bosses, then save.';
+    c.lowConf = r.low_confidence || []; c.warnings = r.warnings || []; c.message = 'Implant read — bosses & Tekgrams merged (existing higher clears preserved). Review and save.';
   } else if (r.ok) {
     c.message = 'That picture looks like a ' + r.item_type + ' screen, not a Survivor Implant.';
   } else c.message = r.message;
@@ -1754,6 +1782,7 @@ function implantConfirmCard() {
     scan.warnings.map(w => '<div class="note" style="margin-top:8px">⚠️ <span>' + esc(w) + '</span></div>').join('') +
     (scan.lowConf.length ? '<div class="note" style="margin-top:8px">⚠️ <span>Low confidence: ' + esc(scan.lowConf.join(', ')) + ' — please double-check.</span></div>' : '') +
     (scan.image ? '<div class="preview" style="max-width:420px"><img src="' + scan.image + '" alt="Survivor Implant photo"></div>' : '') +
+    ((data.characters || []).filter(c => c.mine).length ? '<div style="margin-top:10px"><label class="f">Save as<select data-implant="update_char_id">' + opt('', '＋ Create new character', d.update_char_id || '') + (data.characters || []).filter(c => c.mine).map(c => opt(c.id, '🔄 Update existing: ' + c.name + ' (Lv. ' + c.level + ')', d.update_char_id || '')).join('') + '</select></label></div>' : '') +
     '<div class="grid-form" style="margin-top:10px"><label class="f">Survivor name<input type="text" maxlength="60" value="' + esc(d.name) + '" data-implant="name"></label>' +
     '<label class="f">Level<input type="number" min="1" value="' + esc(d.level) + '" data-implant="level"></label>' +
     '<label class="f">Role<select data-implant="role">' + p.roles.map(r => opt(r, r, d.role)).join('') + '</select></label>' +
@@ -1770,8 +1799,16 @@ function implantConfirmCard() {
 function implantDraftFrom(r) {
   const a = prefs.activeServer;
   const d = r && r.ok ? r.draft : {};
-  return { type: 'implant', name: d.survivor_name || '', level: d.level || 1, role: 'Main', environment: a.server_mode, cluster_name: a.cluster_name || '', server_name: a.server_name || '', map: a.map || 'The Island', tribe_id: '',
-    bosses: d.bosses || {}, chibi_bonus: d.chibi_bonus || 0, explorer_notes: d.explorer_notes || {}, tekgrams: [] };
+  const match = d.survivor_name ? (data.characters || []).find(c => c.mine && c.name.trim().toLowerCase() === d.survivor_name.trim().toLowerCase()) : null;
+  const rank = prog().diff_rank || { none:0, gamma:1, beta:2, alpha:3 };
+  const bosses = { ...(match ? (match.bosses || {}) : {}) };
+  for (const [bk, bv] of Object.entries(d.bosses || {})) {
+    if ((rank[bv] || 0) >= (rank[bosses[bk]] || 0)) bosses[bk] = bv;
+  }
+  const tekgrams = [...new Set([...(match ? (match.tekgrams || []) : []), ...unlockedTekgramsForBosses(bosses)])];
+  return { type: 'implant', update_char_id: match ? match.id : '', name: d.survivor_name || (match ? match.name : ''), level: d.level || (match ? match.level : 1), role: match ? match.role : 'Main',
+    environment: match ? match.environment : a.server_mode, cluster_name: match ? (match.cluster_name || '') : (a.cluster_name || ''), server_name: match ? (match.server_name || '') : '', map: match ? (match.map || 'The Island') : (a.map || 'The Island'), tribe_id: match ? (match.tribe_id || '') : '',
+    bosses, chibi_bonus: Math.max(match ? (match.chibi_bonus || 0) : 0, d.chibi_bonus || 0), explorer_notes: { ...(match ? (match.explorer_notes || {}) : {}), ...(d.explorer_notes || {}) }, tekgrams };
 }
 function charMoveModal(id) {
   const c = data.characters.find(x => x.id === id); if (!c) return;
