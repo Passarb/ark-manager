@@ -64,14 +64,14 @@ function isDiscordWebhook(url) {
 
 function formatDiscordContent(eventType, payload) {
   if (eventType === 'access_request') {
-    return `🔐 **Ark Manager Access Request**\n**${payload.displayName || payload.username}** (@${payload.username}, ID \`${payload.discord_id}\`) tried to sign in.\nApprove in Account: https://ark.passaro.us/#account`;
+    return `🔐 **Ark Manager Access Request**\n**${payload.displayName || payload.username}** (@${payload.username}, ID \`${payload.discord_id}\`) tried to sign in.\nApprove in Account: https://arkmanager.app/#account`;
   }
   if (eventType === 'feedback') {
     const icon = payload.kind === 'bug' ? '🐛' : '💡';
     const label = payload.kind === 'bug' ? 'Bug Report' : 'Suggestion';
-    return `${icon} **Ark Manager ${label}** from @${payload.username}\n**${payload.title}**\n${String(payload.details || '').slice(0, 350)}\nTriage: https://ark.passaro.us/#account`;
+    return `${icon} **Ark Manager ${label}** from @${payload.username}\n**${payload.title}**\n${String(payload.details || '').slice(0, 350)}\nTriage: https://arkmanager.app/#account`;
   }
-  return `✅ **Ark Manager** test notification connected (https://ark.passaro.us/#account).`;
+  return `✅ **Ark Manager** test notification connected (https://arkmanager.app/#account).`;
 }
 
 export async function sendNotification(env, eventType, payload = {}) {
@@ -92,7 +92,7 @@ export async function sendNotification(env, eventType, payload = {}) {
     body = JSON.stringify({
       event: eventType,
       app: 'Ark Manager',
-      url: 'https://ark.passaro.us/#account',
+      url: 'https://arkmanager.app/#account',
       timestamp: now(),
       ...payload,
     });

@@ -3,7 +3,7 @@
 A mobile-first web app for tracking *Ark: Survival Ascended* dinos and blueprints: vault, AI stat-screen scanning,
 tribes with invite links, public share cards, Official PvE/PvP leaderboards, and installable as a home-screen app.
 
-Live: https://ark.passaro.us (Discord sign-in, invite-only beta).
+Live: https://arkmanager.app (Discord sign-in, invite-only beta).
 
 ## Stack
 - Static front end in `site/` (vanilla JS), Cloudflare Pages Functions in `functions/api/`
