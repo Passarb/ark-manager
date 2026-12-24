@@ -6,7 +6,7 @@ const ME = { owner_id:null, owner_handle:'', name:'', username:'', role:'Member'
 
 /* ---------------- Discord auth ---------------- */
 let authUser = null;
-const APP_VERSION = '20261224-15';
+const APP_VERSION = '20261224-16';
 const AUTH_ERRORS = {
   not_allowed: "This Discord account isn't on the beta allowlist. Public sign-ups are currently closed.",
   cancelled: 'Discord sign-in was cancelled. Nothing was changed — you can try again.',
@@ -194,7 +194,7 @@ if (!MODES[prefs.activeServer.server_mode]) prefs.activeServer.server_mode = 'un
 function savePrefs() { try { localStorage.setItem(PREF_KEY, JSON.stringify(prefs)); } catch {} }
 
 /* ---------------- server data ---------------- */
-const emptyData = () => ({ mine:[], tribeItems:[], servers:[], officialServers:[], officialByName:new Map(), officialMaps:[], officialLoaded:false, showcase:[], lb:null, tribe:{ tribe:null, members:[], invites:[] }, tribes:[], characters:[], tribeCharacters:[], progression:null, admin:null, feedback:[], feedbackFilter:"all", scanInfo:null, loaded:new Set() });
+const emptyData = () => ({ mine:[], tribeItems:[], servers:[], userServers:[], officialServers:[], officialByName:new Map(), officialMaps:[], officialLoaded:false, showcase:[], lb:null, tribe:{ tribe:null, members:[], invites:[] }, tribes:[], characters:[], tribeCharacters:[], progression:null, admin:null, feedback:[], feedbackFilter:"all", scanInfo:null, loaded:new Set() });
 let data = emptyData();
 let pending = 0, loadSeq = 0;
 
@@ -247,7 +247,16 @@ const loadOfficialServers = () => {
   return officialPromise;
 };
 const officialServerFor = (name) => name ? data.officialByName.get(String(name).trim().toLowerCase()) || null : null;
-const loadSolo = async () => { loadOfficialServers(); const r = await api('/api/items?scope=solo'); data.mine = r.items; data.servers = r.knownServers; };
+const loadUserServers = async () => { try { const r = await api('/api/servers'); if (r && Array.isArray(r.servers)) data.userServers = r.servers; } catch {} };
+const recordUsedServer = (s) => {
+  if (!s || !s.server_mode) return;
+  const name = String(s.server_name || '').trim() || (s.server_mode === 'single_player' ? 'Single Player' : '');
+  if (!name) return;
+  api('/api/servers', { method: 'POST', body: { server_mode: s.server_mode, cluster_name: s.cluster_name || '', server_name: name, map: s.map || 'The Island' } })
+    .then(r => { if (r && Array.isArray(r.servers)) data.userServers = r.servers; })
+    .catch(() => {});
+};
+const loadSolo = async () => { loadOfficialServers(); const [r] = await Promise.all([api('/api/items?scope=solo'), loadUserServers()]); data.mine = r.items; data.servers = r.knownServers; };
 const myTribes = () => data.tribes || [];
 const tribeById = (id) => myTribes().find(t => t.id === id) || null;
 const loadCharacters = async () => {
@@ -305,6 +314,66 @@ const myClusters = () => clusterNames([data.servers, data.mine, data.tribeItems]
 const clusterList = (id) => `<datalist id="${id}">${myClusters().map(c => `<option value="${esc(c)}">`).join('')}</datalist>`;
 const serverListId = (id, mode) => mode === 'official_pve' ? 'official-pve-list' : mode === 'official_pvp' ? 'official-pvp-list' : id;
 const serverList = (id, mode, cluster) => isOfficial(mode) ? '' : `<datalist id="${id}">${[...new Set(data.servers.filter(s => s.server_mode === mode && (!cluster || clusterKey(s.cluster_name) === clusterKey(cluster))).map(s => s.server_name))].map(n => `<option value="${esc(n)}">`).join('')}</datalist>`;
+
+function trackedServersFor(mode, cluster) {
+  const map = new Map();
+  const add = (s, fav) => {
+    if (!s || !s.server_name || s.server_mode !== mode) return;
+    if (isUnofficial(mode) && cluster && clusterKey(s.cluster_name) !== clusterKey(cluster)) return;
+    const key = s.server_name.trim().toLowerCase();
+    const cur = map.get(key);
+    if (!cur) map.set(key, { ...s, is_favorite: !!fav });
+    else if (fav) cur.is_favorite = true;
+  };
+  (data.userServers || []).forEach(s => add(s, s.is_favorite));
+  (data.servers || []).forEach(s => add(s, false));
+  return [...map.values()].sort((a, b) => (b.is_favorite - a.is_favorite) || a.server_name.localeCompare(b.server_name));
+}
+
+function serverSelectHtml(attr, mode, cluster, value, ctx) {
+  const list = trackedServersFor(mode, cluster);
+  const favs = list.filter(s => s.is_favorite);
+  const used = list.filter(s => !s.is_favorite);
+  const val = String(value || '').trim();
+  const hasVal = val && list.some(s => s.server_name.toLowerCase() === val.toLowerCase());
+  const emptyLabel = mode === 'single_player' ? 'Select world…' : (list.length ? 'Select your server…' : 'No saved servers yet…');
+  let html = `<select ${attr} data-server-ctx="${esc(ctx || '')}">`;
+  html += `<option value="" ${!val ? 'selected' : ''}>${emptyLabel}</option>`;
+  if (val && !hasVal) html += `<option value="${esc(val)}" selected>${esc(val)}</option>`;
+  if (favs.length) {
+    html += `<optgroup label="⭐ Favorites">` + favs.map(s => `<option value="${esc(s.server_name)}" ${val.toLowerCase() === s.server_name.toLowerCase() ? 'selected' : ''}>⭐ ${esc(s.server_name)}${s.map ? ' · ' + esc(s.map) : ''}</option>`).join('') + `</optgroup>`;
+  }
+  if (used.length) {
+    html += `<optgroup label="🕒 Recently used">` + used.map(s => `<option value="${esc(s.server_name)}" ${val.toLowerCase() === s.server_name.toLowerCase() ? 'selected' : ''}>${esc(s.server_name)}${s.map ? ' · ' + esc(s.map) : ''}</option>`).join('') + `</optgroup>`;
+  }
+  html += `<optgroup label="Manage"><option value="__add_fav__">＋ Add favorite server…</option></optgroup>`;
+  html += `</select>`;
+  return html;
+}
+
+let favModalCtx = null;
+function openAddFavoriteModal(ctx, preset) {
+  loadOfficialServers();
+  const a = prefs.activeServer;
+  const mode = (preset && preset.server_mode) || a.server_mode || 'official_pve';
+  const cluster = (preset && preset.cluster_name !== undefined) ? preset.cluster_name : (isUnofficial(mode) ? (a.cluster_name || '') : '');
+  const mapVal = (preset && preset.map) || a.map || 'The Island';
+  favModalCtx = { ctx, mode, cluster, map: mapVal };
+  const modeLocked = !!(preset && preset.lockMode);
+  openModal('⭐ Add Favorite Server', `
+    <p class="small muted" style="margin-top:0">Save a server you play on so it appears right at the top of your server selections across all devices.</p>
+    <div class="grid-form">
+      <label class="f">Environment<select id="fav-mode" ${modeLocked ? 'disabled' : ''}>${Object.entries(MODES).map(([k, v]) => opt(k, v, mode)).join('')}</select></label>
+      <label class="f" id="fav-cluster-wrap" style="${isUnofficial(mode) ? '' : 'display:none'}">Cluster name (optional)<input type="text" id="fav-cluster" list="cluster-list-fav" maxlength="60" value="${esc(cluster)}" placeholder="e.g. Passaro Cluster">${clusterList('cluster-list-fav')}</label>
+      <label class="f full" id="fav-name-label">${mode === 'single_player' ? 'World name' : isOfficial(mode) ? 'Official server (search by name or #)' : 'Server name'}<input type="text" id="fav-name" list="${serverListId('server-list-fav', mode)}" maxlength="80" placeholder="${mode === 'single_player' ? 'Single Player' : isOfficial(mode) ? 'e.g. NA-PVE-TheIsland5042' : 'Type server name…'}"></label>
+      <label class="f full">Map${mapInputHtml('id="fav-map"', mapVal, mode)}</label>
+    </div>
+    <div class="row" style="margin-top:14px">
+      <button class="btn primary" type="button" data-action="save-fav-server">⭐ Save &amp; Select</button>
+      <button class="btn ghost" type="button" data-action="close-modal-btn">Cancel</button>
+    </div>`);
+  const inp = $('#fav-name'); if (inp) inp.focus();
+}
 const mapInputHtml = (attr, cur, mode) => isOfficial(mode)
   ? `<select ${attr}>${allMaps(cur).map(m => opt(m, m, cur)).join('')}</select>`
   : `<input type="text" list="all-maps-list" maxlength="60" value="${esc(cur || '')}" ${attr} placeholder="Pick or type a mod map">`;
@@ -465,7 +534,7 @@ function applyLocationChange(target, key, value) {
     if (target.server_name === 'Single Player' || (elsewhere && !here && !(target === scan.draft && scan.editing))) target.server_name = '';
   }
   if (key === 'server_name') {
-    const k = data.servers.find(s => s.server_name === value && s.server_mode === target.server_mode);
+    const k = trackedServersFor(target.server_mode, target.cluster_name).find(s => s.server_name.toLowerCase() === String(value || '').toLowerCase());
     if (k) { target.map = k.map; if (k.cluster_name) target.cluster_name = k.cluster_name; }
     else autoFillOfficialMap(target, value, 'server_mode');
   }
@@ -525,7 +594,7 @@ function activeServerBar() {
     <div class="as-grid">
       <label class="f">Environment<select data-active="server_mode">${Object.entries(MODES).map(([k, v]) => opt(k, v, a.server_mode)).join('')}</select></label>
       ${isUnofficial(a.server_mode) ? `<label class="f">Cluster name (optional)<input type="text" list="cluster-list-active" maxlength="60" value="${esc(a.cluster_name)}" data-active="cluster_name" placeholder="e.g. Passaro Cluster">${clusterList('cluster-list-active')}</label>` : ''}
-      <label class="f">${a.server_mode === 'single_player' ? 'World name (optional)' : isOfficial(a.server_mode) ? 'Official server (search by name or #)' : 'Server name'}<input type="text" list="${serverListId('server-list-active', a.server_mode)}" value="${esc(a.server_name)}" data-active="server_name" placeholder="${a.server_mode === 'single_player' ? 'Single Player' : 'e.g. NA-PVE-TheIsland5042'}">${serverList('server-list-active', a.server_mode, a.cluster_name)}</label>
+      <label class="f">${a.server_mode === 'single_player' ? 'World' : 'Server'}${serverSelectHtml('data-active="server_name"', a.server_mode, a.cluster_name, a.server_name, 'active')}</label>
       <label class="f">Map${mapInputHtml('data-active="map"', a.map, a.server_mode)}</label>
     </div></div>`;
 }
@@ -597,7 +666,7 @@ function confirmCard() {
     <div class="grid-form">
       <label class="f">Environment<select data-draft="server_mode">${Object.entries(MODES).map(([k, v]) => opt(k, v, d.server_mode)).join('')}</select></label>
       ${isUnofficial(d.server_mode) ? `<label class="f">Cluster name (optional)<input type="text" list="cluster-list" maxlength="60" value="${esc(d.cluster_name || '')}" data-draft="cluster_name">${clusterList('cluster-list')}</label>` : ''}
-      ${fld(d.server_mode === 'single_player' ? 'World name (optional)' : isOfficial(d.server_mode) ? 'Official server (search by name or #)' : 'Server name', 'server_name', `<input type="text" list="${serverListId('server-list', d.server_mode)}" value="${esc(d.server_name)}" data-draft="server_name" placeholder="${d.server_mode === 'single_player' ? 'Single Player' : 'Search or type server…'}">`)}${serverList('server-list', d.server_mode, d.cluster_name)}
+      ${fld(d.server_mode === 'single_player' ? 'World' : 'Server', 'server_name', serverSelectHtml('data-draft="server_name"', d.server_mode, d.cluster_name, d.server_name, 'draft'))}
       <label class="f">Map${mapInputHtml('data-draft="map"', d.map, d.server_mode)}</label>
       ${own ? `<label class="f">Vault access<select data-draft="access">${opt('tribe','🛡️ Tribe',d.access)}${opt('private','🔒 Private',d.access)}</select></label>
       ${own && d.access === 'tribe' && d.server_mode !== 'single_player' ? tribeSelectHtml(d) : ''}
@@ -756,7 +825,7 @@ async function saveDraft() {
     else {
       if (current.image && !current.imageId) current.imageId = (await api('/api/images', { method:'POST', body:{ dataUrl: current.image } })).id;
       saved = (await api('/api/items', { method:'POST', body:{ ...body, item_type:d.type, image_id: current.imageId, scan_id: current.scanId } })).item;
-      prefs.activeServer = { server_name: saved.server_name, map: saved.map, server_mode: saved.server_mode, cluster_name: saved.cluster_name || '' }; savePrefs();
+      prefs.activeServer = { server_name: saved.server_name, map: saved.map, server_mode: saved.server_mode, cluster_name: saved.cluster_name || '' }; savePrefs(); recordUsedServer(prefs.activeServer);
     }
     scan = freshScan();
     toast('Saved · ' + VERIF[saved.verification]);
@@ -901,6 +970,18 @@ function feedbackCard() {
     </div>`).join('')}</div>` : '<p class="small muted" style="margin:10px 0 0">No feedback items here yet. Use <b>💬 Feedback</b> anytime to suggest a feature or report a bug.</p>'}
   </div>`;
 }
+function myServersCard() {
+  const list = data.userServers || [];
+  return `<div class="panel" style="margin-top:16px">
+    <div class="row"><div class="section-title" style="margin:0">⭐ My Servers <span class="faint">(${list.length})</span></div><span class="spacer"></span><button class="btn sm primary" type="button" data-action="add-fav-server">＋ Add Favorite</button></div>
+    <p class="small muted" style="margin:6px 0 10px">Servers you use are tracked automatically and appear in your server dropdowns. Star favorites to pin them at the top.</p>
+    ${list.length ? `<div class="members">${list.map(s => `<div class="member">
+      <button type="button" class="btn sm ghost" title="${s.is_favorite ? 'Remove from favorites' : 'Pin as favorite'}" data-action="toggle-fav-server" data-id="${esc(s.id)}">${s.is_favorite ? '⭐' : '☆'}</button>
+      <div style="min-width:0;flex:1"><b>${esc(s.server_name)}</b><div class="small muted">${esc(MODES[s.server_mode] || s.server_mode)}${s.cluster_name ? ' · ' + esc(s.cluster_name) : ''} · ${esc(s.map)}</div></div>
+      <button type="button" class="btn sm ghost" title="Remove server" data-action="remove-user-server" data-id="${esc(s.id)}">✕</button>
+    </div>`).join('')}</div>` : '<p class="small muted" style="margin:0">No saved servers yet — click <b>＋ Add Favorite</b> or save an item/character to start tracking.</p>'}
+  </div>`;
+}
 function renderAccount() {
   const mine = data.mine; const samples = mine.filter(i => i.sample).length + data.characters.filter(c => c.sample).length;
   return `<div class="page-head"><div><div class="eyebrow">Account</div><h1>${ME.isOwner ? 'Owner Account' : 'Your Account'}</h1><p>Discord sign-in</p></div></div>
@@ -921,6 +1002,7 @@ function renderAccount() {
         <hr class="sep">
         <div class="row"><button class="btn sm" type="button" data-action="check-update">🔄 Check for Updates</button><button class="btn sm" type="button" data-action="seed">Load Sample Items</button>${samples ? '<button class="btn sm ghost" type="button" data-action="unseed">Remove Sample Items</button>' : ''}<span class="spacer"></span><button class="btn sm danger" type="button" data-action="signout">Sign Out</button></div>
       </div>
+      ${myServersCard()}
       ${feedbackCard()}
     </div>
     <div>
@@ -993,7 +1075,7 @@ function moveModal(id) {
     <div class="row" style="margin-bottom:6px">🔒 ${modePill(i.server_mode)}${clusterPill(i)}</div>
     <p class="small muted">Locked: items can't transfer between environments${isUnofficial(i.server_mode) ? ' or clusters' : ''}. Choose a destination inside ${i.cluster_name ? 'this cluster' : 'this environment'}.</p>
     <div class="section-title">Quick move</div>
-    <div class="members">${targets.map((s, n) => `<button type="button" class="member" style="text-align:left;width:100%" data-action="move-to" data-id="${esc(i.id)}" data-index="${n}"><span>🖥️</span><div><b>${esc(s.server_name)}</b><div class="small muted">${esc(s.map)}</div></div></button>`).join('') || '<p class="small muted">No other servers here yet.</p>'}</div>
+    <div class="members">${targets.map((s, n) => `<button type="button" class="member" style="text-align:left;width:100%" data-action="move-to" data-id="${esc(i.id)}" data-index="${n}"><span>${s.is_favorite ? '⭐' : '🖥️'}</span><div><b>${esc(s.server_name)}</b><div class="small muted">${esc(s.map)}</div></div></button>`).join('') || '<p class="small muted">No other saved servers in this environment yet.</p>'}</div>
     <div class="section-title">Or enter a destination</div>
     <div class="grid-form">
       <label class="f full">${i.server_mode === 'single_player' ? 'World name (optional)' : isOfficial(i.server_mode) ? 'Official server' : 'Server name'}<input type="text" id="mv-name" list="${serverListId('server-list-mv', i.server_mode)}" data-mv-mode="${esc(i.server_mode)}" value="${i.server_mode === 'single_player' ? esc(i.server_name) : ''}" placeholder="${i.server_mode === 'single_player' ? 'Single Player' : isOfficial(i.server_mode) ? 'Search Official server…' : 'Destination server'}">${serverList('server-list-mv', i.server_mode, i.cluster_name)}</label>
@@ -1001,7 +1083,7 @@ function moveModal(id) {
     </div>
     <div class="row" style="margin-top:12px"><button class="btn success" type="button" data-action="move-new" data-id="${esc(i.id)}">Move</button></div>`);
 }
-const moveTargets = (i) => data.servers.filter(s => s.server_mode === i.server_mode && clusterKey(s.cluster_name) === clusterKey(i.cluster_name) && (s.server_name !== i.server_name || s.map !== i.map));
+const moveTargets = (i) => trackedServersFor(i.server_mode, i.cluster_name).filter(s => s.server_name !== i.server_name || s.map !== i.map);
 
 /* ---------------- render ---------------- */
 function renderChrome() {
@@ -1024,7 +1106,7 @@ function render() {
 
 /* ---------------- actions ---------------- */
 const patchItem = (id, body, msg) => run(async () => { await api('/api/items/' + id, { method:'PATCH', body }); toast(msg); await refresh(); });
-const moveItem = (id, srv) => { closeModal(); return patchItem(id, { action:'move', ...srv }, 'Moved to ' + (srv.server_name || 'Single Player') + ' · ' + srv.map); };
+const moveItem = (id, srv) => { const cur = findItem(id); if (cur) recordUsedServer({ server_mode: cur.server_mode, cluster_name: cur.cluster_name || '', server_name: srv.server_name, map: srv.map }); closeModal(); return patchItem(id, { action:'move', ...srv }, 'Moved to ' + (srv.server_name || 'Single Player') + ' · ' + srv.map); };
 const tribeCall = (path, method, body, msg) => run(async () => { await api(path, { method, body }); toast(msg); await refresh(); });
 const adminCall = (method, body, msg) => run(async () => { data.admin = await api('/api/admin/allowlist', { method, body }); toast(msg); render(); });
 
@@ -1197,6 +1279,45 @@ const actions = {
   'char-implant-upload': () => { implantTarget = 'editor'; $('#file-upload').click(); },
   'install': () => installApp(),
   'check-update': () => checkForUpdate(true),
+  'add-fav-server': () => openAddFavoriteModal('account'),
+  'save-fav-server': () => run(async () => {
+    const mode = ($('#fav-mode') && $('#fav-mode').value) || 'official_pve';
+    const cluster = isUnofficial(mode) && $('#fav-cluster') ? $('#fav-cluster').value.trim() : '';
+    const name = ($('#fav-name') && $('#fav-name').value.trim()) || (mode === 'single_player' ? 'Single Player' : '');
+    const map = ($('#fav-map') && $('#fav-map').value) || 'The Island';
+    if (!name) { toast('Enter a server name'); return; }
+    const r = await api('/api/servers', { method: 'POST', body: { server_mode: mode, cluster_name: cluster, server_name: name, map, is_favorite: true } });
+    if (r && Array.isArray(r.servers)) data.userServers = r.servers;
+    const ctx = favModalCtx && favModalCtx.ctx;
+    if (ctx === 'active') {
+      prefs.activeServer = { server_mode: mode, cluster_name: cluster, server_name: name, map };
+      savePrefs();
+      if (scan.draft && !scan.editing) Object.assign(scan.draft, prefs.activeServer);
+    } else if (ctx === 'draft' && scan.draft) {
+      scan.draft.server_mode = mode; scan.draft.cluster_name = cluster; scan.draft.server_name = name; scan.draft.map = map;
+    } else if (ctx === 'char' && charEdit) {
+      charEdit.environment = mode; charEdit.cluster_name = cluster; charEdit.server_name = name; charEdit.map = map;
+    } else if (ctx === 'implant' && scan.draft) {
+      scan.draft.environment = mode; scan.draft.cluster_name = cluster; scan.draft.server_name = name; scan.draft.map = map;
+    }
+    favModalCtx = null;
+    closeModal();
+    toast('⭐ Saved ' + name + ' to your favorites');
+    render();
+  }),
+  'toggle-fav-server': (el, id) => run(async () => {
+    const s = (data.userServers || []).find(x => x.id === id); if (!s) return;
+    const r = await api('/api/servers', { method: 'POST', body: { server_mode: s.server_mode, cluster_name: s.cluster_name, server_name: s.server_name, map: s.map, is_favorite: !s.is_favorite } });
+    if (r && Array.isArray(r.servers)) data.userServers = r.servers;
+    toast(!s.is_favorite ? '⭐ Added to favorites' : 'Removed from favorites');
+    render();
+  }),
+  'remove-user-server': (el, id) => run(async () => {
+    const r = await api('/api/servers?id=' + encodeURIComponent(id), { method: 'DELETE' });
+    if (r && Array.isArray(r.servers)) data.userServers = r.servers;
+    toast('Server removed');
+    render();
+  }),
   'signout': () => { data = emptyData(); scan = freshScan(); signOut(); },
   'copy-pending-id': (el) => copyPendingId(el),
   'switch-account': () => switchAccount(),
@@ -1229,6 +1350,31 @@ document.addEventListener('input', (e) => {
 document.addEventListener('change', (e) => {
   const t = e.target;
   if (t.dataset.filter && t.tagName === 'SELECT') { const f = t.dataset.scopeFilter === 'vault' ? vaultFilters : showcaseFilters; f[t.dataset.filter] = t.value; if (t.dataset.filter === 'mode') f.cluster = ''; render(); return; }
+  if (t.id === 'fav-mode') {
+    const m = t.value;
+    const cw = $('#fav-cluster-wrap'); if (cw) cw.style.display = isUnofficial(m) ? '' : 'none';
+    const inp = $('#fav-name');
+    if (inp) {
+      inp.setAttribute('list', serverListId('server-list-fav', m));
+      inp.placeholder = m === 'single_player' ? 'Single Player' : isOfficial(m) ? 'e.g. NA-PVE-TheIsland5042' : 'Type server name…';
+    }
+    return;
+  }
+  if (t.id === 'fav-name') {
+    const m = $('#fav-mode') ? $('#fav-mode').value : '';
+    if (isOfficial(m)) { const hit = officialServerFor(t.value); if (hit && $('#fav-map')) $('#fav-map').value = hit.m; }
+    return;
+  }
+  if (t.value === '__add_fav__' && t.dataset.serverCtx) {
+    const ctx = t.dataset.serverCtx;
+    const preset = ctx === 'draft' && scan.draft ? { server_mode: scan.draft.server_mode, cluster_name: scan.draft.cluster_name, map: scan.draft.map }
+      : ctx === 'char' && charEdit ? { server_mode: charEdit.environment, cluster_name: charEdit.cluster_name, map: charEdit.map }
+      : ctx === 'implant' && scan.draft ? { server_mode: scan.draft.environment || prefs.activeServer.server_mode, cluster_name: scan.draft.cluster_name, map: scan.draft.map }
+      : { server_mode: prefs.activeServer.server_mode, cluster_name: prefs.activeServer.cluster_name, map: prefs.activeServer.map };
+    render();
+    openAddFavoriteModal(ctx, preset);
+    return;
+  }
   if (t.dataset.active) {
     const a = prefs.activeServer; applyLocationChange(a, t.dataset.active, t.value.trim());
     savePrefs();
@@ -1255,12 +1401,12 @@ document.addEventListener('change', (e) => {
   if (t.id === 'cmv-name' && isOfficial(t.dataset.cmvMode)) { const hit = officialServerFor(t.value); if (hit && $('#cmv-map')) $('#cmv-map').value = hit.m; return; }
   if (t.dataset.char && charEdit) {
     charEdit[t.dataset.char] = t.value;
-    if (t.dataset.char === 'server_name' && autoFillOfficialMap(charEdit, t.value, 'environment')) { render(); return; }
+    if (t.dataset.char === 'server_name') { const k = trackedServersFor(charEdit.environment, charEdit.cluster_name).find(s => s.server_name.toLowerCase() === t.value.toLowerCase()); if (k && k.map) { charEdit.map = k.map; render(); return; } if (autoFillOfficialMap(charEdit, t.value, 'environment')) { render(); return; } }
     if (t.dataset.char === 'environment') { if (!isUnofficial(t.value)) charEdit.cluster_name = ''; charEdit.tribe_id = ''; }
     if (['environment','cluster_name','role','map','tribe_id'].includes(t.dataset.char)) render();
     return;
   }
-  if (t.dataset.implant && scan.draft) { scan.draft[t.dataset.implant] = t.value; if (t.dataset.implant === 'server_name' && autoFillOfficialMap(scan.draft, t.value, 'environment')) { render(); return; } if (t.dataset.implant === 'environment') { scan.draft.tribe_id = ''; render(); } return; }
+  if (t.dataset.implant && scan.draft) { scan.draft[t.dataset.implant] = t.value; if (t.dataset.implant === 'server_name') { const env = scan.draft.environment || prefs.activeServer.server_mode; const k = trackedServersFor(env, scan.draft.cluster_name).find(s => s.server_name.toLowerCase() === t.value.toLowerCase()); if (k && k.map) { scan.draft.map = k.map; render(); return; } if (autoFillOfficialMap(scan.draft, t.value, 'environment')) { render(); return; } } if (t.dataset.implant === 'environment') { scan.draft.tribe_id = ''; render(); } return; }
   if (t.dataset.showServer) { patchItem(t.dataset.showServer, { show_server_publicly: t.checked }, t.checked ? 'Server name will show publicly' : 'Server name hidden publicly'); return; }
   if (t.dataset.memberRole) { tribeCall('/api/tribes/members', 'PATCH', { user_id: t.dataset.memberRole, tribe_id: t.dataset.tribe, role: t.value }, 'Role updated'); return; }
   if (t.dataset.fbStatus) { run(async () => { const r = await api('/api/feedback', { method: 'PATCH', body: { id: t.dataset.fbStatus, status: t.value } }); data.feedback = (data.feedback || []).map(x => x.id === t.dataset.fbStatus ? r.feedback : x); toast('Status updated'); render(); }); return; }
@@ -1514,7 +1660,7 @@ function renderCharacterEditor(id) {
       '<label class="f">Level<input type="number" min="1" value="' + esc(c.level) + '" data-char="level"></label>' +
       '<label class="f">Environment<select data-char="environment">' + Object.entries(MODES).map(([k, v]) => opt(k, v, c.environment)).join('') + '</select></label>' +
       (isUnofficial(c.environment) ? '<label class="f">Cluster name (optional)<input type="text" maxlength="60" list="cluster-list-char" value="' + esc(c.cluster_name || '') + '" data-char="cluster_name">' + clusterList('cluster-list-char') + '</label>' : '') +
-      '<label class="f">' + (c.environment === 'single_player' ? 'World name (optional)' : isOfficial(c.environment) ? 'Official server (search by name or #)' : 'Server name') + '<input type="text" list="' + serverListId('server-list-char', c.environment) + '" value="' + esc(c.server_name || '') + '" data-char="server_name" placeholder="' + (isOfficial(c.environment) ? 'e.g. NA-PVE-TheIsland5042' : '') + '">' + serverList('server-list-char', c.environment, c.cluster_name) + '</label>' +
+      '<label class="f">' + (c.environment === 'single_player' ? 'World' : 'Server') + serverSelectHtml('data-char="server_name"', c.environment, c.cluster_name, c.server_name, 'char') + '</label>' +
       '<label class="f">Map' + mapInputHtml('data-char="map"', c.map, c.environment) + '</label>' +
       (c.environment !== 'single_player' ? '<label class="f">Tribe<select data-char="tribe_id">' + opt('', 'No tribe', c.tribe_id || '') + fit.map(t => opt(t.id, t.name, c.tribe_id || '')).join('') + '</select></label>' : '') +
     '</div>' +
@@ -1599,7 +1745,7 @@ function implantConfirmCard() {
     '<label class="f">Role<select data-implant="role">' + p.roles.map(r => opt(r, r, d.role)).join('') + '</select></label>' +
     '<label class="f">Environment<select data-implant="environment">' + Object.entries(MODES).map(([k, v]) => opt(k, v, env)).join('') + '</select></label>' +
     (isUnofficial(env) ? '<label class="f">Cluster name (optional)<input type="text" maxlength="60" value="' + esc(d.cluster_name || '') + '" data-implant="cluster_name"></label>' : '') +
-    '<label class="f">Server name<input type="text" value="' + esc(d.server_name || '') + '" data-implant="server_name"></label>' +
+    '<label class="f">' + (env === 'single_player' ? 'World' : 'Server') + serverSelectHtml('data-implant="server_name"', env, d.cluster_name, d.server_name, 'implant') + '</label>' +
     '<label class="f">Map' + mapInputHtml('data-implant="map"', d.map, d.environment) + '</label>' +
     (env !== 'single_player' ? '<label class="f">Tribe<select data-implant="tribe_id">' + opt('', 'No tribe', d.tribe_id || '') + fit.map(t => opt(t.id, t.name, d.tribe_id || '')).join('') + '</select></label>' : '') +
     '</div>' + capBox(d) +
@@ -1615,7 +1761,7 @@ function implantDraftFrom(r) {
 }
 function charMoveModal(id) {
   const c = data.characters.find(x => x.id === id); if (!c) return;
-  const targets = data.servers.filter(s => s.server_mode === c.environment && clusterKey(s.cluster_name) === clusterKey(c.cluster_name) && s.server_name !== c.server_name);
+  const targets = trackedServersFor(c.environment, c.cluster_name).filter(s => s.server_name !== c.server_name);
   openModal('Move Character to Server', '<p class="small muted" style="margin-top:0"><b>' + esc(c.name) + '</b> is currently on <b>' + esc(c.server_name || 'Single Player') + '</b> (' + esc(c.map) + ').</p>' +
     '<div class="row" style="margin-bottom:6px">🔒 ' + modePill(c.environment) + (c.cluster_name ? '<span class="pill cluster">🔗 ' + esc(c.cluster_name) + '</span>' : '') + '</div>' +
     '<p class="small muted">Locked: characters can\'t transfer between environments' + (isUnofficial(c.environment) ? ' or clusters' : '') + '.</p>' +
@@ -1623,7 +1769,7 @@ function charMoveModal(id) {
     '<div class="grid-form"><label class="f full">' + (isOfficial(c.environment) ? 'Official server' : 'Server name') + '<input type="text" id="cmv-name" list="' + serverListId('server-list-cmv', c.environment) + '" data-cmv-mode="' + esc(c.environment) + '" placeholder="' + (isOfficial(c.environment) ? 'Search Official server…' : 'Destination server') + '">' + serverList('server-list-cmv', c.environment, c.cluster_name) + '</label><label class="f">Map' + mapInputHtml('id="cmv-map"', c.map, c.environment) + '</label></div>' +
     '<div class="row" style="margin-top:12px"><button class="btn success" type="button" data-action="char-move-new" data-id="' + esc(c.id) + '">Move</button></div>');
 }
-const moveChar = (id, server_name, map) => run(async () => { const r = await api('/api/characters/' + id, { method: 'PATCH', body: { action: 'move', server_name, map } }); closeModal(); charEdit = null; toast('Moved to ' + (r.character.server_name || 'Single Player') + ' · ' + r.character.map); await refresh(); });
+const moveChar = (id, server_name, map) => run(async () => { const r = await api('/api/characters/' + id, { method: 'PATCH', body: { action: 'move', server_name, map } }); recordUsedServer({ server_mode: r.character.environment, cluster_name: r.character.cluster_name || '', server_name: r.character.server_name, map: r.character.map }); closeModal(); charEdit = null; toast('Moved to ' + (r.character.server_name || 'Single Player') + ' · ' + r.character.map); await refresh(); });
 
 boot();
 })();
