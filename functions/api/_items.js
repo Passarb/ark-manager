@@ -104,6 +104,8 @@ export function cleanData(type, src) {
       stat_points: statPoints(s.stat_points),
       traits: (Array.isArray(s.traits) ? s.traits : typeof s.traits === 'string' ? s.traits.split(',') : [])
         .map((t) => str(t, 60)).filter(Boolean).slice(0, 20),
+      deceased: !!s.deceased,
+      notes: str(s.notes, 1000),
     };
   }
   const category = pick(s.category, CATS, 'saddle');
@@ -115,6 +117,7 @@ export function cleanData(type, src) {
     stats: Object.fromEntries(BP_STATS[category].map((k) => [k, num(stats[k])])),
     crafting_costs: costs(s.crafting_costs),
     clipped_tooltip: !!s.clipped_tooltip,
+    notes: str(s.notes, 1000),
   };
 }
 
@@ -161,6 +164,7 @@ export function toPublicItem(row) {
     delete item.cluster_name;
   }
   delete item.tribe_id;
+  delete item.notes;
   item.flag_count = row.flag_count || 0;
   item.flagged_by_me = !!row.flagged_by_me;
   return item;

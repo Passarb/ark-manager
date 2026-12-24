@@ -341,17 +341,22 @@ const headHtml = (i) => i.type === 'dino'
   ? `<h3>${esc(i.species)}<small>Lv. ${esc(i.level)} · ${i.sex === 'F' ? 'Female' : 'Male'} · ${esc(i.imprint_pct ?? 0)}% Imprint</small></h3>${i.nickname ? `<div class="nick">“${esc(i.nickname)}”</div>` : ''}`
   : `<h3>${esc(i.item_name)}<small>Blueprint · ${esc(CATS[i.category])}</small></h3>`;
 
+const deceasedPill = (i) => i.type === 'dino' && i.deceased ? '<span class="pill deceased">💀 Deceased</span>' : '';
+
 function itemCard(i) {
-  return `<article class="item" style="--accent:${accentFor(i)}">
+  const dead = i.type === 'dino' && !!i.deceased;
+  return `<article class="item${dead ? ' deceased' : ''}" style="--accent:${accentFor(i)}">
     <div class="item-body" data-action="detail" data-id="${esc(i.id)}">
-      <div class="item-top">${i.type === 'blueprint' ? tierPill(i.quality_tier) : ''}${modePill(i.server_mode)}${clusterPill(i)}${verPill(i.verification)}${visPills(i)}${samplePill(i)}</div>
+      <div class="item-top">${deceasedPill(i)}${i.type === 'blueprint' ? tierPill(i.quality_tier) : ''}${modePill(i.server_mode)}${clusterPill(i)}${verPill(i.verification)}${visPills(i)}${samplePill(i)}</div>
       ${headHtml(i)}
       <div class="meta">${i.server_name ? `<span>🖥️ <b>${esc(i.server_name)}</b></span>` : ''}<span>🗺️ <b>${esc(i.map)}</b></span><span>${esc(i.owner_handle)}${i.tribe_name ? ' · ' + esc(i.tribe_name) : ''}</span></div>
       ${i.type === 'dino' ? dinoStatsHtml(i) + traitsHtml(i) : bpStatsHtml(i)}
+      ${i.notes ? `<div class="item-note">📝 ${esc(i.notes)}</div>` : ''}
     </div>
     <div class="item-actions">
       ${isMine(i) ? `<div class="vis-toggle" title="Vault access">${['tribe','private'].map(sc => `<button type="button" data-action="item-scope" data-id="${esc(i.id)}" data-scope="${sc}" class="${itemScope(i) === sc ? 'on ' + sc : ''}">${VIS_ICON[sc]} ${sc[0].toUpperCase() + sc.slice(1)}</button>`).join('')}</div><div class="vis-toggle" title="Show in public Showcase &amp; Official Leaderboards"><button type="button" data-action="item-public" data-id="${esc(i.id)}" class="${i.visibility === 'public' ? 'on public' : ''}">🌐 Public</button></div>` : ''}
       <span class="spacer"></span>
+      ${canEdit(i) && i.type === 'dino' ? `<button class="btn sm ghost" type="button" data-action="item-deceased" data-id="${esc(i.id)}" title="${dead ? 'Mark as alive' : 'Mark deceased (keeps in vault, greyed out)'}">${dead ? '♻️ Alive' : '💀 Deceased'}</button>` : ''}
       ${canEdit(i) ? `<button class="btn sm" type="button" data-action="move" data-id="${esc(i.id)}">⇄ Move Server</button>` : ''}
       <button class="btn sm ghost" type="button" data-action="detail" data-id="${esc(i.id)}">Details</button>
     </div>
@@ -472,22 +477,23 @@ function renderVault() {
   list = list.filter(i =>
     (f.type === 'all' || i.type === f.type) && (!f.server || i.server_name === f.server) && (!f.map || i.map === f.map) && envMatch(i.server_mode, f.mode) && (!f.cluster || clusterKey(i.cluster_name) === clusterKey(f.cluster)) &&
     (!f.tier || i.quality_tier === f.tier) && (!f.vis || (f.vis === 'public' ? i.visibility === 'public' : itemScope(i) === f.vis)) &&
-    (!q || [itemTitle(i), i.nickname, i.server_name, i.cluster_name, i.map, i.owner_handle, (i.traits || []).join(' '), i.quality_tier].join(' ').toLowerCase().includes(q)));
+    (!q || [itemTitle(i), i.nickname, i.notes, i.server_name, i.cluster_name, i.map, i.owner_handle, (i.traits || []).join(' '), i.quality_tier].join(' ').toLowerCase().includes(q)));
+  list.sort((a, b) => Number(!!(a.type === 'dino' && a.deceased)) - Number(!!(b.type === 'dino' && b.deceased)));
   const clusters = !f.mode || f.mode === 'unofficial' ? clusterNames([scope === 'solo' ? data.mine : data.tribeItems]) : [];
   const mine = data.mine;
-  const counts = { dino: mine.filter(i => i.type === 'dino').length, bp: mine.filter(i => i.type === 'blueprint').length, servers: new Set(mine.map(i => i.server_name)).size };
+  const counts = { dino: mine.filter(i => i.type === 'dino').length, deceased: mine.filter(i => i.type === 'dino' && i.deceased).length, bp: mine.filter(i => i.type === 'blueprint').length, servers: new Set(mine.map(i => i.server_name)).size };
   const total = (scope === 'solo' ? data.mine : data.tribeItems).length;
   const empty = scope === 'tribe' && !t ? `<div class="empty">You're not in a tribe yet. <a class="btn sm" href="#tribe">Create or join one</a></div>`
     : !total ? `<div class="empty"><p><b>Your vault is empty.</b> Scan your first dino or blueprint.</p><a class="btn primary" href="#scan">📷 Scan / Add</a> <button class="btn ghost" type="button" data-action="seed">Load Sample Items</button></div>`
     : `<div class="empty">No items match these filters. <button class="btn sm" type="button" data-action="clear-filters">Clear filters</button></div>`;
   return `
   <div class="page-head"><div><div class="eyebrow">My Vault</div><h1>${scope === 'solo' ? 'Solo Vault' : 'Tribe Vault' + (t ? ' · ' + esc(t.name) : '')}</h1>
-    <p>${counts.dino} dinos · ${counts.bp} blueprints · across ${counts.servers} servers</p></div>
+    <p>${counts.dino} dinos${counts.deceased ? ` (${counts.deceased} deceased)` : ''} · ${counts.bp} blueprints · across ${counts.servers} servers</p></div>
     <div class="row"><div class="seg"><button type="button" data-action="scope" data-scope="solo" class="${scope === 'solo' ? 'active' : ''}">Solo</button><button type="button" data-action="scope" data-scope="tribe" class="${scope === 'tribe' ? 'active' : ''}">Tribe</button></div>
     <a class="btn primary" href="#scan">📷 Scan / Add</a></div></div>
   ${switcher}
   <div class="filters">
-    <div class="search"><input type="text" placeholder="Search species, nickname, server, trait…" value="${esc(f.q)}" data-filter="q" data-scope-filter="vault"></div>
+    <div class="search"><input type="text" placeholder="Search species, nickname, notes, server, trait…"value="${esc(f.q)}" data-filter="q" data-scope-filter="vault"></div>
     <select data-filter="type" data-scope-filter="vault">${opt('all','All types',f.type)}${opt('dino','Dinos',f.type)}${opt('blueprint','Blueprints',f.type)}</select>
     <select data-filter="server" data-scope-filter="vault">${opt('','All servers',f.server)}${[...new Set(knownServers().map(s => s.server_name))].map(n => opt(n, n, f.server)).join('')}</select>
     <select data-filter="map" data-scope-filter="vault">${opt('','All maps',f.map)}${allMaps(f.map).map(m => opt(m, m, f.map)).join('')}</select>
@@ -576,6 +582,10 @@ function saveLabel() {
 function confirmCard() {
   const d = scan.draft; const isDino = d.type === 'dino'; const own = !scan.editing || isMine(scan.editing);
   const common = `
+    <div class="section-title">Personal notes (optional)</div>
+    <div class="grid-form">
+      <label class="f full"><textarea rows="3" maxlength="1000" data-draft="notes" placeholder="Breeding line, cryo fridge, saddle needed, how it died…">${esc(d.notes || '')}</textarea><span class="faint small">Private to your vault — never shown on public Showcase or Leaderboards.</span></label>
+    </div>
     <div class="section-title">Location &amp; sharing</div>
     <div class="grid-form">
       <label class="f">Environment<select data-draft="server_mode">${Object.entries(MODES).map(([k, v]) => opt(k, v, d.server_mode)).join('')}</select></label>
@@ -600,7 +610,8 @@ function confirmCard() {
     <div class="section-title">Final stats</div><div class="grid-form" style="grid-template-columns:repeat(3,minmax(0,1fr))">
       ${DSTATS.map(([k, l]) => fld(l, 'stat:' + k, `<input type="number" step="any" value="${esc(d.final_stats[k])}" data-draft="final_stats.${k}">`)).join('')}
     </div>
-    <div class="section-title">Traits (comma separated, optional)</div><input type="text" value="${esc([].concat(d.traits || []).join(', '))}" data-draft="traits" placeholder="e.g. Mutable Melee +2, Vampiric">`;
+    <div class="section-title">Traits (comma separated, optional)</div><input type="text" value="${esc([].concat(d.traits || []).join(', '))}" data-draft="traits" placeholder="e.g. Mutable Melee +2, Vampiric">
+    <label class="check" style="margin-top:10px"><input type="checkbox" data-draft="deceased" ${d.deceased ? 'checked' : ''}> 💀 Deceased <span class="faint small">(keep in vault, greyed out)</span></label>`;
   } else {
     specific = `<div class="section-title">Blueprint</div><div class="grid-form">
       ${fld('Item name', 'item_name', `<input type="text" value="${esc(d.item_name)}" data-draft="item_name">`)}
@@ -642,9 +653,9 @@ function scanEdited() {
 function blankDraft(type) {
   const fit = prefs.activeServer.server_mode !== 'single_player' ? fittingTribes(prefs.activeServer.server_mode, prefs.activeServer.cluster_name) : [];
   const defaultTribe = fit.length === 1 ? fit[0].id : (prefs.vaultTribe && fit.some(t => t.id === prefs.vaultTribe) ? prefs.vaultTribe : '');
-  const base = { type, ...prefs.activeServer, access: fit.length ? 'tribe' : 'private', is_public: false, tribe_id: defaultTribe, show_server_publicly: false };
+  const base = { type, ...prefs.activeServer, access: fit.length ? 'tribe' : 'private', is_public: false, tribe_id: defaultTribe, show_server_publicly: false, notes: '' };
   return type === 'dino'
-    ? { ...base, species:'', nickname:'', level:'', sex:'F', imprint_pct:0, capture_source:'inventory', final_stats:{hp:'',stamina:'',oxygen:'',food:'',weight:'',melee:''}, traits:[] }
+    ? { ...base, species:'', nickname:'', level:'', sex:'F', imprint_pct:0, capture_source:'inventory', final_stats:{hp:'',stamina:'',oxygen:'',food:'',weight:'',melee:''}, traits:[], deceased:false }
     : { ...base, item_name:'', category:'saddle', quality_tier:'Journeyman', stats:{}, crafting_costs:null, clipped_tooltip:false };
 }
 
@@ -712,8 +723,8 @@ async function saveDraft() {
   if (d.type === 'blueprint' && !String(d.item_name).trim()) { toast('Item name is required'); return; }
   if (d.server_mode !== 'single_player' && !String(d.server_name).trim()) { toast('Server name is required'); return; }
   const body = d.type === 'dino'
-    ? Object.fromEntries(['species','nickname','level','sex','imprint_pct','capture_source','final_stats','stat_points','traits'].map(k => [k, d[k]]))
-    : { item_name:d.item_name, category:d.category, quality_tier:d.quality_tier, stats:d.stats, clipped_tooltip:d.clipped_tooltip,
+    ? Object.fromEntries(['species','nickname','level','sex','imprint_pct','capture_source','final_stats','stat_points','traits','deceased','notes'].map(k => [k, d[k]]))
+    : { item_name:d.item_name, category:d.category, quality_tier:d.quality_tier, stats:d.stats, clipped_tooltip:d.clipped_tooltip, notes: d.notes || '',
         crafting_costs: typeof d.crafting_costs_text === 'string' ? parseCosts(d.crafting_costs_text) : d.crafting_costs };
   Object.assign(body, { server_name:d.server_name, map:d.map, server_mode:d.server_mode, cluster_name: isUnofficial(d.server_mode) ? d.cluster_name || '' : '' });
   if (current.editing) body.action = 'edit';
@@ -938,7 +949,7 @@ function closeModal() { $('#modal-root').innerHTML = ''; document.body.style.ove
 function detailModal(id) {
   const i = findItem(id); if (!i) return;
   openModal(i.type === 'dino' ? 'Dino Details' : 'Blueprint Details', `
-    <div class="row">${i.type === 'blueprint' ? tierPill(i.quality_tier) : ''}${modePill(i.server_mode)}${clusterPill(i)}${verPill(i.verification)}${visPills(i)}${typePill(i)}${samplePill(i)}</div>
+    <div class="row">${deceasedPill(i)}${i.type === 'blueprint' ? tierPill(i.quality_tier) : ''}${modePill(i.server_mode)}${clusterPill(i)}${verPill(i.verification)}${visPills(i)}${typePill(i)}${samplePill(i)}</div>
     ${i.env_changed && i.server_mode.startsWith('official_') ? '<div class="note" style="margin-top:10px">⚠️ <span>Not ranked: the environment was changed after this entry was added.</span></div>' : ''}
     <div style="margin-top:10px">${headHtml(i)}</div>
     <dl class="kv" style="margin-top:12px">
@@ -950,11 +961,12 @@ function detailModal(id) {
     </dl>
     <div class="section-title">${i.type === 'dino' ? 'Final stats' : 'Item stats'}</div>${i.type === 'dino' ? dinoStatsHtml(i) + traitsHtml(i) : bpStatsHtml(i)}
     ${i.type === 'blueprint' && i.crafting_costs ? `<div class="section-title">Crafting costs${i.clipped_tooltip ? ' · clipped tooltip' : ''}</div>${costRows(i.crafting_costs)}` : ''}
+    ${i.notes ? `<div class="section-title">Personal notes</div><div class="item-note full">${esc(i.notes)}</div>` : ''}
     ${isMine(i) ? `<label class="check" style="margin-top:12px"><input type="checkbox" data-show-server="${esc(i.id)}" ${i.show_server_publicly ? 'checked' : ''}> Show server name publicly</label>` : ''}
     <div class="section-title">Proof photo</div>
     ${i.source_image_url ? `<img class="proof-full" src="${esc(i.source_image_url)}" alt="Original scan proof">` : '<div class="empty">No photo attached.</div>'}
     <div class="row" style="margin-top:14px">
-      ${canEdit(i) ? `<button class="btn sm" type="button" data-action="edit" data-id="${esc(i.id)}">✎ Edit</button><button class="btn sm" type="button" data-action="move" data-id="${esc(i.id)}">⇄ Move Server</button>` : ''}
+      ${canEdit(i) ? `<button class="btn sm" type="button" data-action="edit" data-id="${esc(i.id)}">✎ Edit</button>${i.type === 'dino' ? `<button class="btn sm" type="button" data-action="item-deceased" data-id="${esc(i.id)}">${i.deceased ? '♻️ Mark Alive' : '💀 Mark Deceased'}</button>` : ''}<button class="btn sm" type="button" data-action="move" data-id="${esc(i.id)}">⇄ Move Server</button>` : ''}
       <button class="btn sm" type="button" data-action="share" data-id="${esc(i.id)}">🔗 Copy Share Card</button>
       <span class="spacer"></span>
       ${canDelete(i) ? `<button class="btn sm danger" type="button" data-action="delete" data-id="${esc(i.id)}">Delete</button>` : ''}
@@ -1044,6 +1056,17 @@ const actions = {
     const nextVis = nextPub ? 'public' : (i.tribe_id ? 'tribe' : 'private');
     patchItem(id, { visibility: nextVis }, nextPub ? 'Public · now in Showcase' : 'Public off · ' + (i.tribe_id ? 'Tribe only' : 'Private only'));
   },
+  'item-deceased': (el, id) => {
+    const i = findItem(id); if (!i || i.type !== 'dino' || !canEdit(i)) return;
+    const nextDead = !i.deceased;
+    const inModal = !!$('#modal-root').innerHTML;
+    run(async () => {
+      await api('/api/items/' + id, { method:'PATCH', body:{ deceased: nextDead } });
+      toast(nextDead ? 'Marked deceased · kept in vault' : 'Marked alive');
+      await refresh();
+      if (inModal) detailModal(id);
+    });
+  },
   'delete': (el, id) => { if (confirm('Delete this item and its photo?')) run(async () => { await api('/api/items/' + id, { method:'DELETE' }); closeModal(); toast('Deleted'); await refresh(); }); },
   'share': (el, id) => { const i = findItem(id); if (i) copyText(shareText(i), 'Share card text + link copied'); },
   'scope': (el) => { prefs.vaultScope = el.dataset.scope; if (prefs.vaultScope === 'tribe' && !prefs.vaultTribe && myTribes().length === 1) prefs.vaultTribe = myTribes()[0].id; savePrefs(); if (prefs.vaultScope === 'tribe') run(async () => { await loadTribe(); render(); }); else render(); },
@@ -1054,7 +1077,7 @@ const actions = {
   'manual': (el) => { scan.manual = true; scan.scanId = null; scan.draft = blankDraft(el.dataset.type); scan.original = null; scan.lowConf = []; scan.warnings = []; scan.message = ''; render(); },
   'draft-type': (el) => {
     const t = el.dataset.type; const d = scan.draft; if (!d || d.type === t) return;
-    const keep = { server_name: d.server_name, cluster_name: d.cluster_name, map: d.map, server_mode: d.server_mode, access: d.access, is_public: d.is_public, tribe_id: d.tribe_id, show_server_publicly: d.show_server_publicly };
+    const keep = { server_name: d.server_name, cluster_name: d.cluster_name, map: d.map, server_mode: d.server_mode, access: d.access, is_public: d.is_public, tribe_id: d.tribe_id, show_server_publicly: d.show_server_publicly, notes: d.notes || '' };
     Object.assign(scan, { draft: { ...blankDraft(t), ...keep }, original: null, scanId: null, manual: true, lowConf: [], warnings: [] }); render();
   },
   'confirm-field': (el) => { scan.confirmed.add(el.dataset.field); render(); },
