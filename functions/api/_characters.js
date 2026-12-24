@@ -17,6 +17,7 @@ export function toCharacter(row, viewerId) {
     owner_handle: row.owner_handle ? '@' + row.owner_handle : undefined,
     mine: row.owner_id === viewerId,
     name: row.name,
+    sample_id: row.sample_id || '',
     environment: row.environment,
     cluster_name: row.cluster_name || null,
     server_name: row.server_name || '',
@@ -61,4 +62,7 @@ export async function checkImplantImage(env, userId, imageId) {
   return row ? { id: row.id } : { error: 'Unknown implant image' };
 }
 
+export function cleanSampleId(v) {
+  return String(v || '').replace(/^sample\s*#?:?\s*/i, '').replace(/^#/, '').trim().slice(0, 32);
+}
 export { str, MAPS, cleanMap, MODES, UNOFFICIAL, clusterFor, sameCluster, serverNameFor, cleanBosses, cleanNotes, cleanTekgrams, cleanChibi, memberships };
