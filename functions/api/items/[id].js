@@ -69,7 +69,24 @@ export async function onRequestPatch({ request, env, params }) {
     next.server_name = name;
   }
   if (b.show_server_publicly !== undefined) next.show_server_publicly = b.show_server_publicly === true ? 1 : 0;
-  if (next.verification === 'verified_scan' && (modeChanged || statSignature(type, before) !== statSignature(type, merged))) next.verification = 'edited_scan';
+  let nextImageId = row.image_id;
+  if (isEdit && b.scan_id) {
+    const sc = await env.DB.prepare('SELECT result_json FROM scans WHERE id = ? AND user_id = ?').bind(String(b.scan_id), user.id).first();
+    if (sc && sc.result_json) {
+      let scData = null;
+      try { scData = JSON.parse(sc.result_json); } catch {}
+      if (scData) {
+        const scClean = cleanData(type, scData);
+        next.verification = statSignature(type, scClean) === statSignature(type, merged) ? 'verified_scan' : 'edited_scan';
+      }
+    }
+  } else if (next.verification === 'verified_scan' && (modeChanged || statSignature(type, before) !== statSignature(type, merged))) {
+    next.verification = 'edited_scan';
+  }
+  if (isEdit && b.image_id && typeof b.image_id === 'string') {
+    const imgRow = await env.DB.prepare('SELECT id FROM images WHERE id = ? AND owner_id = ?').bind(b.image_id, user.id).first();
+    if (imgRow) nextImageId = imgRow.id;
+  }
 
   // Tribe binding: explicit tribe_id, or re-checked against the (possibly changed) visibility / environment / cluster.
   let tribeId = row.tribe_id, tribeName = row.tribe_name;
@@ -91,8 +108,9 @@ export async function onRequestPatch({ request, env, params }) {
   }
 
   await env.DB.prepare(
-    'UPDATE items SET visibility=?, server_mode=?, server_name=?, map=?, show_server_publicly=?, verification=?, data_json=?, updated_at=?, cluster_name=?, origin_mode=COALESCE(origin_mode, ?), tribe_id=?, tribe_name=? WHERE id=?'
-  ).bind(next.visibility, next.server_mode, next.server_name, next.map, next.show_server_publicly, next.verification, JSON.stringify(merged), now(), next.cluster_name, row.server_mode, tribeId, tribeName, row.id).run();
+    'UPDATE items SET visibility=?, server_mode=?, server_name=?, map=?, show_server_publicly=?, verification=?, data_json=?, updated_at=?, cluster_name=?, origin_mode=COALESCE(origin_mode, ?), tribe_id=?, tribe_name=?, image_id=? WHERE id=?'
+  ).bind(next.visibility, next.server_mode, next.server_name, next.map, next.show_server_publicly, next.verification, JSON.stringify(merged), now(), next.cluster_name, row.server_mode, tribeId, tribeName, nextImageId, row.id).run();
+  if (nextImageId !== row.image_id && row.image_id) await deleteImageIfUnused(env, row.image_id);
   const updated = await env.DB.prepare('SELECT * FROM items WHERE id = ?').bind(row.id).first();
   return json({ item: toItem(updated) });
 }
