@@ -59,7 +59,7 @@ export async function onRequestPatch({ request, env, params }) {
   const modeChanged = next.server_mode !== row.server_mode;
   if (isEdit) next.cluster_name = clusterFor(next.server_mode, b.cluster_name !== undefined ? b.cluster_name : row.cluster_name);
   if (b.map !== undefined) {
-    b.map = cleanMap(nextMode, b.map);
+    b.map = cleanMap(next.server_mode, b.map);
     if (!b.map) return fail(400, 'Unknown map');
     next.map = b.map;
   }

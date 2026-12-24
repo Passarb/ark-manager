@@ -311,6 +311,8 @@ const modePill = (m) => `<span class="pill mode-${esc(m)}">${esc(MODES[m] || m)}
 const verPill = (v) => `<span class="pill ver-${esc(v)}">${v === 'verified_scan' ? '✓ ' : v === 'edited_scan' ? '✎ ' : ''}${esc(VERIF[v] || v)}</span>`;
 const tierPill = (t) => `<span class="pill tier-${esc(tierKey(t))}">${esc(t)}</span>`;
 const visPill = (v) => `<span class="pill vis-${esc(v)}">${VIS_ICON[v] || ''} ${esc(v)}</span>`;
+const itemScope = (i) => i.tribe_id ? 'tribe' : 'private';
+const visPills = (i) => visPill(itemScope(i)) + (i.visibility === 'public' ? visPill('public') : '');
 const samplePill = (i) => i.sample ? '<span class="pill locked">Sample</span>' : '';
 const typePill = (i) => i.type === 'dino'
   ? `<span class="pill neutral">Dino · ${esc(CAPTURE[i.capture_source] || 'Inventory')}</span>`
@@ -342,13 +344,13 @@ const headHtml = (i) => i.type === 'dino'
 function itemCard(i) {
   return `<article class="item" style="--accent:${accentFor(i)}">
     <div class="item-body" data-action="detail" data-id="${esc(i.id)}">
-      <div class="item-top">${i.type === 'blueprint' ? tierPill(i.quality_tier) : ''}${modePill(i.server_mode)}${clusterPill(i)}${verPill(i.verification)}${visPill(i.visibility)}${samplePill(i)}</div>
+      <div class="item-top">${i.type === 'blueprint' ? tierPill(i.quality_tier) : ''}${modePill(i.server_mode)}${clusterPill(i)}${verPill(i.verification)}${visPills(i)}${samplePill(i)}</div>
       ${headHtml(i)}
       <div class="meta">${i.server_name ? `<span>🖥️ <b>${esc(i.server_name)}</b></span>` : ''}<span>🗺️ <b>${esc(i.map)}</b></span><span>${esc(i.owner_handle)}${i.tribe_name ? ' · ' + esc(i.tribe_name) : ''}</span></div>
       ${i.type === 'dino' ? dinoStatsHtml(i) + traitsHtml(i) : bpStatsHtml(i)}
     </div>
     <div class="item-actions">
-      ${isMine(i) ? `<div class="vis-toggle" title="Visibility">${['private','tribe','public'].map(v => `<button type="button" data-action="vis" data-id="${esc(i.id)}" data-vis="${v}" class="${i.visibility === v ? 'on ' + v : ''}">${VIS_ICON[v]} ${v[0].toUpperCase() + v.slice(1)}</button>`).join('')}</div>` : ''}
+      ${isMine(i) ? `<div class="vis-toggle" title="Vault access">${['tribe','private'].map(sc => `<button type="button" data-action="item-scope" data-id="${esc(i.id)}" data-scope="${sc}" class="${itemScope(i) === sc ? 'on ' + sc : ''}">${VIS_ICON[sc]} ${sc[0].toUpperCase() + sc.slice(1)}</button>`).join('')}</div><div class="vis-toggle" title="Show in public Showcase &amp; Official Leaderboards"><button type="button" data-action="item-public" data-id="${esc(i.id)}" class="${i.visibility === 'public' ? 'on public' : ''}">🌐 Public</button></div>` : ''}
       <span class="spacer"></span>
       ${canEdit(i) ? `<button class="btn sm" type="button" data-action="move" data-id="${esc(i.id)}">⇄ Move Server</button>` : ''}
       <button class="btn sm ghost" type="button" data-action="detail" data-id="${esc(i.id)}">Details</button>
@@ -469,7 +471,7 @@ function renderVault() {
   const f = vaultFilters; const q = f.q.trim().toLowerCase();
   list = list.filter(i =>
     (f.type === 'all' || i.type === f.type) && (!f.server || i.server_name === f.server) && (!f.map || i.map === f.map) && envMatch(i.server_mode, f.mode) && (!f.cluster || clusterKey(i.cluster_name) === clusterKey(f.cluster)) &&
-    (!f.tier || i.quality_tier === f.tier) && (!f.vis || i.visibility === f.vis) &&
+    (!f.tier || i.quality_tier === f.tier) && (!f.vis || (f.vis === 'public' ? i.visibility === 'public' : itemScope(i) === f.vis)) &&
     (!q || [itemTitle(i), i.nickname, i.server_name, i.cluster_name, i.map, i.owner_handle, (i.traits || []).join(' '), i.quality_tier].join(' ').toLowerCase().includes(q)));
   const clusters = !f.mode || f.mode === 'unofficial' ? clusterNames([scope === 'solo' ? data.mine : data.tribeItems]) : [];
   const mine = data.mine;
@@ -492,7 +494,7 @@ function renderVault() {
     <select data-filter="mode" data-scope-filter="vault">${ENV_FILTERS.map(([k, v]) => opt(k, v, f.mode)).join('')}</select>
     ${clusters.length ? `<select data-filter="cluster" data-scope-filter="vault">${opt('','All clusters',f.cluster)}${clusters.map(c => opt(c, 'Cluster: ' + c, f.cluster)).join('')}</select>` : ''}
     <select data-filter="tier" data-scope-filter="vault">${opt('','Any quality tier',f.tier)}${TIERS.map(x => opt(x, x, f.tier)).join('')}</select>
-    <select data-filter="vis" data-scope-filter="vault">${opt('','Any visibility',f.vis)}${opt('private','Private',f.vis)}${opt('tribe','Tribe',f.vis)}${opt('public','Public',f.vis)}</select>
+    <select data-filter="vis" data-scope-filter="vault">${opt('','Any access',f.vis)}${opt('tribe','Tribe',f.vis)}${opt('private','Private',f.vis)}${opt('public','Public',f.vis)}</select>
   </div>
   <div class="legend">${TIERS.map(x => `<span style="color:var(--t-${tierKey(x)})">${x}</span>`).join('')}</div>
   <div class="row small muted" style="margin-bottom:10px">${list.length} item${list.length === 1 ? '' : 's'} shown ${scope === 'tribe' ? '· tribe view shows tribe/public items plus your own' : ''}</div>
@@ -580,9 +582,10 @@ function confirmCard() {
       ${isUnofficial(d.server_mode) ? `<label class="f">Cluster name (optional)<input type="text" list="cluster-list" maxlength="60" value="${esc(d.cluster_name || '')}" data-draft="cluster_name">${clusterList('cluster-list')}</label>` : ''}
       ${fld(d.server_mode === 'single_player' ? 'World name (optional)' : isOfficial(d.server_mode) ? 'Official server (search by name or #)' : 'Server name', 'server_name', `<input type="text" list="${serverListId('server-list', d.server_mode)}" value="${esc(d.server_name)}" data-draft="server_name" placeholder="${d.server_mode === 'single_player' ? 'Single Player' : 'Search or type server…'}">`)}${serverList('server-list', d.server_mode, d.cluster_name)}
       <label class="f">Map${mapInputHtml('data-draft="map"', d.map, d.server_mode)}</label>
-      ${own ? `<label class="f">Visibility<select data-draft="visibility">${opt('private','🔒 Private',d.visibility)}${opt('tribe','🛡️ Tribe',d.visibility)}${opt('public','🌐 Public',d.visibility)}</select></label>
-      ${own && d.visibility !== 'private' && d.server_mode !== 'single_player' ? tribeSelectHtml(d) : ''}
-      <label class="check full"><input type="checkbox" data-draft="show_server_publicly" ${d.show_server_publicly ? 'checked' : ''}> Show server name on public showcase/leaderboard cards <span class="faint small">(off by default)</span></label>` : ''}
+      ${own ? `<label class="f">Vault access<select data-draft="access">${opt('tribe','🛡️ Tribe',d.access)}${opt('private','🔒 Private',d.access)}</select></label>
+      ${own && d.access === 'tribe' && d.server_mode !== 'single_player' ? tribeSelectHtml(d) : ''}
+      <label class="check full"><input type="checkbox" data-draft="is_public" ${d.is_public ? 'checked' : ''}> 🌐 Public <span class="faint small">(share in Showcase &amp; Official Leaderboards)</span></label>
+      ${d.is_public ? `<label class="check full"><input type="checkbox" data-draft="show_server_publicly" ${d.show_server_publicly ? 'checked' : ''}> Show server name on public showcase/leaderboard cards <span class="faint small">(off by default)</span></label>` : ''}` : ''}
     </div>`;
   let specific = '';
   if (isDino) {
@@ -637,7 +640,9 @@ function scanEdited() {
 }
 
 function blankDraft(type) {
-  const base = { type, ...prefs.activeServer, visibility:'private', show_server_publicly:false };
+  const fit = prefs.activeServer.server_mode !== 'single_player' ? fittingTribes(prefs.activeServer.server_mode, prefs.activeServer.cluster_name) : [];
+  const defaultTribe = fit.length === 1 ? fit[0].id : (prefs.vaultTribe && fit.some(t => t.id === prefs.vaultTribe) ? prefs.vaultTribe : '');
+  const base = { type, ...prefs.activeServer, access: fit.length ? 'tribe' : 'private', is_public: false, tribe_id: defaultTribe, show_server_publicly: false };
   return type === 'dino'
     ? { ...base, species:'', nickname:'', level:'', sex:'F', imprint_pct:0, capture_source:'inventory', final_stats:{hp:'',stamina:'',oxygen:'',food:'',weight:'',melee:''}, traits:[] }
     : { ...base, item_name:'', category:'saddle', quality_tier:'Journeyman', stats:{}, crafting_costs:null, clipped_tooltip:false };
@@ -713,14 +718,18 @@ async function saveDraft() {
   Object.assign(body, { server_name:d.server_name, map:d.map, server_mode:d.server_mode, cluster_name: isUnofficial(d.server_mode) ? d.cluster_name || '' : '' });
   if (current.editing) body.action = 'edit';
   if (!current.editing || isMine(current.editing)) {
-    Object.assign(body, { visibility:d.visibility, show_server_publicly: !!d.show_server_publicly });
-    if (d.visibility !== 'private' && d.server_mode !== 'single_player') {
-      const fit = fittingTribes(d.server_mode, d.cluster_name);
-      if (d.tribe_id !== undefined && d.tribe_id !== '' && fit.some(t => t.id === d.tribe_id)) body.tribe_id = d.tribe_id;
-      else if (d.tribe_id === '' && d.visibility === 'public') body.tribe_id = '';
-      else if (d.visibility === 'tribe' && fit.length === 1) body.tribe_id = fit[0].id;
-      else if (d.visibility === 'tribe' && fit.length > 1 && !(current.editing && current.editing.tribe_id)) { toast('Pick which tribe to share this item with'); return; }
+    const wantTribe = d.access === 'tribe' && d.server_mode !== 'single_player';
+    const isPublic = !!d.is_public;
+    const fit = wantTribe ? fittingTribes(d.server_mode, d.cluster_name) : [];
+    let tribeId = '';
+    if (wantTribe) {
+      if (d.tribe_id && fit.some(t => t.id === d.tribe_id)) tribeId = d.tribe_id;
+      else if (fit.length === 1) tribeId = fit[0].id;
+      else if (fit.length > 1) { toast('Pick which tribe to share this item with'); return; }
+      else { toast('No tribe in this environment — switching access to Private'); }
     }
+    const visibility = isPublic ? 'public' : (tribeId ? 'tribe' : 'private');
+    Object.assign(body, { visibility, tribe_id: tribeId, show_server_publicly: isPublic && !!d.show_server_publicly });
   }
   current.saving = true; render();
   try {
@@ -738,7 +747,8 @@ async function saveDraft() {
 }
 function editItem(id) {
   const i = findItem(id); if (!i || !canEdit(i)) return;
-  scan = { ...freshScan(), editing: i, draft: clone(i), original: clone(i), manual: i.verification === 'manual' };
+  const dr = { ...clone(i), access: itemScope(i), is_public: i.visibility === 'public' };
+  scan = { ...freshScan(), editing: i, draft: dr, original: clone(i), manual: i.verification === 'manual' };
   closeModal(); go('scan');
 }
 
@@ -928,7 +938,7 @@ function closeModal() { $('#modal-root').innerHTML = ''; document.body.style.ove
 function detailModal(id) {
   const i = findItem(id); if (!i) return;
   openModal(i.type === 'dino' ? 'Dino Details' : 'Blueprint Details', `
-    <div class="row">${i.type === 'blueprint' ? tierPill(i.quality_tier) : ''}${modePill(i.server_mode)}${clusterPill(i)}${verPill(i.verification)}${visPill(i.visibility)}${typePill(i)}${samplePill(i)}</div>
+    <div class="row">${i.type === 'blueprint' ? tierPill(i.quality_tier) : ''}${modePill(i.server_mode)}${clusterPill(i)}${verPill(i.verification)}${visPills(i)}${typePill(i)}${samplePill(i)}</div>
     ${i.env_changed && i.server_mode.startsWith('official_') ? '<div class="note" style="margin-top:10px">⚠️ <span>Not ranked: the environment was changed after this entry was added.</span></div>' : ''}
     <div style="margin-top:10px">${headHtml(i)}</div>
     <dl class="kv" style="margin-top:12px">
@@ -1013,7 +1023,27 @@ const actions = {
   'move': (el, id) => moveModal(id),
   'move-to': (el, id) => { const i = findItem(id); const s = i && moveTargets(i)[Number(el.dataset.index)]; if (s) moveItem(id, { server_name:s.server_name, map:s.map }); },
   'move-new': (el, id) => { const i = findItem(id); const name = $('#mv-name').value.trim(); if (!i || (!name && i.server_mode !== 'single_player')) { toast('Enter a server name'); return; } moveItem(id, { server_name: name, map: $('#mv-map').value }); },
-  'vis': (el, id) => patchItem(id, { visibility: el.dataset.vis }, 'Visibility: ' + el.dataset.vis + (el.dataset.vis === 'public' ? ' · now in Showcase' : '')),
+  'item-scope': (el, id) => {
+    const i = findItem(id); if (!i) return;
+    const sc = el.dataset.scope;
+    const pub = i.visibility === 'public';
+    if (sc === 'private') {
+      patchItem(id, { visibility: pub ? 'public' : 'private', tribe_id: '' }, 'Access: Private' + (pub ? ' · still Public' : ''));
+    } else {
+      if (i.server_mode === 'single_player') { toast('Single Player items are always Private'); return; }
+      const fit = fittingTribes(i.server_mode, i.cluster_name);
+      if (!fit.length) { toast('Join or create a tribe in ' + (MODES[i.server_mode] || i.server_mode) + ' first'); return; }
+      if (fit.length > 1 && !i.tribe_id) { editItem(id); toast('Pick which tribe to share with'); return; }
+      const tid = i.tribe_id && fit.some(t => t.id === i.tribe_id) ? i.tribe_id : fit[0].id;
+      patchItem(id, { visibility: pub ? 'public' : 'tribe', tribe_id: tid }, 'Access: Tribe' + (pub ? ' · still Public' : ''));
+    }
+  },
+  'item-public': (el, id) => {
+    const i = findItem(id); if (!i) return;
+    const nextPub = i.visibility !== 'public';
+    const nextVis = nextPub ? 'public' : (i.tribe_id ? 'tribe' : 'private');
+    patchItem(id, { visibility: nextVis }, nextPub ? 'Public · now in Showcase' : 'Public off · ' + (i.tribe_id ? 'Tribe only' : 'Private only'));
+  },
   'delete': (el, id) => { if (confirm('Delete this item and its photo?')) run(async () => { await api('/api/items/' + id, { method:'DELETE' }); closeModal(); toast('Deleted'); await refresh(); }); },
   'share': (el, id) => { const i = findItem(id); if (i) copyText(shareText(i), 'Share card text + link copied'); },
   'scope': (el) => { prefs.vaultScope = el.dataset.scope; if (prefs.vaultScope === 'tribe' && !prefs.vaultTribe && myTribes().length === 1) prefs.vaultTribe = myTribes()[0].id; savePrefs(); if (prefs.vaultScope === 'tribe') run(async () => { await loadTribe(); render(); }); else render(); },
@@ -1024,7 +1054,7 @@ const actions = {
   'manual': (el) => { scan.manual = true; scan.scanId = null; scan.draft = blankDraft(el.dataset.type); scan.original = null; scan.lowConf = []; scan.warnings = []; scan.message = ''; render(); },
   'draft-type': (el) => {
     const t = el.dataset.type; const d = scan.draft; if (!d || d.type === t) return;
-    const keep = { server_name: d.server_name, cluster_name: d.cluster_name, map: d.map, server_mode: d.server_mode, visibility: d.visibility, show_server_publicly: d.show_server_publicly };
+    const keep = { server_name: d.server_name, cluster_name: d.cluster_name, map: d.map, server_mode: d.server_mode, access: d.access, is_public: d.is_public, tribe_id: d.tribe_id, show_server_publicly: d.show_server_publicly };
     Object.assign(scan, { draft: { ...blankDraft(t), ...keep }, original: null, scanId: null, manual: true, lowConf: [], warnings: [] }); render();
   },
   'confirm-field': (el) => { scan.confirmed.add(el.dataset.field); render(); },
@@ -1238,8 +1268,8 @@ const tribePill = (name) => name ? '<span class="pill tribe-pill">🛡️ ' + es
 function tribeSelectHtml(d) {
   const fit = fittingTribes(d.server_mode, d.cluster_name);
   if (!fit.length) return '<div class="small muted full">No tribe of yours is in ' + esc(MODES[d.server_mode]) + (isUnofficial(d.server_mode) && d.cluster_name ? ' · ' + esc(d.cluster_name) : '') + '.</div>';
-  const cur = d.tribe_id && fit.some(t => t.id === d.tribe_id) ? d.tribe_id : (d.visibility === 'tribe' && fit.length === 1 ? fit[0].id : '');
-  return '<label class="f">Share with tribe<select data-draft="tribe_id">' + (d.visibility === 'public' || fit.length > 1 ? opt('', d.visibility === 'public' ? 'No tribe' : 'Pick a tribe…', cur) : '') +
+  const cur = d.tribe_id && fit.some(t => t.id === d.tribe_id) ? d.tribe_id : (fit.length === 1 ? fit[0].id : '');
+  return '<label class="f">Share with tribe<select data-draft="tribe_id">' + (fit.length > 1 ? opt('', 'Pick a tribe…', cur) : '') +
     fit.map(t => opt(t.id, t.name, cur)).join('') + '</select></label>';
 }
 
