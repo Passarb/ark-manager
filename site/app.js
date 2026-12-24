@@ -142,7 +142,14 @@ async function signOut() {
   toast('Signed out');
 }
 
-const MAPS = ['The Island','Scorched Earth','The Center','Aberration','Extinction','Astraeos','Ragnarok','Valguero'];
+const MAPS = [
+  'The Island','Scorched Earth','The Center','Aberration','Extinction',
+  'Astraeos','Ragnarok','Valguero','Lost Colony','Genesis: Part 1',
+  'Dragontopia','Club ARK',
+  'Svartalfheim','Forglar','The Volcano','Appalachia','Lost City','Althemia',
+];
+const isOfficial = (m) => m === 'official_pve' || m === 'official_pvp';
+const allMaps = (cur) => [...new Set([...MAPS, ...(data.officialMaps || []), ...(cur ? [cur] : [])])];
 const MODES = { official_pve:'Official PvE', official_pvp:'Official PvP', unofficial_pve:'Unofficial PvE', unofficial_pvp:'Unofficial PvP', single_player:'Single Player' };
 const ENV_FILTERS = [['','All environments'],['official_pve','Official PvE'],['official_pvp','Official PvP'],['unofficial','Unofficial'],['single_player','Single Player']];
 const isUnofficial = (m) => m === 'unofficial_pve' || m === 'unofficial_pvp';
@@ -185,7 +192,7 @@ if (!MODES[prefs.activeServer.server_mode]) prefs.activeServer.server_mode = 'un
 function savePrefs() { try { localStorage.setItem(PREF_KEY, JSON.stringify(prefs)); } catch {} }
 
 /* ---------------- server data ---------------- */
-const emptyData = () => ({ mine:[], tribeItems:[], servers:[], showcase:[], lb:null, tribe:{ tribe:null, members:[], invites:[] }, tribes:[], characters:[], tribeCharacters:[], progression:null, admin:null, scanInfo:null, loaded:new Set() });
+const emptyData = () => ({ mine:[], tribeItems:[], servers:[], officialServers:[], officialByName:new Map(), officialMaps:[], officialLoaded:false, showcase:[], lb:null, tribe:{ tribe:null, members:[], invites:[] }, tribes:[], characters:[], tribeCharacters:[], progression:null, admin:null, scanInfo:null, loaded:new Set() });
 let data = emptyData();
 let pending = 0, loadSeq = 0;
 
@@ -207,7 +214,38 @@ async function api(path, { method = 'GET', body } = {}) {
 }
 const run = async (fn) => { try { await fn(); } catch (e) { console.warn(e); toast(e.message || 'Something went wrong'); } };
 
-const loadSolo = async () => { const r = await api('/api/items?scope=solo'); data.mine = r.items; data.servers = r.knownServers; };
+function mountOfficialLists() {
+  const ensure = (id, items) => {
+    let el = document.getElementById(id);
+    if (!el) { el = document.createElement('datalist'); el.id = id; document.body.appendChild(el); }
+    el.innerHTML = items.map(s => `<option value="${esc(s.n)}">${esc(s.m)}${s.c ? ' · ' + esc(s.c) : ''}</option>`).join('');
+  };
+  ensure('official-pve-list', data.officialServers.filter(s => s.p === 1));
+  ensure('official-pvp-list', data.officialServers.filter(s => s.p === 0));
+  let ml = document.getElementById('all-maps-list');
+  if (!ml) { ml = document.createElement('datalist'); ml.id = 'all-maps-list'; document.body.appendChild(ml); }
+  ml.innerHTML = allMaps().map(m => `<option value="${esc(m)}">`).join('');
+}
+let officialPromise = null;
+const loadOfficialServers = () => {
+  if (data.officialLoaded) return Promise.resolve();
+  if (officialPromise) return officialPromise;
+  officialPromise = fetch('/api/official-servers', { credentials: 'same-origin' })
+    .then(r => r.ok ? r.json() : null)
+    .then(r => {
+      if (!r || !Array.isArray(r.servers)) return;
+      data.officialServers = r.servers;
+      data.officialByName = new Map(r.servers.map(x => [x.n.toLowerCase(), x]));
+      data.officialMaps = Array.isArray(r.maps) ? r.maps : [];
+      data.officialLoaded = true;
+      mountOfficialLists();
+    })
+    .catch(() => {})
+    .finally(() => { officialPromise = null; });
+  return officialPromise;
+};
+const officialServerFor = (name) => name ? data.officialByName.get(String(name).trim().toLowerCase()) || null : null;
+const loadSolo = async () => { loadOfficialServers(); const r = await api('/api/items?scope=solo'); data.mine = r.items; data.servers = r.knownServers; };
 const myTribes = () => data.tribes || [];
 const tribeById = (id) => myTribes().find(t => t.id === id) || null;
 const loadCharacters = async () => {
@@ -263,7 +301,11 @@ const clusterNames = (lists) => [...new Map(lists.flat().filter(x => x && x.clus
 const clusterPill = (i) => i.cluster_name ? `<span class="pill cluster">🔗 ${esc(i.cluster_name)}</span>` : '';
 const myClusters = () => clusterNames([data.servers, data.mine, data.tribeItems]);
 const clusterList = (id) => `<datalist id="${id}">${myClusters().map(c => `<option value="${esc(c)}">`).join('')}</datalist>`;
-const serverList = (id, mode, cluster) => `<datalist id="${id}">${[...new Set(data.servers.filter(s => s.server_mode === mode && (!cluster || clusterKey(s.cluster_name) === clusterKey(cluster))).map(s => s.server_name))].map(n => `<option value="${esc(n)}">`).join('')}</datalist>`;
+const serverListId = (id, mode) => mode === 'official_pve' ? 'official-pve-list' : mode === 'official_pvp' ? 'official-pvp-list' : id;
+const serverList = (id, mode, cluster) => isOfficial(mode) ? '' : `<datalist id="${id}">${[...new Set(data.servers.filter(s => s.server_mode === mode && (!cluster || clusterKey(s.cluster_name) === clusterKey(cluster))).map(s => s.server_name))].map(n => `<option value="${esc(n)}">`).join('')}</datalist>`;
+const mapInputHtml = (attr, cur, mode) => isOfficial(mode)
+  ? `<select ${attr}>${allMaps(cur).map(m => opt(m, m, cur)).join('')}</select>`
+  : `<input type="text" list="all-maps-list" maxlength="60" value="${esc(cur || '')}" ${attr} placeholder="Pick or type a mod map">`;
 const modePill = (m) => `<span class="pill mode-${esc(m)}">${esc(MODES[m] || m)}</span>`;
 const verPill = (v) => `<span class="pill ver-${esc(v)}">${v === 'verified_scan' ? '✓ ' : v === 'edited_scan' ? '✎ ' : ''}${esc(VERIF[v] || v)}</span>`;
 const tierPill = (t) => `<span class="pill tier-${esc(tierKey(t))}">${esc(t)}</span>`;
@@ -395,6 +437,13 @@ function opt(v, label, cur) { return `<option value="${esc(v)}" ${String(cur) ==
 const knownServers = () => data.servers;
 
 // Switching environment drops a server name that belongs elsewhere; picking a known server fills map and cluster.
+function autoFillOfficialMap(target, name, modeKey) {
+  const m = modeKey ? target[modeKey] : (target.server_mode || target.environment);
+  if (!isOfficial(m)) return false;
+  const hit = officialServerFor(name);
+  if (hit && hit.m) { target.map = hit.m; return true; }
+  return false;
+}
 function applyLocationChange(target, key, value) {
   target[key] = value;
   if (key === 'server_mode') {
@@ -406,6 +455,7 @@ function applyLocationChange(target, key, value) {
   if (key === 'server_name') {
     const k = data.servers.find(s => s.server_name === value && s.server_mode === target.server_mode);
     if (k) { target.map = k.map; if (k.cluster_name) target.cluster_name = k.cluster_name; }
+    else autoFillOfficialMap(target, value, 'server_mode');
   }
 }
 
@@ -437,7 +487,7 @@ function renderVault() {
     <div class="search"><input type="text" placeholder="Search species, nickname, server, trait…" value="${esc(f.q)}" data-filter="q" data-scope-filter="vault"></div>
     <select data-filter="type" data-scope-filter="vault">${opt('all','All types',f.type)}${opt('dino','Dinos',f.type)}${opt('blueprint','Blueprints',f.type)}</select>
     <select data-filter="server" data-scope-filter="vault">${opt('','All servers',f.server)}${[...new Set(knownServers().map(s => s.server_name))].map(n => opt(n, n, f.server)).join('')}</select>
-    <select data-filter="map" data-scope-filter="vault">${opt('','All maps',f.map)}${MAPS.map(m => opt(m, m, f.map)).join('')}</select>
+    <select data-filter="map" data-scope-filter="vault">${opt('','All maps',f.map)}${allMaps(f.map).map(m => opt(m, m, f.map)).join('')}</select>
     <select data-filter="mode" data-scope-filter="vault">${ENV_FILTERS.map(([k, v]) => opt(k, v, f.mode)).join('')}</select>
     ${clusters.length ? `<select data-filter="cluster" data-scope-filter="vault">${opt('','All clusters',f.cluster)}${clusters.map(c => opt(c, 'Cluster: ' + c, f.cluster)).join('')}</select>` : ''}
     <select data-filter="tier" data-scope-filter="vault">${opt('','Any quality tier',f.tier)}${TIERS.map(x => opt(x, x, f.tier)).join('')}</select>
@@ -459,8 +509,8 @@ function activeServerBar() {
     <div class="as-grid">
       <label class="f">Environment<select data-active="server_mode">${Object.entries(MODES).map(([k, v]) => opt(k, v, a.server_mode)).join('')}</select></label>
       ${isUnofficial(a.server_mode) ? `<label class="f">Cluster name (optional)<input type="text" list="cluster-list-active" maxlength="60" value="${esc(a.cluster_name)}" data-active="cluster_name" placeholder="e.g. Passaro Cluster">${clusterList('cluster-list-active')}</label>` : ''}
-      <label class="f">${a.server_mode === 'single_player' ? 'World name (optional)' : 'Server name'}<input type="text" list="server-list-active" value="${esc(a.server_name)}" data-active="server_name" placeholder="${a.server_mode === 'single_player' ? 'Single Player' : 'e.g. NA-PVE-TheIsland5042'}">${serverList('server-list-active', a.server_mode, a.cluster_name)}</label>
-      <label class="f">Map<select data-active="map">${MAPS.map(m => opt(m, m, a.map)).join('')}</select></label>
+      <label class="f">${a.server_mode === 'single_player' ? 'World name (optional)' : isOfficial(a.server_mode) ? 'Official server (search by name or #)' : 'Server name'}<input type="text" list="${serverListId('server-list-active', a.server_mode)}" value="${esc(a.server_name)}" data-active="server_name" placeholder="${a.server_mode === 'single_player' ? 'Single Player' : 'e.g. NA-PVE-TheIsland5042'}">${serverList('server-list-active', a.server_mode, a.cluster_name)}</label>
+      <label class="f">Map${mapInputHtml('data-active="map"', a.map, a.server_mode)}</label>
     </div></div>`;
 }
 
@@ -527,8 +577,8 @@ function confirmCard() {
     <div class="grid-form">
       <label class="f">Environment<select data-draft="server_mode">${Object.entries(MODES).map(([k, v]) => opt(k, v, d.server_mode)).join('')}</select></label>
       ${isUnofficial(d.server_mode) ? `<label class="f">Cluster name (optional)<input type="text" list="cluster-list" maxlength="60" value="${esc(d.cluster_name || '')}" data-draft="cluster_name">${clusterList('cluster-list')}</label>` : ''}
-      ${fld(d.server_mode === 'single_player' ? 'World name (optional)' : 'Server name', 'server_name', `<input type="text" list="server-list" value="${esc(d.server_name)}" data-draft="server_name" placeholder="${d.server_mode === 'single_player' ? 'Single Player' : ''}">`)}${serverList('server-list', d.server_mode, d.cluster_name)}
-      <label class="f">Map<select data-draft="map">${MAPS.map(m => opt(m, m, d.map)).join('')}</select></label>
+      ${fld(d.server_mode === 'single_player' ? 'World name (optional)' : isOfficial(d.server_mode) ? 'Official server (search by name or #)' : 'Server name', 'server_name', `<input type="text" list="${serverListId('server-list', d.server_mode)}" value="${esc(d.server_name)}" data-draft="server_name" placeholder="${d.server_mode === 'single_player' ? 'Single Player' : 'Search or type server…'}">`)}${serverList('server-list', d.server_mode, d.cluster_name)}
+      <label class="f">Map${mapInputHtml('data-draft="map"', d.map, d.server_mode)}</label>
       ${own ? `<label class="f">Visibility<select data-draft="visibility">${opt('private','🔒 Private',d.visibility)}${opt('tribe','🛡️ Tribe',d.visibility)}${opt('public','🌐 Public',d.visibility)}</select></label>
       ${own && d.visibility !== 'private' && d.server_mode !== 'single_player' ? tribeSelectHtml(d) : ''}
       <label class="check full"><input type="checkbox" data-draft="show_server_publicly" ${d.show_server_publicly ? 'checked' : ''}> Show server name on public showcase/leaderboard cards <span class="faint small">(off by default)</span></label>` : ''}
@@ -703,7 +753,7 @@ function renderShowcase() {
     <select data-filter="type" data-scope-filter="showcase">${opt('all','All types',f.type)}${opt('dino','Dinos',f.type)}${opt('blueprint','Blueprints',f.type)}</select>
     <select data-filter="mode" data-scope-filter="showcase">${ENV_FILTERS.map(([k, v]) => opt(k, v, f.mode)).join('')}</select>
     ${(!f.mode || f.mode === 'unofficial') && clusterNames([data.showcase]).length ? `<select data-filter="cluster" data-scope-filter="showcase">${opt('','All clusters',f.cluster)}${clusterNames([data.showcase]).map(c => opt(c, 'Cluster: ' + c, f.cluster)).join('')}</select>` : ''}
-    <select data-filter="map" data-scope-filter="showcase">${opt('','All maps',f.map)}${MAPS.map(m => opt(m, m, f.map)).join('')}</select>
+    <select data-filter="map" data-scope-filter="showcase">${opt('','All maps',f.map)}${allMaps(f.map).map(m => opt(m, m, f.map)).join('')}</select>
   </div>
   ${list.length ? `<div class="cards two">${list.map(shareCard).join('')}</div>` : '<div class="empty">No public items yet. Set one of your vault items to <b>Public</b> to feature it here.</div>'}`;
 }
@@ -818,8 +868,8 @@ function moveModal(id) {
     <div class="members">${targets.map((s, n) => `<button type="button" class="member" style="text-align:left;width:100%" data-action="move-to" data-id="${esc(i.id)}" data-index="${n}"><span>🖥️</span><div><b>${esc(s.server_name)}</b><div class="small muted">${esc(s.map)}</div></div></button>`).join('') || '<p class="small muted">No other servers here yet.</p>'}</div>
     <div class="section-title">Or enter a destination</div>
     <div class="grid-form">
-      <label class="f full">${i.server_mode === 'single_player' ? 'World name (optional)' : 'Server name'}<input type="text" id="mv-name" value="${i.server_mode === 'single_player' ? esc(i.server_name) : ''}" placeholder="${i.server_mode === 'single_player' ? 'Single Player' : 'Destination server'}"></label>
-      <label class="f">Map<select id="mv-map">${MAPS.map(m => opt(m, m, i.map)).join('')}</select></label>
+      <label class="f full">${i.server_mode === 'single_player' ? 'World name (optional)' : isOfficial(i.server_mode) ? 'Official server' : 'Server name'}<input type="text" id="mv-name" list="${serverListId('server-list-mv', i.server_mode)}" data-mv-mode="${esc(i.server_mode)}" value="${i.server_mode === 'single_player' ? esc(i.server_name) : ''}" placeholder="${i.server_mode === 'single_player' ? 'Single Player' : isOfficial(i.server_mode) ? 'Search Official server…' : 'Destination server'}">${serverList('server-list-mv', i.server_mode, i.cluster_name)}</label>
+      <label class="f">Map${mapInputHtml('id="mv-map"', i.map, i.server_mode)}</label>
     </div>
     <div class="row" style="margin-top:12px"><button class="btn success" type="button" data-action="move-new" data-id="${esc(i.id)}">Move</button></div>`);
 }
@@ -923,7 +973,8 @@ const actions = {
   'char-boss': (el) => { if (!charEdit) return; charEdit.bosses = { ...(charEdit.bosses || {}) }; if (el.dataset.diff === 'none') delete charEdit.bosses[el.dataset.boss]; else charEdit.bosses[el.dataset.boss] = el.dataset.diff;
     const row = el.parentElement; row.querySelectorAll('button').forEach(b => { b.className = b === el ? 'on d-' + el.dataset.diff : ''; }); refreshCap(); },
   'char-chibi': (el) => { if (!charEdit) return; charEdit.chibi_bonus = Math.max(0, Math.min(prog().chibi_max, (Number(charEdit.chibi_bonus) || 0) + Number(el.dataset.delta))); const v = $('#chibi-value'); if (v) v.textContent = charEdit.chibi_bonus; refreshCap(); },
-  'char-sync-tek': () => { if (!charEdit) return; const beaten = new Set(Object.keys(charEdit.bosses || {})); const add = prog().tekgrams.filter(t => t.unlocked_by.some(b => beaten.has(b))).map(t => t.id);
+  'char-sync-tek': () => { if (!charEdit) return; const rank = prog().diff_rank || { none:0, gamma:1, beta:2, alpha:3 }; const bs = charEdit.bosses || {};
+    const add = prog().tekgrams.filter(t => t.unlocked_by.some(r => { const [id, md] = Array.isArray(r) ? r : [r, 'gamma']; return (rank[bs[id]] || 0) >= (rank[md] || 1); })).map(t => t.id);
     charEdit.tekgrams = [...new Set([...(charEdit.tekgrams || []), ...add])]; render(); toast(add.length + ' Tekgrams synced from beaten bosses'); },
   'char-save': () => saveCharacter(),
   'char-delete': (el, id) => { if (confirm('Delete this character?')) run(async () => { await api('/api/characters/' + id, { method: 'DELETE' }); charEdit = null; toast('Character deleted'); go('characters'); }); },
@@ -976,13 +1027,16 @@ document.addEventListener('change', (e) => {
   if (t.dataset.tribeEnv !== undefined) { newTribeEnv = t.value; render(); return; }
   if (t.dataset.charNote && charEdit) { charEdit.explorer_notes = { ...(charEdit.explorer_notes || {}) }; if (t.checked) charEdit.explorer_notes[t.dataset.charNote] = true; else delete charEdit.explorer_notes[t.dataset.charNote]; refreshCap(); return; }
   if (t.dataset.charTek && charEdit) { const set = new Set(charEdit.tekgrams || []); if (t.checked) set.add(t.dataset.charTek); else set.delete(t.dataset.charTek); charEdit.tekgrams = [...set]; return; }
+  if (t.id === 'mv-name' && isOfficial(t.dataset.mvMode)) { const hit = officialServerFor(t.value); if (hit && $('#mv-map')) $('#mv-map').value = hit.m; return; }
+  if (t.id === 'cmv-name' && isOfficial(t.dataset.cmvMode)) { const hit = officialServerFor(t.value); if (hit && $('#cmv-map')) $('#cmv-map').value = hit.m; return; }
   if (t.dataset.char && charEdit) {
     charEdit[t.dataset.char] = t.value;
+    if (t.dataset.char === 'server_name' && autoFillOfficialMap(charEdit, t.value, 'environment')) { render(); return; }
     if (t.dataset.char === 'environment') { if (!isUnofficial(t.value)) charEdit.cluster_name = ''; charEdit.tribe_id = ''; }
     if (['environment','cluster_name','role','map','tribe_id'].includes(t.dataset.char)) render();
     return;
   }
-  if (t.dataset.implant && scan.draft) { scan.draft[t.dataset.implant] = t.value; if (t.dataset.implant === 'environment') { scan.draft.tribe_id = ''; render(); } return; }
+  if (t.dataset.implant && scan.draft) { scan.draft[t.dataset.implant] = t.value; if (t.dataset.implant === 'server_name' && autoFillOfficialMap(scan.draft, t.value, 'environment')) { render(); return; } if (t.dataset.implant === 'environment') { scan.draft.tribe_id = ''; render(); } return; }
   if (t.dataset.showServer) { patchItem(t.dataset.showServer, { show_server_publicly: t.checked }, t.checked ? 'Server name will show publicly' : 'Server name hidden publicly'); return; }
   if (t.dataset.memberRole) { tribeCall('/api/tribes/members', 'PATCH', { user_id: t.dataset.memberRole, tribe_id: t.dataset.tribe, role: t.value }, 'Role updated'); return; }
   if (t.dataset.openSignup !== undefined) {
@@ -1190,8 +1244,8 @@ function renderCharacterEditor(id) {
       '<label class="f">Level<input type="number" min="1" value="' + esc(c.level) + '" data-char="level"></label>' +
       '<label class="f">Environment<select data-char="environment">' + Object.entries(MODES).map(([k, v]) => opt(k, v, c.environment)).join('') + '</select></label>' +
       (isUnofficial(c.environment) ? '<label class="f">Cluster name (optional)<input type="text" maxlength="60" list="cluster-list-char" value="' + esc(c.cluster_name || '') + '" data-char="cluster_name">' + clusterList('cluster-list-char') + '</label>' : '') +
-      '<label class="f">' + (c.environment === 'single_player' ? 'World name (optional)' : 'Server name') + '<input type="text" list="server-list-char" value="' + esc(c.server_name || '') + '" data-char="server_name">' + serverList('server-list-char', c.environment, c.cluster_name) + '</label>' +
-      '<label class="f">Map<select data-char="map">' + MAPS.map(m => opt(m, m, c.map)).join('') + '</select></label>' +
+      '<label class="f">' + (c.environment === 'single_player' ? 'World name (optional)' : isOfficial(c.environment) ? 'Official server (search by name or #)' : 'Server name') + '<input type="text" list="' + serverListId('server-list-char', c.environment) + '" value="' + esc(c.server_name || '') + '" data-char="server_name" placeholder="' + (isOfficial(c.environment) ? 'e.g. NA-PVE-TheIsland5042' : '') + '">' + serverList('server-list-char', c.environment, c.cluster_name) + '</label>' +
+      '<label class="f">Map' + mapInputHtml('data-char="map"', c.map, c.environment) + '</label>' +
       (c.environment !== 'single_player' ? '<label class="f">Tribe<select data-char="tribe_id">' + opt('', 'No tribe', c.tribe_id || '') + fit.map(t => opt(t.id, t.name, c.tribe_id || '')).join('') + '</select></label>' : '') +
     '</div>' +
     (isNew ? '' : '<p class="small muted">Environment and cluster can only be corrected here; <b>Move Server</b> keeps a character inside its environment' + (isUnofficial(c.environment) ? ' and cluster' : '') + '.</p>') +
@@ -1276,7 +1330,7 @@ function implantConfirmCard() {
     '<label class="f">Environment<select data-implant="environment">' + Object.entries(MODES).map(([k, v]) => opt(k, v, env)).join('') + '</select></label>' +
     (isUnofficial(env) ? '<label class="f">Cluster name (optional)<input type="text" maxlength="60" value="' + esc(d.cluster_name || '') + '" data-implant="cluster_name"></label>' : '') +
     '<label class="f">Server name<input type="text" value="' + esc(d.server_name || '') + '" data-implant="server_name"></label>' +
-    '<label class="f">Map<select data-implant="map">' + MAPS.map(m => opt(m, m, d.map)).join('') + '</select></label>' +
+    '<label class="f">Map' + mapInputHtml('data-implant="map"', d.map, d.environment) + '</label>' +
     (env !== 'single_player' ? '<label class="f">Tribe<select data-implant="tribe_id">' + opt('', 'No tribe', d.tribe_id || '') + fit.map(t => opt(t.id, t.name, d.tribe_id || '')).join('') + '</select></label>' : '') +
     '</div>' + capBox(d) +
     '<div class="section-title">Bosses read from the implant</div><div class="boss-matrix">' + p.bosses.map(b => { const cur = (d.bosses || {})[b.id] || 'none';
@@ -1296,7 +1350,7 @@ function charMoveModal(id) {
     '<div class="row" style="margin-bottom:6px">🔒 ' + modePill(c.environment) + (c.cluster_name ? '<span class="pill cluster">🔗 ' + esc(c.cluster_name) + '</span>' : '') + '</div>' +
     '<p class="small muted">Locked: characters can\'t transfer between environments' + (isUnofficial(c.environment) ? ' or clusters' : '') + '.</p>' +
     '<div class="members">' + targets.map(s => '<button type="button" class="member" style="text-align:left;width:100%" data-action="char-move-to" data-id="' + esc(c.id) + '" data-server="' + esc(s.server_name) + '" data-map="' + esc(s.map) + '"><span>🖥️</span><div><b>' + esc(s.server_name) + '</b><div class="small muted">' + esc(s.map) + '</div></div></button>').join('') + '</div>' +
-    '<div class="grid-form"><label class="f full">Server name<input type="text" id="cmv-name" placeholder="Destination server"></label><label class="f">Map<select id="cmv-map">' + MAPS.map(m => opt(m, m, c.map)).join('') + '</select></label></div>' +
+    '<div class="grid-form"><label class="f full">' + (isOfficial(c.environment) ? 'Official server' : 'Server name') + '<input type="text" id="cmv-name" list="' + serverListId('server-list-cmv', c.environment) + '" data-cmv-mode="' + esc(c.environment) + '" placeholder="' + (isOfficial(c.environment) ? 'Search Official server…' : 'Destination server') + '">' + serverList('server-list-cmv', c.environment, c.cluster_name) + '</label><label class="f">Map' + mapInputHtml('id="cmv-map"', c.map, c.environment) + '</label></div>' +
     '<div class="row" style="margin-top:12px"><button class="btn success" type="button" data-action="char-move-new" data-id="' + esc(c.id) + '">Move</button></div>');
 }
 const moveChar = (id, server_name, map) => run(async () => { const r = await api('/api/characters/' + id, { method: 'PATCH', body: { action: 'move', server_name, map } }); closeModal(); charEdit = null; toast('Moved to ' + (r.character.server_name || 'Single Player') + ' · ' + r.character.map); await refresh(); });

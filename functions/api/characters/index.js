@@ -1,5 +1,5 @@
 import { requireAuth, json, fail, readJson, now, newId } from '../_helpers.js';
-import { str, MAPS, MODES, clusterFor, serverNameFor, cleanBosses, cleanNotes, cleanTekgrams, cleanChibi, toCharacter, CHAR_SELECT, resolveCharacterTribe, checkImplantImage, memberships } from '../_characters.js';
+import { str, MAPS, cleanMap, MODES, clusterFor, serverNameFor, cleanBosses, cleanNotes, cleanTekgrams, cleanChibi, toCharacter, CHAR_SELECT, resolveCharacterTribe, checkImplantImage, memberships } from '../_characters.js';
 
 // GET /api/characters[?include_tribe=1][&tribe_id=...]: own characters, plus tribemates' tribe-tagged characters when asked.
 export async function onRequestGet({ request, env }) {
@@ -29,7 +29,8 @@ export async function onRequestPost({ request, env }) {
   if (!name) return fail(400, 'Survivor name is required');
   const environment = b.environment || b.server_mode;
   if (!MODES.includes(environment)) return fail(400, 'Unknown environment');
-  if (!MAPS.includes(b.map)) return fail(400, 'Unknown map');
+  b.map = cleanMap(b.environment, b.map);
+  if (!b.map) return fail(400, 'Unknown map');
   const cluster = clusterFor(environment, b.cluster_name);
   const tribe = await resolveCharacterTribe(env, user.id, b.tribe_id, environment, cluster);
   if (tribe.error) return fail(400, tribe.error);

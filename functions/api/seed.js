@@ -29,7 +29,7 @@ const SAMPLE_CHARACTERS = [
   { name: 'Sample Survivor (PvE Main)', environment: 'official_pve', server_name: 'SAMPLE-PVE-TheIsland', map: 'The Island', role: 'Main', level: 112, chibi_bonus: 2,
     explorer_notes: { base: true }, bosses: { broodmother: 'alpha', megapithecus: 'beta', dragon: 'gamma', overseer: 'beta' }, tekgrams: ['tek_helmet', 'tek_chestpiece', 'tek_replicator', 'tek_rifle'] },
   { name: 'Sample Survivor (PvP Boss Runner)', environment: 'official_pvp', server_name: 'SAMPLE-PVP-TheCenter', map: 'The Center', role: 'Boss Runner', level: 130, chibi_bonus: 5,
-    explorer_notes: { base: true, bobs_tall_tales: true }, bosses: { overseer: 'alpha', manticore: 'alpha', rockwell: 'beta', center_arena: 'alpha' }, tekgrams: ['tek_rex_saddle', 'tek_shield', 'tek_replicator'] },
+    explorer_notes: { base: true, btt_scorched_earth: true }, bosses: { overseer: 'alpha', manticore: 'alpha', rockwell: 'beta', center_arena: 'alpha' }, tekgrams: ['tek_rex_saddle', 'tek_shield', 'tek_replicator'] },
 ];
 
 const svg = (title) => new TextEncoder().encode(

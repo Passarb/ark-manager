@@ -1,5 +1,45 @@
 // Item validation and shaping shared by the item, showcase, leaderboard and scan routes.
-export const MAPS = ['The Island', 'Scorched Earth', 'The Center', 'Aberration', 'Extinction', 'Astraeos', 'Ragnarok', 'Valguero'];
+export const MAPS = [
+  'The Island', 'Scorched Earth', 'The Center', 'Aberration', 'Extinction',
+  'Astraeos', 'Ragnarok', 'Valguero', 'Lost Colony', 'Genesis: Part 1',
+  'Dragontopia', 'Club ARK',
+  'Svartalfheim', 'Forglar', 'The Volcano', 'Appalachia', 'Lost City', 'Althemia',
+];
+export const OFFICIAL_MAP_CODES = {
+  TheIsland_WP: 'The Island',
+  ScorchedEarth_WP: 'Scorched Earth',
+  TheCenter_WP: 'The Center',
+  Aberration_WP: 'Aberration',
+  Extinction_WP: 'Extinction',
+  Astraeos_WP: 'Astraeos',
+  Ragnarok_WP: 'Ragnarok',
+  Valguero_WP: 'Valguero',
+  LostColony_WP: 'Lost Colony',
+  Genesis_WP: 'Genesis: Part 1',
+  Dragontopia_WP: 'Dragontopia',
+  BobsMissions_WP: 'Club ARK',
+  Svartalfheim_WP: 'Svartalfheim',
+  Forglar_WP: 'Forglar',
+  TheVolcano_WP: 'The Volcano',
+  Appalachia_Official_WP: 'Appalachia',
+  LostCity_WP: 'Lost City',
+  ALTHEMIA: 'Althemia',
+};
+export function mapDisplayName(raw) {
+  const k = str(raw, 60);
+  if (!k) return '';
+  if (OFFICIAL_MAP_CODES[k]) return OFFICIAL_MAP_CODES[k];
+  if (MAPS.includes(k)) return k;
+  return k.replace(/_Official_WP$|_WP$/i, '').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/_/g, ' ').trim();
+}
+// Official environments allow any known official map; Unofficial / Single Player also allow custom modded map names.
+export function cleanMap(mode, v) {
+  const m = str(v, 60);
+  if (!m) return '';
+  if (MAPS.includes(m)) return m;
+  if (OFFICIAL_MAP_CODES[m]) return OFFICIAL_MAP_CODES[m];
+  return OFFICIAL.includes(mode) ? '' : m;
+}
 export const MODES = ['official_pve', 'official_pvp', 'unofficial_pve', 'unofficial_pvp', 'single_player'];
 export const OFFICIAL = ['official_pve', 'official_pvp'];
 export const TIERS = ['Primitive', 'Ramshackle', 'Apprentice', 'Journeyman', 'Mastercraft', 'Ascendant'];

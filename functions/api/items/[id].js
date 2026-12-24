@@ -1,6 +1,6 @@
 import { requireAuth, json, fail, readJson, now, deleteImageIfUnused } from '../_helpers.js';
 import { membershipOf, resolveItemTribe } from '../tribes/_tribes.js';
-import { MAPS, MODES, VISIBILITY, str, cleanData, statSignature, parseData, toItem, clusterFor, sameCluster, serverNameFor, TRANSFER_ERROR } from '../_items.js';
+import { MAPS, cleanMap, MODES, VISIBILITY, str, cleanData, statSignature, parseData, toItem, clusterFor, sameCluster, serverNameFor, TRANSFER_ERROR } from '../_items.js';
 
 async function load(env, user, id) {
   const row = await env.DB.prepare('SELECT * FROM items WHERE id = ?').bind(id).first();
@@ -59,7 +59,8 @@ export async function onRequestPatch({ request, env, params }) {
   const modeChanged = next.server_mode !== row.server_mode;
   if (isEdit) next.cluster_name = clusterFor(next.server_mode, b.cluster_name !== undefined ? b.cluster_name : row.cluster_name);
   if (b.map !== undefined) {
-    if (!MAPS.includes(b.map)) return fail(400, 'Unknown map');
+    b.map = cleanMap(nextMode, b.map);
+    if (!b.map) return fail(400, 'Unknown map');
     next.map = b.map;
   }
   if (b.server_name !== undefined) {

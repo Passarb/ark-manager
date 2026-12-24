@@ -1,5 +1,5 @@
 import { requireAuth, json, fail, readJson, now, newId } from '../_helpers.js';
-import { MAPS, MODES, VISIBILITY, str, cleanData, statSignature, toItem, clusterFor, serverNameFor } from '../_items.js';
+import { MAPS, cleanMap, MODES, VISIBILITY, str, cleanData, statSignature, toItem, clusterFor, serverNameFor } from '../_items.js';
 import { memberships, membershipOf, resolveItemTribe } from '../tribes/_tribes.js';
 
 export async function onRequestGet({ request, env }) {
@@ -47,8 +47,9 @@ export async function onRequestPost({ request, env }) {
   const data = cleanData(type, b);
   if (type === 'dino' && !data.species) return fail(400, 'Species is required');
   if (type === 'blueprint' && !data.item_name) return fail(400, 'Item name is required');
-  if (!MAPS.includes(b.map)) return fail(400, 'Unknown map');
   if (!MODES.includes(b.server_mode)) return fail(400, 'Unknown environment');
+  b.map = cleanMap(b.server_mode, b.map);
+  if (!b.map) return fail(400, 'Unknown map');
   const server = serverNameFor(b.server_mode, b.server_name);
   if (!server) return fail(400, 'Server name is required');
 

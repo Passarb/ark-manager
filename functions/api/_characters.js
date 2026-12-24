@@ -1,4 +1,4 @@
-import { str, MAPS, MODES, UNOFFICIAL, clusterFor, sameCluster, serverNameFor } from './_items.js';
+import { str, MAPS, cleanMap, MODES, UNOFFICIAL, clusterFor, sameCluster, serverNameFor } from './_items.js';
 import { memberships, membershipOf, tribeFits } from './tribes/_tribes.js';
 import { cleanBosses, cleanNotes, cleanTekgrams, cleanChibi, levelCap } from './_progression.js';
 
@@ -61,4 +61,4 @@ export async function checkImplantImage(env, userId, imageId) {
   return row ? { id: row.id } : { error: 'Unknown implant image' };
 }
 
-export { str, MAPS, MODES, UNOFFICIAL, clusterFor, sameCluster, serverNameFor, cleanBosses, cleanNotes, cleanTekgrams, cleanChibi, memberships };
+export { str, MAPS, cleanMap, MODES, UNOFFICIAL, clusterFor, sameCluster, serverNameFor, cleanBosses, cleanNotes, cleanTekgrams, cleanChibi, memberships };

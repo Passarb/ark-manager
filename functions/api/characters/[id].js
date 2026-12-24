@@ -1,5 +1,5 @@
 import { requireAuth, json, fail, readJson, now, deleteImageIfUnused } from '../_helpers.js';
-import { str, MAPS, MODES, clusterFor, sameCluster, serverNameFor, cleanBosses, cleanNotes, cleanTekgrams, cleanChibi, toCharacter, CHAR_SELECT, resolveCharacterTribe, checkImplantImage, CHAR_MOVE_ERROR } from '../_characters.js';
+import { str, MAPS, cleanMap, MODES, clusterFor, sameCluster, serverNameFor, cleanBosses, cleanNotes, cleanTekgrams, cleanChibi, toCharacter, CHAR_SELECT, resolveCharacterTribe, checkImplantImage, CHAR_MOVE_ERROR } from '../_characters.js';
 import { membershipOf } from '../tribes/_tribes.js';
 
 async function load(env, user, id) {
@@ -35,7 +35,7 @@ export async function onRequestPatch({ request, env, params }) {
     if ((envIn !== undefined && envIn !== row.environment) || (b.cluster_name !== undefined && !sameCluster(b.cluster_name, row.cluster_name))) return fail(400, CHAR_MOVE_ERROR);
     const server = b.server_name !== undefined ? serverNameFor(row.environment, b.server_name) : row.server_name;
     if (row.environment !== 'single_player' && !server) return fail(400, 'Server name is required');
-    if (b.map !== undefined && !MAPS.includes(b.map)) return fail(400, 'Unknown map');
+    if (b.map !== undefined) { b.map = cleanMap(row.environment, b.map); if (!b.map) return fail(400, 'Unknown map'); }
     await env.DB.prepare('UPDATE characters SET server_name = ?, map = ?, updated_at = ? WHERE id = ?').bind(server || '', b.map !== undefined ? b.map : row.map, now(), row.id).run();
     const moved = await env.DB.prepare(CHAR_SELECT + ' WHERE c.id = ?').bind(row.id).first();
     return json({ character: toCharacter(moved, user.id) });
@@ -51,7 +51,7 @@ export async function onRequestPatch({ request, env, params }) {
   if (envIn !== undefined) { if (!MODES.includes(envIn)) return fail(400, 'Unknown environment'); next.environment = envIn; }
   next.cluster_name = clusterFor(next.environment, b.cluster_name !== undefined ? b.cluster_name : row.cluster_name);
   if (b.server_name !== undefined || next.environment !== row.environment) next.server_name = serverNameFor(next.environment, b.server_name !== undefined ? b.server_name : row.server_name);
-  if (b.map !== undefined) { if (!MAPS.includes(b.map)) return fail(400, 'Unknown map'); next.map = b.map; }
+  if (b.map !== undefined) { const nextMap = cleanMap(next.environment, b.map); if (!nextMap) return fail(400, 'Unknown map'); next.map = nextMap; }
   if (b.role !== undefined) next.role = str(b.role, 30) || 'Main';
   if (b.level !== undefined) next.level = Math.max(1, Math.round(Number(b.level) || 1));
   if (b.chibi_bonus !== undefined) next.chibi_bonus = cleanChibi(b.chibi_bonus);
