@@ -384,7 +384,7 @@ function shareCard(i) {
   const serverLine = i.show_server_publicly && i.server_name ? ` · 🖥️ ${esc(i.server_name)}` : ' · 🖥️ <span class="faint">server hidden</span>';
   return `<article class="share" style="--accent:${accentFor(i)}">
     <div class="share-in">
-      <div class="row"><div class="row">${i.type === 'blueprint' ? tierPill(i.quality_tier) : ''}${modePill(i.server_mode)}${clusterPill(i)}${verPill(i.verification)}${typePill(i)}${samplePill(i)}</div><span class="spacer"></span>${i.rank ? `<span class="pill rank">#${esc(i.rank.position)} ${esc(MODES[i.rank.mode])} · ${esc(statLabel(i.type, i.rank.stat))}</span>` : ''}</div>
+      <div class="row"><div class="row">${deceasedPill(i)}${i.type === 'blueprint' ? tierPill(i.quality_tier) : ''}${modePill(i.server_mode)}${clusterPill(i)}${verPill(i.verification)}${typePill(i)}${samplePill(i)}</div><span class="spacer"></span>${i.rank ? `<span class="pill rank">#${esc(i.rank.position)} ${esc(MODES[i.rank.mode])} · ${esc(statLabel(i.type, i.rank.stat))}</span>` : ''}</div>
       ${headHtml(i)}
       <div class="share-cols">
         <div><div class="section-title">${i.type === 'dino' ? 'Final Stats' + (i.stat_points ? ' &amp; Wild / Mutated Points' : '') : 'Item Stats'}</div>${i.type === 'dino' ? dinoStatsHtml(i) + traitsHtml(i) : bpStatsHtml(i)}</div>
@@ -800,7 +800,7 @@ function renderLeaderboards() {
     ${lb.rows.map((r, n) => `<tr class="${n < 3 ? 'top' + (n + 1) : ''} ${isMine(r) ? 'mine' : ''}">
       <td class="rank">#${n + 1}</td>
       <td class="val">${fmtNum(statValue(r, lb.stat))}${unit}</td>
-      <td><b>${esc(itemTitle(r))}</b>${r.nickname ? ` <span class="muted small">“${esc(r.nickname)}”</span>` : ''}${r.type === 'dino' ? ` <span class="muted small">Lv. ${esc(r.level)}</span>` : ` ${tierPill(r.quality_tier)}`} ${samplePill(r)}<div class="small muted">🗺️ ${esc(r.map)}${r.show_server_publicly && r.server_name ? ' · ' + esc(r.server_name) : ''}</div><div class="small muted">${esc(r.owner_handle)}${r.tribe_name ? ' · ' + esc(r.tribe_name) : ''}</div><div class="only-mobile" style="margin-top:4px">${verPill(r.verification)}</div></td>
+      <td><b>${esc(itemTitle(r))}</b>${r.nickname ? ` <span class="muted small">“${esc(r.nickname)}”</span>` : ''}${r.type === 'dino' ? ` <span class="muted small">Lv. ${esc(r.level)}</span>` : ` ${tierPill(r.quality_tier)}`} ${deceasedPill(r)}${samplePill(r)}<div class="small muted">🗺️ ${esc(r.map)}${r.show_server_publicly && r.server_name ? ' · ' + esc(r.server_name) : ''}</div><div class="small muted">${esc(r.owner_handle)}${r.tribe_name ? ' · ' + esc(r.tribe_name) : ''}</div><div class="only-mobile" style="margin-top:4px">${verPill(r.verification)}</div></td>
       <td class="hide-sm">${esc(r.owner_handle)}<div class="small muted">${esc(r.tribe_name || 'Solo')}</div></td>
       <td class="hide-sm">${verPill(r.verification)}</td>
       <td><button class="btn sm" type="button" data-action="proof" data-id="${esc(r.id)}">🖼️ View</button></td>
