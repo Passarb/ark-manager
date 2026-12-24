@@ -1,5 +1,5 @@
 import { requireAuth, json, fail, readJson, membership, now, newId } from '../_helpers.js';
-import { MAPS, MODES, VISIBILITY, str, cleanData, statSignature, toItem } from '../_items.js';
+import { MAPS, MODES, VISIBILITY, str, cleanData, statSignature, toItem, clusterFor, serverNameFor } from '../_items.js';
 
 export async function onRequestGet({ request, env }) {
   const { user, response } = await requireAuth(request, env);
@@ -17,7 +17,10 @@ export async function onRequestGet({ request, env }) {
     }
   }
   const servers = new Map();
-  for (const r of rows) if (!servers.has(r.server_name)) servers.set(r.server_name, { server_name: r.server_name, map: r.map, server_mode: r.server_mode });
+  for (const r of rows) {
+    const key = [r.server_mode, (r.cluster_name || '').toLowerCase(), r.server_name].join('|');
+    if (!servers.has(key)) servers.set(key, { server_name: r.server_name, map: r.map, server_mode: r.server_mode, cluster_name: r.cluster_name || null });
+  }
   return json({ scope, items: rows.map(toItem), knownServers: [...servers.values()] });
 }
 
@@ -31,10 +34,10 @@ export async function onRequestPost({ request, env }) {
   const data = cleanData(type, b);
   if (type === 'dino' && !data.species) return fail(400, 'Species is required');
   if (type === 'blueprint' && !data.item_name) return fail(400, 'Item name is required');
-  const server = str(b.server_name);
-  if (!server) return fail(400, 'Server name is required');
   if (!MAPS.includes(b.map)) return fail(400, 'Unknown map');
-  if (!MODES.includes(b.server_mode)) return fail(400, 'Unknown server mode');
+  if (!MODES.includes(b.server_mode)) return fail(400, 'Unknown environment');
+  const server = serverNameFor(b.server_mode, b.server_name);
+  if (!server) return fail(400, 'Server name is required');
 
   let image = null;
   if (b.image_id) {
@@ -56,11 +59,11 @@ export async function onRequestPost({ request, env }) {
   const id = newId(type === 'dino' ? 'dino' : 'bp');
   const t = now();
   await env.DB.prepare(
-    `INSERT INTO items (id, item_type, owner_id, owner_handle, tribe_id, tribe_name, visibility, server_mode, server_name, map, show_server_publicly, verification, image_id, is_sample, data_json, created_at, updated_at)
-     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,0,?,?,?)`
+    `INSERT INTO items (id, item_type, owner_id, owner_handle, tribe_id, tribe_name, visibility, server_mode, server_name, map, show_server_publicly, verification, image_id, is_sample, data_json, created_at, updated_at, cluster_name, origin_mode)
+     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,0,?,?,?,?,?)`
   ).bind(id, type, user.id, '@' + user.username, m ? m.tribe_id : null, m ? m.name : null,
     VISIBILITY.includes(b.visibility) ? b.visibility : 'private', b.server_mode, server, b.map,
-    b.show_server_publicly === true ? 1 : 0, verification, image ? image.id : null, JSON.stringify(data), t, t).run();
+    b.show_server_publicly === true ? 1 : 0, verification, image ? image.id : null, JSON.stringify(data), t, t, clusterFor(b.server_mode, b.cluster_name), b.server_mode).run();
   const row = await env.DB.prepare('SELECT * FROM items WHERE id = ?').bind(id).first();
   return json({ item: toItem(row) }, 201);
 }

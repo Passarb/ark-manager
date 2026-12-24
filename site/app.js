@@ -143,7 +143,11 @@ async function signOut() {
 }
 
 const MAPS = ['The Island','Scorched Earth','The Center','Aberration','Extinction','Astraeos','Ragnarok','Valguero'];
-const MODES = { official_pve:'Official PvE', official_pvp:'Official PvP', small_tribes:'Small Tribes', unofficial:'Unofficial' };
+const MODES = { official_pve:'Official PvE', official_pvp:'Official PvP', unofficial_pve:'Unofficial PvE', unofficial_pvp:'Unofficial PvP', single_player:'Single Player' };
+const ENV_FILTERS = [['','All environments'],['official_pve','Official PvE'],['official_pvp','Official PvP'],['unofficial','Unofficial'],['single_player','Single Player']];
+const isUnofficial = (m) => m === 'unofficial_pve' || m === 'unofficial_pvp';
+const envMatch = (mode, f) => !f || (f === 'unofficial' ? isUnofficial(mode) : mode === f);
+const clusterKey = (v) => String(v || '').trim().toLowerCase();
 const TIERS = ['Primitive','Ramshackle','Apprentice','Journeyman','Mastercraft','Ascendant'];
 const VERIF = { verified_scan:'Verified Scan', edited_scan:'Edited Scan', manual:'Manual' };
 const CAPTURE = { inventory:'Inventory', tek_binoculars:'Tek Binoculars', gene_scanner:'Gene Scanner', cryopod:'Cryopod' };
@@ -176,6 +180,8 @@ const PREF_KEY = 'ark-manager:prefs:v2';
 const JOIN_KEY = 'ark_join';
 const prefs = Object.assign({ activeServer: { server_name:'', map:'The Island', server_mode:'official_pve' }, vaultScope:'solo', lbTab:'official_pve', lbType:'dino', lbSubject:'', lbStat:'melee' },
   (() => { try { return JSON.parse(localStorage.getItem(PREF_KEY)) || {}; } catch { return {}; } })());
+prefs.activeServer = { cluster_name:'', ...prefs.activeServer };
+if (!MODES[prefs.activeServer.server_mode]) prefs.activeServer.server_mode = 'unofficial_pve';
 function savePrefs() { try { localStorage.setItem(PREF_KEY, JSON.stringify(prefs)); } catch {} }
 
 /* ---------------- server data ---------------- */
@@ -240,6 +246,11 @@ const canDelete = (i) => isMine(i) || tribeRole(i) === 'Owner';
 const itemTitle = (i) => i.type === 'dino' ? i.species : i.item_name;
 
 /* ---------------- badges ---------------- */
+const clusterNames = (lists) => [...new Map(lists.flat().filter(x => x && x.cluster_name).map(x => [clusterKey(x.cluster_name), x.cluster_name])).values()].sort();
+const clusterPill = (i) => i.cluster_name ? `<span class="pill cluster">🔗 ${esc(i.cluster_name)}</span>` : '';
+const myClusters = () => clusterNames([data.servers, data.mine, data.tribeItems]);
+const clusterList = (id) => `<datalist id="${id}">${myClusters().map(c => `<option value="${esc(c)}">`).join('')}</datalist>`;
+const serverList = (id, mode, cluster) => `<datalist id="${id}">${[...new Set(data.servers.filter(s => s.server_mode === mode && (!cluster || clusterKey(s.cluster_name) === clusterKey(cluster))).map(s => s.server_name))].map(n => `<option value="${esc(n)}">`).join('')}</datalist>`;
 const modePill = (m) => `<span class="pill mode-${esc(m)}">${esc(MODES[m] || m)}</span>`;
 const verPill = (v) => `<span class="pill ver-${esc(v)}">${v === 'verified_scan' ? '✓ ' : v === 'edited_scan' ? '✎ ' : ''}${esc(VERIF[v] || v)}</span>`;
 const tierPill = (t) => `<span class="pill tier-${esc(tierKey(t))}">${esc(t)}</span>`;
@@ -248,7 +259,7 @@ const samplePill = (i) => i.sample ? '<span class="pill locked">Sample</span>' :
 const typePill = (i) => i.type === 'dino'
   ? `<span class="pill neutral">Dino · ${esc(CAPTURE[i.capture_source] || 'Inventory')}</span>`
   : `<span class="pill neutral">Blueprint · ${esc(CATS[i.category])}</span>`;
-const accentFor = (i) => i.type === 'blueprint' ? `var(--t-${tierKey(i.quality_tier)})` : i.server_mode === 'official_pvp' ? 'var(--red)' : 'var(--green)';
+const accentFor = (i) => i.type === 'blueprint' ? `var(--t-${tierKey(i.quality_tier)})` : i.server_mode.endsWith('_pvp') ? 'var(--red)' : 'var(--green)';
 
 /* ---------------- stat rendering ---------------- */
 function dinoStatsHtml(d, highlight) {
@@ -275,7 +286,7 @@ const headHtml = (i) => i.type === 'dino'
 function itemCard(i) {
   return `<article class="item" style="--accent:${accentFor(i)}">
     <div class="item-body" data-action="detail" data-id="${esc(i.id)}">
-      <div class="item-top">${i.type === 'blueprint' ? tierPill(i.quality_tier) : ''}${modePill(i.server_mode)}${verPill(i.verification)}${visPill(i.visibility)}${samplePill(i)}</div>
+      <div class="item-top">${i.type === 'blueprint' ? tierPill(i.quality_tier) : ''}${modePill(i.server_mode)}${clusterPill(i)}${verPill(i.verification)}${visPill(i.visibility)}${samplePill(i)}</div>
       ${headHtml(i)}
       <div class="meta">${i.server_name ? `<span>🖥️ <b>${esc(i.server_name)}</b></span>` : ''}<span>🗺️ <b>${esc(i.map)}</b></span><span>${esc(i.owner_handle)}${i.tribe_name ? ' · ' + esc(i.tribe_name) : ''}</span></div>
       ${i.type === 'dino' ? dinoStatsHtml(i) + traitsHtml(i) : bpStatsHtml(i)}
@@ -310,7 +321,7 @@ function shareCard(i) {
   const serverLine = i.show_server_publicly && i.server_name ? ` · 🖥️ ${esc(i.server_name)}` : ' · 🖥️ <span class="faint">server hidden</span>';
   return `<article class="share" style="--accent:${accentFor(i)}">
     <div class="share-in">
-      <div class="row"><div class="row">${i.type === 'blueprint' ? tierPill(i.quality_tier) : ''}${modePill(i.server_mode)}${verPill(i.verification)}${typePill(i)}${samplePill(i)}</div><span class="spacer"></span>${i.rank ? `<span class="pill rank">#${esc(i.rank.position)} ${esc(MODES[i.rank.mode])} · ${esc(statLabel(i.type, i.rank.stat))}</span>` : ''}</div>
+      <div class="row"><div class="row">${i.type === 'blueprint' ? tierPill(i.quality_tier) : ''}${modePill(i.server_mode)}${clusterPill(i)}${verPill(i.verification)}${typePill(i)}${samplePill(i)}</div><span class="spacer"></span>${i.rank ? `<span class="pill rank">#${esc(i.rank.position)} ${esc(MODES[i.rank.mode])} · ${esc(statLabel(i.type, i.rank.stat))}</span>` : ''}</div>
       ${headHtml(i)}
       <div class="share-cols">
         <div><div class="section-title">${i.type === 'dino' ? 'Final Stats' + (i.stat_points ? ' &amp; Wild / Mutated Points' : '') : 'Item Stats'}</div>${i.type === 'dino' ? dinoStatsHtml(i) + traitsHtml(i) : bpStatsHtml(i)}</div>
@@ -333,7 +344,7 @@ function shareText(i) {
     lines.push(`${i.item_name} Blueprint · ${i.quality_tier} · ${CATS[i.category]}`);
     lines.push(BP_STATS_BY_CAT[i.category].map(k => `${BP_STAT_LABELS[k]}: ${fmtNum(i.stats[k])}${k === 'damage' ? '%' : ''}`).join(' | '));
   }
-  lines.push(`${MODES[i.server_mode]} · ${i.map}${i.show_server_publicly && i.server_name ? ' · ' + i.server_name : ''} · ${VERIF[i.verification]}`);
+  lines.push(`${MODES[i.server_mode]} · ${i.map}${i.show_server_publicly && i.cluster_name ? ' · Cluster ' + i.cluster_name : ''}${i.show_server_publicly && i.server_name ? ' · ' + i.server_name : ''} · ${VERIF[i.verification]}`);
   lines.push(`${i.owner_handle}${i.tribe_name ? ' · ' + i.tribe_name : ''}`);
   lines.push(`${location.origin}/#showcase/${i.id}`);
   return lines.join('\n');
@@ -365,10 +376,25 @@ async function processJoin() {
 }
 
 /* ---------------- filters ---------------- */
-const vaultFilters = { q:'', type:'all', server:'', map:'', mode:'', tier:'', vis:'' };
-const showcaseFilters = { q:'', type:'all', mode:'', map:'' };
+const vaultFilters = { q:'', type:'all', server:'', map:'', mode:'', cluster:'', tier:'', vis:'' };
+const showcaseFilters = { q:'', type:'all', mode:'', cluster:'', map:'' };
 function opt(v, label, cur) { return `<option value="${esc(v)}" ${String(cur) === String(v) ? 'selected' : ''}>${esc(label)}</option>`; }
 const knownServers = () => data.servers;
+
+// Switching environment drops a server name that belongs elsewhere; picking a known server fills map and cluster.
+function applyLocationChange(target, key, value) {
+  target[key] = value;
+  if (key === 'server_mode') {
+    if (!isUnofficial(value)) target.cluster_name = '';
+    const here = data.servers.some(s => s.server_name === target.server_name && s.server_mode === value);
+    const elsewhere = data.servers.some(s => s.server_name === target.server_name && s.server_mode !== value);
+    if (target.server_name === 'Single Player' || (elsewhere && !here && !(target === scan.draft && scan.editing))) target.server_name = '';
+  }
+  if (key === 'server_name') {
+    const k = data.servers.find(s => s.server_name === value && s.server_mode === target.server_mode);
+    if (k) { target.map = k.map; if (k.cluster_name) target.cluster_name = k.cluster_name; }
+  }
+}
 
 /* ---------------- vault ---------------- */
 function renderVault() {
@@ -376,9 +402,10 @@ function renderVault() {
   let list = scope === 'solo' ? data.mine : data.tribeItems;
   const f = vaultFilters; const q = f.q.trim().toLowerCase();
   list = list.filter(i =>
-    (f.type === 'all' || i.type === f.type) && (!f.server || i.server_name === f.server) && (!f.map || i.map === f.map) && (!f.mode || i.server_mode === f.mode) &&
+    (f.type === 'all' || i.type === f.type) && (!f.server || i.server_name === f.server) && (!f.map || i.map === f.map) && envMatch(i.server_mode, f.mode) && (!f.cluster || clusterKey(i.cluster_name) === clusterKey(f.cluster)) &&
     (!f.tier || i.quality_tier === f.tier) && (!f.vis || i.visibility === f.vis) &&
-    (!q || [itemTitle(i), i.nickname, i.server_name, i.map, i.owner_handle, (i.traits || []).join(' '), i.quality_tier].join(' ').toLowerCase().includes(q)));
+    (!q || [itemTitle(i), i.nickname, i.server_name, i.cluster_name, i.map, i.owner_handle, (i.traits || []).join(' '), i.quality_tier].join(' ').toLowerCase().includes(q)));
+  const clusters = !f.mode || f.mode === 'unofficial' ? clusterNames([scope === 'solo' ? data.mine : data.tribeItems]) : [];
   const mine = data.mine;
   const counts = { dino: mine.filter(i => i.type === 'dino').length, bp: mine.filter(i => i.type === 'blueprint').length, servers: new Set(mine.map(i => i.server_name)).size };
   const total = (scope === 'solo' ? data.mine : data.tribeItems).length;
@@ -393,9 +420,10 @@ function renderVault() {
   <div class="filters">
     <div class="search"><input type="text" placeholder="Search species, nickname, server, trait…" value="${esc(f.q)}" data-filter="q" data-scope-filter="vault"></div>
     <select data-filter="type" data-scope-filter="vault">${opt('all','All types',f.type)}${opt('dino','Dinos',f.type)}${opt('blueprint','Blueprints',f.type)}</select>
-    <select data-filter="server" data-scope-filter="vault">${opt('','All servers',f.server)}${knownServers().map(s => opt(s.server_name, s.server_name, f.server)).join('')}</select>
+    <select data-filter="server" data-scope-filter="vault">${opt('','All servers',f.server)}${[...new Set(knownServers().map(s => s.server_name))].map(n => opt(n, n, f.server)).join('')}</select>
     <select data-filter="map" data-scope-filter="vault">${opt('','All maps',f.map)}${MAPS.map(m => opt(m, m, f.map)).join('')}</select>
-    <select data-filter="mode" data-scope-filter="vault">${opt('','All server modes',f.mode)}${Object.entries(MODES).map(([k, v]) => opt(k, v, f.mode)).join('')}</select>
+    <select data-filter="mode" data-scope-filter="vault">${ENV_FILTERS.map(([k, v]) => opt(k, v, f.mode)).join('')}</select>
+    ${clusters.length ? `<select data-filter="cluster" data-scope-filter="vault">${opt('','All clusters',f.cluster)}${clusters.map(c => opt(c, 'Cluster: ' + c, f.cluster)).join('')}</select>` : ''}
     <select data-filter="tier" data-scope-filter="vault">${opt('','Any quality tier',f.tier)}${TIERS.map(x => opt(x, x, f.tier)).join('')}</select>
     <select data-filter="vis" data-scope-filter="vault">${opt('','Any visibility',f.vis)}${opt('private','Private',f.vis)}${opt('tribe','Tribe',f.vis)}${opt('public','Public',f.vis)}</select>
   </div>
@@ -413,9 +441,10 @@ function activeServerBar() {
   return `<div class="active-server">
     <div class="as-title"><span>📌 Active Server</span><span class="spacer"></span>${modePill(a.server_mode)}<span class="faint" style="letter-spacing:0;text-transform:none;font-weight:600">remembered on this device</span></div>
     <div class="as-grid">
-      <label class="f">Server name<input type="text" list="server-list-active" value="${esc(a.server_name)}" data-active="server_name" placeholder="e.g. NA-PVE-TheIsland5042"><datalist id="server-list-active">${knownServers().map(s => `<option value="${esc(s.server_name)}">`).join('')}</datalist></label>
+      <label class="f">Environment<select data-active="server_mode">${Object.entries(MODES).map(([k, v]) => opt(k, v, a.server_mode)).join('')}</select></label>
+      ${isUnofficial(a.server_mode) ? `<label class="f">Cluster name (optional)<input type="text" list="cluster-list-active" maxlength="60" value="${esc(a.cluster_name)}" data-active="cluster_name" placeholder="e.g. Passaro Cluster">${clusterList('cluster-list-active')}</label>` : ''}
+      <label class="f">${a.server_mode === 'single_player' ? 'World name (optional)' : 'Server name'}<input type="text" list="server-list-active" value="${esc(a.server_name)}" data-active="server_name" placeholder="${a.server_mode === 'single_player' ? 'Single Player' : 'e.g. NA-PVE-TheIsland5042'}">${serverList('server-list-active', a.server_mode, a.cluster_name)}</label>
       <label class="f">Map<select data-active="map">${MAPS.map(m => opt(m, m, a.map)).join('')}</select></label>
-      <label class="f">Server mode<select data-active="server_mode">${Object.entries(MODES).map(([k, v]) => opt(k, v, a.server_mode)).join('')}</select></label>
     </div></div>`;
 }
 
@@ -470,7 +499,7 @@ function fld(label, field, inputHtml) {
 }
 
 function saveLabel() {
-  if (scan.editing) return scan.editing.verification === 'manual' ? 'MANUAL' : (scan.editing.verification === 'edited_scan' || scanEdited()) ? 'EDITED SCAN' : 'VERIFIED SCAN';
+  if (scan.editing) return scan.editing.verification === 'manual' ? 'MANUAL' : (scan.editing.verification === 'edited_scan' || scan.draft.server_mode !== scan.editing.server_mode || scanEdited()) ? 'EDITED SCAN' : 'VERIFIED SCAN';
   return scan.manual ? 'MANUAL' : scanEdited() ? 'EDITED SCAN' : 'VERIFIED SCAN';
 }
 
@@ -479,9 +508,10 @@ function confirmCard() {
   const common = `
     <div class="section-title">Location &amp; sharing</div>
     <div class="grid-form">
-      ${fld('Server name', 'server_name', `<input type="text" list="server-list" value="${esc(d.server_name)}" data-draft="server_name">`)}<datalist id="server-list">${knownServers().map(s => `<option value="${esc(s.server_name)}">`).join('')}</datalist>
+      <label class="f">Environment<select data-draft="server_mode">${Object.entries(MODES).map(([k, v]) => opt(k, v, d.server_mode)).join('')}</select></label>
+      ${isUnofficial(d.server_mode) ? `<label class="f">Cluster name (optional)<input type="text" list="cluster-list" maxlength="60" value="${esc(d.cluster_name || '')}" data-draft="cluster_name">${clusterList('cluster-list')}</label>` : ''}
+      ${fld(d.server_mode === 'single_player' ? 'World name (optional)' : 'Server name', 'server_name', `<input type="text" list="server-list" value="${esc(d.server_name)}" data-draft="server_name" placeholder="${d.server_mode === 'single_player' ? 'Single Player' : ''}">`)}${serverList('server-list', d.server_mode, d.cluster_name)}
       <label class="f">Map<select data-draft="map">${MAPS.map(m => opt(m, m, d.map)).join('')}</select></label>
-      <label class="f">Server mode<select data-draft="server_mode">${Object.entries(MODES).map(([k, v]) => opt(k, v, d.server_mode)).join('')}</select></label>
       ${own ? `<label class="f">Visibility<select data-draft="visibility">${opt('private','🔒 Private',d.visibility)}${opt('tribe','🛡️ Tribe',d.visibility)}${opt('public','🌐 Public',d.visibility)}</select></label>
       <label class="check full"><input type="checkbox" data-draft="show_server_publicly" ${d.show_server_publicly ? 'checked' : ''}> Show server name on public showcase/leaderboard cards <span class="faint small">(off by default)</span></label>` : ''}
     </div>`;
@@ -518,6 +548,7 @@ function confirmCard() {
   return `<div class="panel">
     <div class="row"><div><div class="eyebrow">Confirm &amp; Edit Card</div><h2 style="margin:2px 0 0;font-size:20px">${scan.editing ? esc(itemTitle(scan.editing)) : scan.manual ? 'Manual entry' : 'Review extracted stats'}</h2></div><span class="spacer"></span>
       ${scan.editing ? '' : `<div class="seg"><button type="button" data-action="draft-type" data-type="dino" class="${isDino ? 'active' : ''}">Dino</button><button type="button" data-action="draft-type" data-type="blueprint" class="${!isDino ? 'active' : ''}">Blueprint</button></div>`}</div>
+    ${scan.editing && d.server_mode !== scan.editing.server_mode ? `<div class="note" style="margin-top:10px">⚠️ <span>Items can't transfer between environments in-game, so change this only to fix a data entry mistake. An entry whose environment was changed does not rank on Official leaderboards.</span></div>` : ''}
     ${scan.message ? `<div class="note info" style="margin-top:10px">ℹ️ <span>${esc(scan.message)}</span></div>` : ''}
     ${scan.warnings.map(w => `<div class="note" style="margin-top:8px">⚠️ <span>${esc(w)}</span></div>`).join('')}
     <div class="row" style="margin-top:10px"><span class="pill neutral">Will save as: ${saveLabel()}</span>${modePill(d.server_mode)}
@@ -602,12 +633,13 @@ async function saveDraft() {
   if (current.saving) return;
   if (d.type === 'dino' && !String(d.species).trim()) { toast('Species is required'); return; }
   if (d.type === 'blueprint' && !String(d.item_name).trim()) { toast('Item name is required'); return; }
-  if (!String(d.server_name).trim()) { toast('Server name is required'); return; }
+  if (d.server_mode !== 'single_player' && !String(d.server_name).trim()) { toast('Server name is required'); return; }
   const body = d.type === 'dino'
     ? Object.fromEntries(['species','nickname','level','sex','imprint_pct','capture_source','final_stats','stat_points','traits'].map(k => [k, d[k]]))
     : { item_name:d.item_name, category:d.category, quality_tier:d.quality_tier, stats:d.stats, clipped_tooltip:d.clipped_tooltip,
         crafting_costs: typeof d.crafting_costs_text === 'string' ? parseCosts(d.crafting_costs_text) : d.crafting_costs };
-  Object.assign(body, { server_name:d.server_name, map:d.map, server_mode:d.server_mode });
+  Object.assign(body, { server_name:d.server_name, map:d.map, server_mode:d.server_mode, cluster_name: isUnofficial(d.server_mode) ? d.cluster_name || '' : '' });
+  if (current.editing) body.action = 'edit';
   if (!current.editing || isMine(current.editing)) Object.assign(body, { visibility:d.visibility, show_server_publicly: !!d.show_server_publicly });
   current.saving = true; render();
   try {
@@ -616,7 +648,7 @@ async function saveDraft() {
     else {
       if (current.image && !current.imageId) current.imageId = (await api('/api/images', { method:'POST', body:{ dataUrl: current.image } })).id;
       saved = (await api('/api/items', { method:'POST', body:{ ...body, item_type:d.type, image_id: current.imageId, scan_id: current.scanId } })).item;
-      prefs.activeServer = { server_name: saved.server_name, map: saved.map, server_mode: saved.server_mode }; savePrefs();
+      prefs.activeServer = { server_name: saved.server_name, map: saved.map, server_mode: saved.server_mode, cluster_name: saved.cluster_name || '' }; savePrefs();
     }
     scan = freshScan();
     toast('Saved · ' + VERIF[saved.verification]);
@@ -632,14 +664,15 @@ function editItem(id) {
 /* ---------------- showcase ---------------- */
 function renderShowcase() {
   const f = showcaseFilters; const q = f.q.trim().toLowerCase();
-  const list = data.showcase.filter(i => (f.type === 'all' || i.type === f.type) && (!f.mode || i.server_mode === f.mode) && (!f.map || i.map === f.map) &&
-    (!q || [itemTitle(i), i.nickname, i.map, i.owner_handle, i.tribe_name, i.quality_tier].join(' ').toLowerCase().includes(q)));
+  const list = data.showcase.filter(i => (f.type === 'all' || i.type === f.type) && envMatch(i.server_mode, f.mode) && (!f.cluster || clusterKey(i.cluster_name) === clusterKey(f.cluster)) && (!f.map || i.map === f.map) &&
+    (!q || [itemTitle(i), i.nickname, i.cluster_name, i.map, i.owner_handle, i.tribe_name, i.quality_tier].join(' ').toLowerCase().includes(q)));
   if (route.arg) list.sort((a, b) => (b.id === route.arg) - (a.id === route.arg));
   return `<div class="page-head"><div><div class="eyebrow">Community Showcase</div><h1>Public Stat Cards</h1><p>Cards from public vaults. Server names stay hidden unless the owner opts in.</p></div></div>
   <div class="filters">
     <div class="search"><input type="text" placeholder="Search showcase…" value="${esc(f.q)}" data-filter="q" data-scope-filter="showcase"></div>
     <select data-filter="type" data-scope-filter="showcase">${opt('all','All types',f.type)}${opt('dino','Dinos',f.type)}${opt('blueprint','Blueprints',f.type)}</select>
-    <select data-filter="mode" data-scope-filter="showcase">${opt('','All server modes',f.mode)}${Object.entries(MODES).map(([k, v]) => opt(k, v, f.mode)).join('')}</select>
+    <select data-filter="mode" data-scope-filter="showcase">${ENV_FILTERS.map(([k, v]) => opt(k, v, f.mode)).join('')}</select>
+    ${(!f.mode || f.mode === 'unofficial') && clusterNames([data.showcase]).length ? `<select data-filter="cluster" data-scope-filter="showcase">${opt('','All clusters',f.cluster)}${clusterNames([data.showcase]).map(c => opt(c, 'Cluster: ' + c, f.cluster)).join('')}</select>` : ''}
     <select data-filter="map" data-scope-filter="showcase">${opt('','All maps',f.map)}${MAPS.map(m => opt(m, m, f.map)).join('')}</select>
   </div>
   ${list.length ? `<div class="cards two">${list.map(shareCard).join('')}</div>` : '<div class="empty">No public items yet. Set one of your vault items to <b>Public</b> to feature it here.</div>'}`;
@@ -657,7 +690,7 @@ function renderLeaderboards() {
     <label class="f">${type === 'dino' ? 'Species' : 'Blueprint item'}<select data-lb="lbSubject">${lb.subjects.map(s => opt(s, s, lb.subject)).join('')}</select></label>
     <label class="f">Stat<select data-lb="lbStat">${lb.stats.map(k => opt(k, statLabel(type, k), lb.stat)).join('')}</select></label>
   </div>
-  <div class="note">⚖️ <span><b>Official servers only.</b> Entries must be public, AI-scanned and have a proof photo. Unofficial, Small Tribes and manual entries never rank.</span></div>
+  <div class="note">⚖️ <span><b>Official servers only.</b> Entries must be public, AI-scanned and have a proof photo. Unofficial, Single Player and manual entries never rank.</span></div>
   ${lb.rows.length ? `<div style="overflow-x:auto"><table class="lb"><thead><tr><th>Rank</th><th>${esc(statLabel(type, lb.stat))}</th><th>${type === 'dino' ? 'Species' : 'Item'}</th><th class="hide-sm">Player / Tribe</th><th class="hide-sm">Verification</th><th>Proof</th><th></th></tr></thead><tbody>
     ${lb.rows.map((r, n) => `<tr class="${n < 3 ? 'top' + (n + 1) : ''} ${isMine(r) ? 'mine' : ''}">
       <td class="rank">#${n + 1}</td>
@@ -750,10 +783,12 @@ function closeModal() { $('#modal-root').innerHTML = ''; document.body.style.ove
 function detailModal(id) {
   const i = findItem(id); if (!i) return;
   openModal(i.type === 'dino' ? 'Dino Details' : 'Blueprint Details', `
-    <div class="row">${i.type === 'blueprint' ? tierPill(i.quality_tier) : ''}${modePill(i.server_mode)}${verPill(i.verification)}${visPill(i.visibility)}${typePill(i)}${samplePill(i)}</div>
+    <div class="row">${i.type === 'blueprint' ? tierPill(i.quality_tier) : ''}${modePill(i.server_mode)}${clusterPill(i)}${verPill(i.verification)}${visPill(i.visibility)}${typePill(i)}${samplePill(i)}</div>
+    ${i.env_changed && i.server_mode.startsWith('official_') ? '<div class="note" style="margin-top:10px">⚠️ <span>Not ranked: the environment was changed after this entry was added.</span></div>' : ''}
     <div style="margin-top:10px">${headHtml(i)}</div>
     <dl class="kv" style="margin-top:12px">
       <dt>Server</dt><dd>${i.server_name ? esc(i.server_name) : 'Hidden'} <span class="pill neutral">${i.show_server_publicly ? 'shown publicly' : 'hidden on public cards'}</span></dd>
+      ${i.cluster_name ? `<dt>Cluster</dt><dd>${esc(i.cluster_name)}</dd>` : ''}
       <dt>Map</dt><dd>${esc(i.map)}</dd>
       <dt>Owner</dt><dd>${esc(i.owner_handle)}</dd>
       <dt>Tribe</dt><dd>${esc(i.tribe_name || '—')}</dd>
@@ -776,17 +811,20 @@ function proofModal(id) {
 }
 function moveModal(id) {
   const i = findItem(id); if (!i || !canEdit(i)) return;
-  openModal('Move to Server', `<p class="small muted" style="margin-top:0"><b>${esc(itemTitle(i))}</b> is currently on <b>${esc(i.server_name)}</b> (${esc(i.map)} · ${esc(MODES[i.server_mode])}).</p>
-    <div class="section-title">Quick move to a known server</div>
-    <div class="members">${knownServers().filter(s => s.server_name !== i.server_name).map(s => `<button type="button" class="member" style="text-align:left;width:100%" data-action="move-to" data-id="${esc(i.id)}" data-server="${esc(s.server_name)}"><span>🖥️</span><div><b>${esc(s.server_name)}</b><div class="small muted">${esc(s.map)}</div></div><span class="spacer"></span>${modePill(s.server_mode)}</button>`).join('') || '<p class="small muted">No other servers yet.</p>'}</div>
-    <div class="section-title">Or add a new server</div>
+  const targets = moveTargets(i);
+  openModal('Move to Server', `<p class="small muted" style="margin-top:0"><b>${esc(itemTitle(i))}</b> is currently on <b>${esc(i.server_name)}</b> (${esc(i.map)}).</p>
+    <div class="row" style="margin-bottom:6px">🔒 ${modePill(i.server_mode)}${clusterPill(i)}</div>
+    <p class="small muted">Locked: items can't transfer between environments${isUnofficial(i.server_mode) ? ' or clusters' : ''}. Choose a destination inside ${i.cluster_name ? 'this cluster' : 'this environment'}.</p>
+    <div class="section-title">Quick move</div>
+    <div class="members">${targets.map((s, n) => `<button type="button" class="member" style="text-align:left;width:100%" data-action="move-to" data-id="${esc(i.id)}" data-index="${n}"><span>🖥️</span><div><b>${esc(s.server_name)}</b><div class="small muted">${esc(s.map)}</div></div></button>`).join('') || '<p class="small muted">No other servers here yet.</p>'}</div>
+    <div class="section-title">Or enter a destination</div>
     <div class="grid-form">
-      <label class="f full">Server name<input type="text" id="mv-name" placeholder="e.g. NA-PVE-Ragnarok0123"></label>
+      <label class="f full">${i.server_mode === 'single_player' ? 'World name (optional)' : 'Server name'}<input type="text" id="mv-name" value="${i.server_mode === 'single_player' ? esc(i.server_name) : ''}" placeholder="${i.server_mode === 'single_player' ? 'Single Player' : 'Destination server'}"></label>
       <label class="f">Map<select id="mv-map">${MAPS.map(m => opt(m, m, i.map)).join('')}</select></label>
-      <label class="f">Server mode<select id="mv-mode">${Object.entries(MODES).map(([k, v]) => opt(k, v, i.server_mode)).join('')}</select></label>
     </div>
-    <div class="row" style="margin-top:12px"><button class="btn success" type="button" data-action="move-new" data-id="${esc(i.id)}">Move to new server</button></div>`);
+    <div class="row" style="margin-top:12px"><button class="btn success" type="button" data-action="move-new" data-id="${esc(i.id)}">Move</button></div>`);
 }
+const moveTargets = (i) => data.servers.filter(s => s.server_mode === i.server_mode && clusterKey(s.cluster_name) === clusterKey(i.cluster_name) && (s.server_name !== i.server_name || s.map !== i.map));
 
 /* ---------------- render ---------------- */
 function renderChrome() {
@@ -807,7 +845,7 @@ function render() {
 
 /* ---------------- actions ---------------- */
 const patchItem = (id, body, msg) => run(async () => { await api('/api/items/' + id, { method:'PATCH', body }); toast(msg); await refresh(); });
-const moveItem = (id, srv) => { closeModal(); return patchItem(id, srv, 'Moved to ' + srv.server_name); };
+const moveItem = (id, srv) => { closeModal(); return patchItem(id, { action:'move', ...srv }, 'Moved to ' + (srv.server_name || 'Single Player') + ' · ' + srv.map); };
 const tribeCall = (path, method, body, msg) => run(async () => { await api(path, { method, body }); toast(msg); await refresh(); });
 const adminCall = (method, body, msg) => run(async () => { data.admin = await api('/api/admin/allowlist', { method, body }); toast(msg); render(); });
 
@@ -826,20 +864,20 @@ const actions = {
   'proof': (el, id) => proofModal(id),
   'edit': (el, id) => editItem(id),
   'move': (el, id) => moveModal(id),
-  'move-to': (el, id) => { const s = knownServers().find(x => x.server_name === el.dataset.server); if (s) moveItem(id, { server_name:s.server_name, map:s.map, server_mode:s.server_mode }); },
-  'move-new': (el, id) => { const name = $('#mv-name').value.trim(); if (!name) { toast('Enter a server name'); return; } moveItem(id, { server_name: name, map: $('#mv-map').value, server_mode: $('#mv-mode').value }); },
+  'move-to': (el, id) => { const i = findItem(id); const s = i && moveTargets(i)[Number(el.dataset.index)]; if (s) moveItem(id, { server_name:s.server_name, map:s.map }); },
+  'move-new': (el, id) => { const i = findItem(id); const name = $('#mv-name').value.trim(); if (!i || (!name && i.server_mode !== 'single_player')) { toast('Enter a server name'); return; } moveItem(id, { server_name: name, map: $('#mv-map').value }); },
   'vis': (el, id) => patchItem(id, { visibility: el.dataset.vis }, 'Visibility: ' + el.dataset.vis + (el.dataset.vis === 'public' ? ' · now in Showcase' : '')),
   'delete': (el, id) => { if (confirm('Delete this item and its photo?')) run(async () => { await api('/api/items/' + id, { method:'DELETE' }); closeModal(); toast('Deleted'); await refresh(); }); },
   'share': (el, id) => { const i = findItem(id); if (i) copyText(shareText(i), 'Share card text + link copied'); },
   'scope': (el) => { prefs.vaultScope = el.dataset.scope; savePrefs(); render(); },
-  'clear-filters': () => { Object.assign(vaultFilters, { q:'', type:'all', server:'', map:'', mode:'', tier:'', vis:'' }); render(); },
+  'clear-filters': () => { Object.assign(vaultFilters, { q:'', type:'all', server:'', map:'', mode:'', cluster:'', tier:'', vis:'' }); render(); },
   'camera': () => $('#file-camera').click(),
   'upload': () => $('#file-upload').click(),
   'run-scan': () => runScan(),
   'manual': (el) => { scan.manual = true; scan.scanId = null; scan.draft = blankDraft(el.dataset.type); scan.original = null; scan.lowConf = []; scan.warnings = []; scan.message = ''; render(); },
   'draft-type': (el) => {
     const t = el.dataset.type; const d = scan.draft; if (!d || d.type === t) return;
-    const keep = { server_name: d.server_name, map: d.map, server_mode: d.server_mode, visibility: d.visibility, show_server_publicly: d.show_server_publicly };
+    const keep = { server_name: d.server_name, cluster_name: d.cluster_name, map: d.map, server_mode: d.server_mode, visibility: d.visibility, show_server_publicly: d.show_server_publicly };
     Object.assign(scan, { draft: { ...blankDraft(t), ...keep }, original: null, scanId: null, manual: true, lowConf: [], warnings: [] }); render();
   },
   'confirm-field': (el) => { scan.confirmed.add(el.dataset.field); render(); },
@@ -894,10 +932,9 @@ document.addEventListener('input', (e) => {
 
 document.addEventListener('change', (e) => {
   const t = e.target;
-  if (t.dataset.filter && t.tagName === 'SELECT') { const f = t.dataset.scopeFilter === 'vault' ? vaultFilters : showcaseFilters; f[t.dataset.filter] = t.value; render(); return; }
+  if (t.dataset.filter && t.tagName === 'SELECT') { const f = t.dataset.scopeFilter === 'vault' ? vaultFilters : showcaseFilters; f[t.dataset.filter] = t.value; if (t.dataset.filter === 'mode') f.cluster = ''; render(); return; }
   if (t.dataset.active) {
-    const a = prefs.activeServer; a[t.dataset.active] = t.value.trim();
-    if (t.dataset.active === 'server_name') { const k = knownServers().find(s => s.server_name === t.value); if (k) { a.map = k.map; a.server_mode = k.server_mode; } }
+    const a = prefs.activeServer; applyLocationChange(a, t.dataset.active, t.value.trim());
     savePrefs();
     if (scan.draft && !scan.editing) Object.assign(scan.draft, a);
     render(); return;
@@ -911,9 +948,10 @@ document.addEventListener('change', (e) => {
     adminCall('PATCH', { open_signup: t.checked }, t.checked ? 'Sign-ups are open' : 'Back to private beta'); return;
   }
   if (t.dataset.draft && scan.draft) {
-    setDraftField(t.dataset.draft, t.type === 'checkbox' ? t.checked : t.value);
+    if (['server_mode','server_name'].includes(t.dataset.draft)) applyLocationChange(scan.draft, t.dataset.draft, t.value);
+    else setDraftField(t.dataset.draft, t.type === 'checkbox' ? t.checked : t.value);
     if (t.dataset.draft === 'category') { const s = {}; BP_STATS_BY_CAT[t.value].forEach(k => s[k] = (scan.draft.stats || {})[k] ?? ''); scan.draft.stats = s; }
-    if (t.dataset.draft === 'server_name') { const k = knownServers().find(s => s.server_name === t.value); if (k) { scan.draft.map = k.map; scan.draft.server_mode = k.server_mode; } }
+    if (t.tagName === 'SELECT') { render(); return; }
     // Re-render on the next tick so a click on Save right after typing is not swallowed.
     setTimeout(() => { if (route.view === 'scan' && !(document.activeElement && document.activeElement.dataset.draft)) render(); else updateSaveLabel(); }, 150);
   }

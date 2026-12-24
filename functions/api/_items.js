@@ -1,6 +1,6 @@
 // Item validation and shaping shared by the item, showcase, leaderboard and scan routes.
 export const MAPS = ['The Island', 'Scorched Earth', 'The Center', 'Aberration', 'Extinction', 'Astraeos', 'Ragnarok', 'Valguero'];
-export const MODES = ['official_pve', 'official_pvp', 'small_tribes', 'unofficial'];
+export const MODES = ['official_pve', 'official_pvp', 'unofficial_pve', 'unofficial_pvp', 'single_player'];
 export const OFFICIAL = ['official_pve', 'official_pvp'];
 export const TIERS = ['Primitive', 'Ramshackle', 'Apprentice', 'Journeyman', 'Mastercraft', 'Ascendant'];
 export const CAPTURE = ['inventory', 'tek_binoculars', 'gene_scanner', 'cryopod'];
@@ -20,6 +20,14 @@ export const num = (v, max = 10000000) => {
   return Number.isFinite(n) ? Math.min(max, Math.max(0, Math.round(n * 10) / 10)) : 0;
 };
 const pick = (v, list, fallback) => (list.includes(v) ? v : fallback);
+
+export const UNOFFICIAL = ['unofficial_pve', 'unofficial_pvp'];
+// Clusters only exist on unofficial servers.
+export const clusterFor = (mode, v) => (UNOFFICIAL.includes(mode) ? str(v, 60) || null : null);
+export const sameCluster = (a, b) => str(a, 60).toLowerCase() === str(b, 60).toLowerCase();
+// A single player world needs no server name.
+export const serverNameFor = (mode, v) => str(v) || (mode === 'single_player' ? 'Single Player' : '');
+export const TRANSFER_ERROR = "Items can't transfer between environments or clusters. Move them only between servers or maps in the same one; to fix a data entry mistake, use Edit.";
 
 function statPoints(v) {
   if (!v || typeof v !== 'object') return null;
@@ -91,10 +99,12 @@ export function toItem(row) {
     tribe_name: row.tribe_name,
     visibility: row.visibility,
     server_mode: row.server_mode,
+    cluster_name: row.cluster_name || null,
     server_name: row.server_name,
     map: row.map,
     show_server_publicly: !!row.show_server_publicly,
     verification: row.verification,
+    env_changed: !!row.origin_mode && row.origin_mode !== row.server_mode,
     image_id: row.image_id,
     source_image_url: row.image_id ? '/api/images/' + row.image_id : null,
     sample: !!row.is_sample,
@@ -103,10 +113,13 @@ export function toItem(row) {
   };
 }
 
-// Public cards: server name only if the owner opted in; no internal tribe id.
+// Public cards: server and cluster names only if the owner opted in; no internal tribe id.
 export function toPublicItem(row) {
   const item = toItem(row);
-  if (!item.show_server_publicly) delete item.server_name;
+  if (!item.show_server_publicly) {
+    delete item.server_name;
+    delete item.cluster_name;
+  }
   delete item.tribe_id;
   item.flag_count = row.flag_count || 0;
   item.flagged_by_me = !!row.flagged_by_me;
@@ -121,4 +134,4 @@ export const PUBLIC_SELECT = `SELECT i.*,
 export const statsOf = (item) => (item.type === 'dino' ? item.final_stats : item.stats) || {};
 
 export const isRankable = (item) =>
-  OFFICIAL.includes(item.server_mode) && item.verification !== 'manual' && !!item.image_id;
+  OFFICIAL.includes(item.server_mode) && !item.env_changed && item.verification !== 'manual' && !!item.image_id;

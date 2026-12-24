@@ -25,13 +25,18 @@ Sign-in is Discord OAuth. A user gets in if any of these is true: they are on th
 An item is **Verified Scan** only when the server has a record of an AI scan of that exact photo and the stats match it;
 changed stats make it **Edited Scan**; anything typed by hand is **Manual** and never ranks.
 
+## Environments
+Official PvE, Official PvP, Unofficial PvE, Unofficial PvP (optional cluster name) and Single Player. Items never
+transfer between environments or clusters: Move Server only changes server and map. Edit can correct a mistaken
+environment, but that entry becomes **Edited Scan** and no longer ranks. Only the two Official environments have leaderboards.
+
 ## Privacy
-Server names are removed from showcase and leaderboard responses unless the owner opts in per item.
+Cluster names and server names are removed from showcase and leaderboard responses unless the owner opts in per item.
 A screenshot used as proof is shown as uploaded, so crop out anything you don't want public.
 
 ## Deploy
 ```sh
-npx wrangler d1 execute ark-manager-db --remote --file=migrations/0001_init.sql   # safe to re-run
+npx wrangler d1 migrations apply ark-manager-db --remote   # each migration runs once
 CLOUDFLARE_ACCOUNT_ID=<account> npx wrangler pages deploy site --project-name ark-manager --branch main
 ```
 Secrets (`DISCORD_CLIENT_SECRET`, `SESSION_SECRET`, optional API keys) live only in the Pages project settings.

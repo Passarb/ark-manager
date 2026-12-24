@@ -6,19 +6,22 @@ const dino = (species, level, stats, extra = {}) => ({ type: 'dino', data: { spe
 const bp = (item_name, category, quality_tier, stats, extra = {}) => ({ type: 'blueprint', data: { item_name, category, quality_tier, stats, ...extra } });
 
 const SERVERS = {
-  pve: ['SAMPLE-PVE-TheIsland', 'The Island', 'official_pve'],
-  pvp: ['SAMPLE-PVP-TheCenter', 'The Center', 'official_pvp'],
-  unofficial: ['SAMPLE-Unofficial', 'Astraeos', 'unofficial'],
+  pve: ['SAMPLE-PVE-TheIsland', 'The Island', 'official_pve', null],
+  pvp: ['SAMPLE-PVP-TheCenter', 'The Center', 'official_pvp', null],
+  clusterIsland: ['SAMPLE-Cluster-Island', 'The Island', 'unofficial_pve', 'Sample Cluster'],
+  clusterRag: ['SAMPLE-Cluster-Ragnarok', 'Ragnarok', 'unofficial_pve', 'Sample Cluster'],
+  solo: ['Single Player', 'Astraeos', 'single_player', null],
 };
 
 const SAMPLES = [
   [SERVERS.pve, 'public', 'verified_scan', dino('Rex', 298, { hp: 42800, stamina: 2140, oxygen: 615, food: 11400, weight: 1420, melee: 1185 }, { traits: ['Vampiric II'] })],
   [SERVERS.pve, 'tribe', 'verified_scan', dino('Argentavis', 265, { hp: 6120, stamina: 2980, oxygen: 760, food: 8900, weight: 2610, melee: 612 })],
   [SERVERS.pvp, 'public', 'edited_scan', dino('Rex', 334, { hp: 51200, stamina: 2300, oxygen: 640, food: 12000, weight: 1500, melee: 1340 })],
-  [SERVERS.unofficial, 'public', 'verified_scan', dino('Rex', 450, { hp: 180000, stamina: 4000, oxygen: 900, food: 20000, weight: 3000, melee: 2400 })],
+  [SERVERS.clusterIsland, 'public', 'verified_scan', dino('Rex', 450, { hp: 180000, stamina: 4000, oxygen: 900, food: 20000, weight: 3000, melee: 2400 })],
+  [SERVERS.clusterRag, 'tribe', 'verified_scan', dino('Therizinosaurus', 240, { hp: 21500, stamina: 1600, oxygen: 540, food: 9800, weight: 1100, melee: 980 })],
   [SERVERS.pve, 'public', 'verified_scan', bp('Rex Saddle', 'saddle', 'Ascendant', { armor: 124 }, { crafting_costs: { Hide: 18420, Fiber: 9850, 'Metal Ingot': 2640 }, clipped_tooltip: true })],
   [SERVERS.pvp, 'public', 'verified_scan', bp('Longneck Rifle', 'weapon', 'Journeyman', { damage: 298.5, durability: 120 })],
-  [SERVERS.pve, 'private', 'manual', bp('Flak Chestpiece', 'armor', 'Mastercraft', { armor: 612.4, durability: 980, hypo_insulation: 84, hyper_insulation: 61 })],
+  [SERVERS.solo, 'private', 'manual', bp('Flak Chestpiece', 'armor', 'Mastercraft', { armor: 612.4, durability: 980, hypo_insulation: 84, hyper_insulation: 61 })],
 ];
 
 const svg = (title) => new TextEncoder().encode(
@@ -32,7 +35,7 @@ export async function onRequestPost({ request, env }) {
   const m = await membership(env, user.id);
   const t = now();
   const statements = [];
-  for (const [[server, map, mode], visibility, verification, s] of SAMPLES) {
+  for (const [[server, map, mode, cluster], visibility, verification, s] of SAMPLES) {
     let imageId = null;
     if (verification !== 'manual') {
       imageId = newId('img');
@@ -42,10 +45,10 @@ export async function onRequestPost({ request, env }) {
         .bind(imageId, user.id, await sha256Hex(bytes), bytes.length, t));
     }
     statements.push(env.DB.prepare(
-      `INSERT INTO items (id, item_type, owner_id, owner_handle, tribe_id, tribe_name, visibility, server_mode, server_name, map, show_server_publicly, verification, image_id, is_sample, data_json, created_at, updated_at)
-       VALUES (?,?,?,?,?,?,?,?,?,?,0,?,?,1,?,?,?)`
+      `INSERT INTO items (id, item_type, owner_id, owner_handle, tribe_id, tribe_name, visibility, server_mode, server_name, map, show_server_publicly, verification, image_id, is_sample, data_json, created_at, updated_at, cluster_name, origin_mode)
+       VALUES (?,?,?,?,?,?,?,?,?,?,0,?,?,1,?,?,?,?,?)`
     ).bind(newId(s.type === 'dino' ? 'dino' : 'bp'), s.type, user.id, '@' + user.username, m ? m.tribe_id : null, m ? m.name : null,
-      visibility, mode, server, map, verification, imageId, JSON.stringify(cleanData(s.type, s.data)), t, t));
+      visibility, mode, server, map, verification, imageId, JSON.stringify(cleanData(s.type, s.data)), t, t, cluster, mode));
   }
   await env.DB.batch(statements);
   return json({ added: SAMPLES.length }, 201);

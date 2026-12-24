@@ -1,5 +1,5 @@
 import { requireAuth, json, fail, readJson, membership, now, deleteImageIfUnused } from '../_helpers.js';
-import { MAPS, MODES, VISIBILITY, str, cleanData, statSignature, parseData, toItem } from '../_items.js';
+import { MAPS, MODES, VISIBILITY, str, cleanData, statSignature, parseData, toItem, clusterFor, sameCluster, serverNameFor, TRANSFER_ERROR } from '../_items.js';
 
 async function load(env, user, id) {
   const row = await env.DB.prepare('SELECT * FROM items WHERE id = ?').bind(id).first();
@@ -24,6 +24,14 @@ export async function onRequestPatch({ request, env, params }) {
     return fail(403, 'Only the item owner can change visibility or server privacy');
   }
 
+  // Only a full Edit ({ action: 'edit' }) may correct the environment or cluster; a move never can.
+  if (b.action !== undefined && b.action !== 'move' && b.action !== 'edit') return fail(400, 'action must be move or edit');
+  const isEdit = b.action === 'edit';
+  if (!isEdit && ((b.server_mode !== undefined && b.server_mode !== row.server_mode) ||
+      (b.cluster_name !== undefined && !sameCluster(b.cluster_name, row.cluster_name)))) {
+    return fail(400, TRANSFER_ERROR);
+  }
+
   const type = row.item_type;
   const before = cleanData(type, parseData(row));
   const merged = cleanData(type, { ...before, ...b });
@@ -37,29 +45,33 @@ export async function onRequestPatch({ request, env, params }) {
     map: row.map,
     show_server_publicly: row.show_server_publicly,
     verification: row.verification,
+    cluster_name: row.cluster_name || null,
   };
   if (b.visibility !== undefined) {
     if (!VISIBILITY.includes(b.visibility)) return fail(400, 'Unknown visibility');
     next.visibility = b.visibility;
   }
-  if (b.server_mode !== undefined) {
-    if (!MODES.includes(b.server_mode)) return fail(400, 'Unknown server mode');
+  if (isEdit && b.server_mode !== undefined) {
+    if (!MODES.includes(b.server_mode)) return fail(400, 'Unknown environment');
     next.server_mode = b.server_mode;
   }
+  const modeChanged = next.server_mode !== row.server_mode;
+  if (isEdit) next.cluster_name = clusterFor(next.server_mode, b.cluster_name !== undefined ? b.cluster_name : row.cluster_name);
   if (b.map !== undefined) {
     if (!MAPS.includes(b.map)) return fail(400, 'Unknown map');
     next.map = b.map;
   }
   if (b.server_name !== undefined) {
-    if (!str(b.server_name)) return fail(400, 'Server name is required');
-    next.server_name = str(b.server_name);
+    const name = serverNameFor(next.server_mode, b.server_name);
+    if (!name) return fail(400, 'Server name is required');
+    next.server_name = name;
   }
   if (b.show_server_publicly !== undefined) next.show_server_publicly = b.show_server_publicly === true ? 1 : 0;
-  if (next.verification === 'verified_scan' && statSignature(type, before) !== statSignature(type, merged)) next.verification = 'edited_scan';
+  if (next.verification === 'verified_scan' && (modeChanged || statSignature(type, before) !== statSignature(type, merged))) next.verification = 'edited_scan';
 
   await env.DB.prepare(
-    'UPDATE items SET visibility=?, server_mode=?, server_name=?, map=?, show_server_publicly=?, verification=?, data_json=?, updated_at=? WHERE id=?'
-  ).bind(next.visibility, next.server_mode, next.server_name, next.map, next.show_server_publicly, next.verification, JSON.stringify(merged), now(), row.id).run();
+    'UPDATE items SET visibility=?, server_mode=?, server_name=?, map=?, show_server_publicly=?, verification=?, data_json=?, updated_at=?, cluster_name=?, origin_mode=COALESCE(origin_mode, ?) WHERE id=?'
+  ).bind(next.visibility, next.server_mode, next.server_name, next.map, next.show_server_publicly, next.verification, JSON.stringify(merged), now(), next.cluster_name, row.server_mode, row.id).run();
   const updated = await env.DB.prepare('SELECT * FROM items WHERE id = ?').bind(row.id).first();
   return json({ item: toItem(updated) });
 }
