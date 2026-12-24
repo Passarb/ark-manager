@@ -7,7 +7,7 @@ export const TRIBE_ENVS = ['official_pve', 'official_pvp', 'unofficial_pve', 'un
 export const ENV_LABEL = { official_pve: 'Official PvE', official_pvp: 'Official PvP', unofficial_pve: 'Unofficial PvE', unofficial_pvp: 'Unofficial PvP', single_player: 'Single Player' };
 const OFFICIAL_ENVS = ['official_pve', 'official_pvp'];
 
-export const inviteLink = (request, code) => `${new URL(request.url).origin}/#join=${code}`;
+export const inviteLink = (request, code) => `${new URL(request.url).origin}/join/${code}`;
 
 // Every tribe the user belongs to.
 export async function memberships(env, userId) {

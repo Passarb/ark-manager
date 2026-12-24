@@ -422,15 +422,18 @@ function parseHash() {
 }
 function go(v) { if (location.hash === '#' + v) { render(); refresh(); } else location.hash = '#' + v; }
 function captureJoin() {
-  const m = /^#join=([A-Za-z0-9]{4,16})/.exec(location.hash);
+  const m = /^#join=([A-Za-z0-9]{4,16})/.exec(location.hash) || /^\/join\/([A-Za-z0-9]{4,16})\/?$/.exec(location.pathname);
   if (!m) return false;
-  try { sessionStorage.setItem(JOIN_KEY, m[1].toUpperCase()); } catch {}
-  history.replaceState(null, '', location.pathname + location.search + '#tribe');
+  const code = m[1].toUpperCase();
+  try { sessionStorage.setItem(JOIN_KEY, code); } catch {}
+  try { localStorage.setItem(JOIN_KEY, code); } catch {}
+  history.replaceState(null, '', '/#tribe');
   return true;
 }
 async function processJoin() {
   let code = null;
   try { code = sessionStorage.getItem(JOIN_KEY); sessionStorage.removeItem(JOIN_KEY); } catch {}
+  try { if (!code) code = localStorage.getItem(JOIN_KEY); localStorage.removeItem(JOIN_KEY); } catch {}
   if (!code) return;
   await run(async () => {
     const r = await api('/api/tribes/join', { method:'POST', body:{ code } });
@@ -1102,10 +1105,31 @@ const actions = {
   'tribe-rename': (el) => { const name = $('#tribe-rename-' + el.dataset.tribe).value.trim(); if (name.length < 2) { toast('Enter a tribe name'); return; } tribeCall('/api/tribes', 'PATCH', { tribe_id: el.dataset.tribe, name }, 'Tribe renamed'); },
   'tribe-open': (el) => { openTribeId = openTribeId === el.dataset.id ? '' : el.dataset.id; render(); },
   'workspace': (el) => { const id = el.dataset.tribe; prefs.vaultScope = id ? 'tribe' : 'solo'; prefs.vaultTribe = id; savePrefs(); if (route.view !== 'vault') go('vault'); else run(async () => { await loadTribe(); render(); }); },
-  'tribe-join': () => { const code = $('#join-code').value.trim().split('#join=').pop(); if (!code) { toast('Enter an invite code'); return; } tribeCall('/api/tribes/join', 'POST', { code }, 'Joined tribe'); },
-  'new-invite': (el) => tribeCall('/api/tribes/invite', 'POST', { tribe_id: el.dataset.tribe }, 'New invite link created'),
+  'tribe-join': () => {
+    const raw = $('#join-code').value.trim();
+    const m = /(?:#join=|\/join\/)([A-Za-z0-9]{4,16})/i.exec(raw);
+    const code = (m ? m[1] : raw).trim().toUpperCase();
+    if (!code) { toast('Enter an invite code'); return; }
+    tribeCall('/api/tribes/join', 'POST', { code }, 'Joined tribe');
+  },
+  'new-invite': (el) => {
+    const tid = el.dataset.tribe;
+    const usesEl = document.getElementById('inv-uses-' + tid);
+    const daysEl = document.getElementById('inv-days-' + tid);
+    tribeCall('/api/tribes/invite', 'POST', {
+      tribe_id: tid,
+      max_uses: usesEl ? Number(usesEl.value) : 25,
+      expires_days: daysEl ? Number(daysEl.value) : 14,
+    }, 'Invite link created — ready to share in Discord');
+  },
   'revoke-invite': (el) => tribeCall('/api/tribes/invite', 'DELETE', { code: el.dataset.code, tribe_id: el.dataset.tribe }, 'Invite revoked'),
-  'copy-invite': (el) => copyText(el.dataset.link, 'Invite link copied'),
+  'copy-invite': (el) => copyText(el.dataset.link, 'Invite link copied — paste in Discord'),
+  'share-invite': (el) => {
+    const link = el.dataset.link, name = el.dataset.tribeName || 'our tribe', env = el.dataset.env || '';
+    const text = `Join "${name}"${env ? ` (${env})` : ''} on Ark Manager: ${link}`;
+    if (navigator.share) navigator.share({ title: `Join "${name}" on Ark Manager`, text, url: link }).catch(() => {});
+    else copyText(text, 'Discord invite message copied');
+  },
   'remove-member': (el, id) => { if (confirm('Remove this member from the tribe?')) tribeCall('/api/tribes/members', 'DELETE', { user_id:id, tribe_id: el.dataset.tribe }, 'Member removed'); },
   'leave-tribe': (el) => { if (confirm('Leave this tribe? Items you shared with it become private again.')) { openTribeId = null; tribeCall('/api/tribes/members', 'DELETE', { tribe_id: el.dataset.tribe }, 'You left the tribe'); } },
   'allow-add': () => { const discord_id = $('#allow-id').value.trim(); if (!/^\d{17,20}$/.test(discord_id)) { toast('A Discord User ID is 17–20 digits'); return; } adminCall('POST', { discord_id, note: $('#allow-note').value.trim() }, 'Added to allowlist'); },
@@ -1312,10 +1336,16 @@ function tribeCard(t) {
     '<button class="btn sm" type="button" data-action="workspace" data-tribe="' + esc(t.id) + '">Open vault</button></div>';
   if (!open) return '<div class="tribe-card">' + head + '</div>';
   return '<div class="tribe-card open">' + head + '<hr class="sep">' +
-    (manager ? '<div class="section-title" style="margin-top:0">Invite links <span class="pill locked">14 days · 25 uses</span></div>' +
-      t.invites.map(v => '<div class="invite" style="margin-bottom:8px"><input type="text" readonly value="' + esc(v.link) + '"><button class="btn sm primary" type="button" data-action="copy-invite" data-link="' + esc(v.link) + '">Copy</button><button class="btn sm ghost" type="button" data-action="revoke-invite" data-code="' + esc(v.code) + '" data-tribe="' + esc(t.id) + '">Revoke</button></div>').join('') +
-      '<button class="btn sm" type="button" data-action="new-invite" data-tribe="' + esc(t.id) + '">+ New invite link</button>' +
-      '<p class="small muted">Friends must also be on the beta allowlist to sign in (unless sign-ups are open).</p>' : '') +
+    (manager ? '<div class="section-title" style="margin-top:0">Discord invite links</div>' +
+      t.invites.map(v => {
+        const exp = v.expires_at ? new Date(v.expires_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : 'never';
+        return '<div style="margin-bottom:10px"><div class="invite"><input type="text" readonly value="' + esc(v.link) + '"><button class="btn sm primary" type="button" data-action="copy-invite" data-link="' + esc(v.link) + '">Copy</button><button class="btn sm" type="button" data-action="share-invite" data-link="' + esc(v.link) + '" data-tribe-name="' + esc(t.name) + '" data-env="' + esc(MODES[t.environment] || '') + '">Share</button><button class="btn sm ghost" type="button" data-action="revoke-invite" data-code="' + esc(v.code) + '" data-tribe="' + esc(t.id) + '">Revoke</button></div>' +
+          '<div class="small faint" style="margin-top:3px">' + esc(v.uses || 0) + '/' + esc(v.max_uses || '∞') + ' used · expires ' + esc(exp) + '</div></div>';
+      }).join('') +
+      '<div class="row" style="margin-top:8px"><select id="inv-uses-' + esc(t.id) + '" style="width:auto">' + opt(1,'1 use (1 friend)',1) + opt(5,'5 uses',1) + opt(25,'25 uses',1) + '</select>' +
+      '<select id="inv-days-' + esc(t.id) + '" style="width:auto">' + opt(1,'Expires in 1 day',7) + opt(7,'Expires in 7 days',7) + opt(14,'Expires in 14 days',7) + opt(30,'Expires in 30 days',7) + '</select>' +
+      '<button class="btn sm primary" type="button" data-action="new-invite" data-tribe="' + esc(t.id) + '">+ Create invite link</button></div>' +
+      '<p class="small muted">Drop the link into a Discord DM or tribe channel — Discord shows a tribe invite preview card, and signing in drops your friend straight into the tribe.</p>' : '') +
     '<div class="section-title">Members</div><div class="members">' + t.members.map(m => '<div class="member">' + (m.avatarUrl ? '<img class="avatar" src="' + esc(m.avatarUrl) + '" alt="" referrerpolicy="no-referrer">' : '<span class="avatar">' + esc(m.name.charAt(0)) + '</span>') +
       '<div><b>' + esc(m.name) + '</b> <span class="muted small">' + esc(m.handle) + '</span></div><span class="spacer"></span>' +
       (manager && m.role !== 'Owner' && m.user_id !== ME.owner_id ? '<select data-member-role="' + esc(m.user_id) + '" data-tribe="' + esc(t.id) + '" style="width:auto">' + opt('Member','Member',m.role) + opt('Admin','Admin',m.role) + '</select><button class="btn sm danger" type="button" data-action="remove-member" data-id="' + esc(m.user_id) + '" data-tribe="' + esc(t.id) + '">Remove</button>' : '<span class="pill ' + (m.role === 'Owner' ? 'rank' : 'neutral') + '">' + esc(m.role) + '</span>') + '</div>').join('') + '</div>' +

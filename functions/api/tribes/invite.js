@@ -25,10 +25,14 @@ export async function onRequestPost({ request, env }) {
   const { user, m, response } = await manager(request, env, str(b.tribe_id, 60));
   if (response) return response;
   const code = newCode();
-  const expires = new Date(Date.now() + INVITE_DAYS * 86400000).toISOString();
+  const rawUses = Number(b.max_uses);
+  const maxUses = Number.isInteger(rawUses) && rawUses >= 1 && rawUses <= 100 ? rawUses : INVITE_MAX_USES;
+  const rawDays = Number(b.expires_days);
+  const days = Number.isInteger(rawDays) && rawDays >= 1 && rawDays <= 30 ? rawDays : INVITE_DAYS;
+  const expires = new Date(Date.now() + days * 86400000).toISOString();
   await env.DB.prepare('INSERT INTO tribe_invites (code, tribe_id, created_by, expires_at, max_uses, uses, created_at) VALUES (?,?,?,?,?,0,?)')
-    .bind(code, m.tribe_id, user.id, expires, INVITE_MAX_USES, now()).run();
-  return json({ code, tribe_id: m.tribe_id, link: inviteLink(request, code), expires_at: expires, max_uses: INVITE_MAX_USES }, 201);
+    .bind(code, m.tribe_id, user.id, expires, maxUses, now()).run();
+  return json({ code, tribe_id: m.tribe_id, link: inviteLink(request, code), expires_at: expires, max_uses: maxUses }, 201);
 }
 
 export async function onRequestDelete({ request, env }) {
