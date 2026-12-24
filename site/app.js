@@ -439,7 +439,7 @@ async function processJoin() {
 }
 
 /* ---------------- filters ---------------- */
-const vaultFilters = { q:'', type:'all', server:'', map:'', mode:'', cluster:'', tier:'', vis:'' };
+const vaultFilters = { q:'', type:'all', server:'', map:'', mode:'', cluster:'', tier:'', vis:'', hideDeceased:false };
 const showcaseFilters = { q:'', type:'all', mode:'', cluster:'', map:'' };
 function opt(v, label, cur) { return `<option value="${esc(v)}" ${String(cur) === String(v) ? 'selected' : ''}>${esc(label)}</option>`; }
 const knownServers = () => data.servers;
@@ -474,7 +474,9 @@ function renderVault() {
   const switcher = tribes.length ? '<div class="workspace-bar"><button type="button" data-action="workspace" data-tribe="" class="' + (scope === 'solo' ? 'active' : '') + '">🗄️ Solo vault</button>' + tribes.map(x => '<button type="button" data-action="workspace" data-tribe="' + esc(x.id) + '" class="' + (scope === 'tribe' && (prefs.vaultTribe === x.id || (!prefs.vaultTribe && tribes.length === 1)) ? 'active' : '') + '">🛡️ ' + esc(x.name) + ' <span class="faint">· ' + esc(MODES[x.environment]) + (x.cluster_name ? ' · ' + esc(x.cluster_name) : '') + '</span></button>').join('') + '</div>' : '';
   let list = scope === 'solo' ? data.mine : data.tribeItems;
   const f = vaultFilters; const q = f.q.trim().toLowerCase();
+  const scopeDeceased = list.filter(i => i.type === 'dino' && i.deceased).length;
   list = list.filter(i =>
+    !(f.hideDeceased && i.type === 'dino' && i.deceased) &&
     (f.type === 'all' || i.type === f.type) && (!f.server || i.server_name === f.server) && (!f.map || i.map === f.map) && envMatch(i.server_mode, f.mode) && (!f.cluster || clusterKey(i.cluster_name) === clusterKey(f.cluster)) &&
     (!f.tier || i.quality_tier === f.tier) && (!f.vis || (f.vis === 'public' ? i.visibility === 'public' : itemScope(i) === f.vis)) &&
     (!q || [itemTitle(i), i.nickname, i.notes, i.server_name, i.cluster_name, i.map, i.owner_handle, (i.traits || []).join(' '), i.quality_tier].join(' ').toLowerCase().includes(q)));
@@ -501,6 +503,7 @@ function renderVault() {
     ${clusters.length ? `<select data-filter="cluster" data-scope-filter="vault">${opt('','All clusters',f.cluster)}${clusters.map(c => opt(c, 'Cluster: ' + c, f.cluster)).join('')}</select>` : ''}
     <select data-filter="tier" data-scope-filter="vault">${opt('','Any quality tier',f.tier)}${TIERS.map(x => opt(x, x, f.tier)).join('')}</select>
     <select data-filter="vis" data-scope-filter="vault">${opt('','Any access',f.vis)}${opt('tribe','Tribe',f.vis)}${opt('private','Private',f.vis)}${opt('public','Public',f.vis)}</select>
+    ${scopeDeceased ? `<button type="button" class="btn sm ${f.hideDeceased ? 'primary' : 'ghost'}" data-action="toggle-hide-deceased">${f.hideDeceased ? `👁️ Show Deceased (${scopeDeceased})` : `💀 Hide Deceased (${scopeDeceased})`}</button>` : ''}
   </div>
   <div class="legend">${TIERS.map(x => `<span style="color:var(--t-${tierKey(x)})">${x}</span>`).join('')}</div>
   <div class="row small muted" style="margin-bottom:10px">${list.length} item${list.length === 1 ? '' : 's'} shown ${scope === 'tribe' ? '· tribe view shows tribe/public items plus your own' : ''}</div>
@@ -1070,7 +1073,8 @@ const actions = {
   'delete': (el, id) => { if (confirm('Delete this item and its photo?')) run(async () => { await api('/api/items/' + id, { method:'DELETE' }); closeModal(); toast('Deleted'); await refresh(); }); },
   'share': (el, id) => { const i = findItem(id); if (i) copyText(shareText(i), 'Share card text + link copied'); },
   'scope': (el) => { prefs.vaultScope = el.dataset.scope; if (prefs.vaultScope === 'tribe' && !prefs.vaultTribe && myTribes().length === 1) prefs.vaultTribe = myTribes()[0].id; savePrefs(); if (prefs.vaultScope === 'tribe') run(async () => { await loadTribe(); render(); }); else render(); },
-  'clear-filters': () => { Object.assign(vaultFilters, { q:'', type:'all', server:'', map:'', mode:'', cluster:'', tier:'', vis:'' }); render(); },
+  'clear-filters': () => { Object.assign(vaultFilters, { q:'', type:'all', server:'', map:'', mode:'', cluster:'', tier:'', vis:'', hideDeceased:false }); render(); },
+  'toggle-hide-deceased': () => { vaultFilters.hideDeceased = !vaultFilters.hideDeceased; render(); },
   'camera': () => $('#file-camera').click(),
   'upload': () => $('#file-upload').click(),
   'run-scan': () => runScan(),

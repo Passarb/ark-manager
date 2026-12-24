@@ -178,4 +178,4 @@ export const PUBLIC_SELECT = `SELECT i.*,
 export const statsOf = (item) => (item.type === 'dino' ? item.final_stats : item.stats) || {};
 
 export const isRankable = (item) =>
-  OFFICIAL.includes(item.server_mode) && !item.env_changed && item.verification !== 'manual' && !!item.image_id;
+  OFFICIAL.includes(item.server_mode) && !item.env_changed && item.verification !== 'manual' && !!item.image_id && !(item.type === 'dino' && item.deceased);
