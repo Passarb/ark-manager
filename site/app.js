@@ -6,7 +6,7 @@ const ME = { owner_id:null, owner_handle:'', name:'', username:'', role:'Member'
 
 /* ---------------- Discord auth ---------------- */
 let authUser = null;
-const APP_VERSION = '20261224-7';
+const APP_VERSION = '20261224-15';
 const AUTH_ERRORS = {
   not_allowed: "This Discord account isn't on the beta allowlist. Public sign-ups are currently closed.",
   cancelled: 'Discord sign-in was cancelled. Nothing was changed — you can try again.',
@@ -919,7 +919,7 @@ function renderAccount() {
         <div class="section-title" style="margin-top:0">Item Preferences</div>
         <label class="check"><input type="checkbox" data-pref="defaultPublic" ${prefs.defaultPublic ? 'checked' : ''}> 🌐 Default new items to Public <span class="faint small">(pre-checks Public on Scan &amp; Add; you can still toggle per item)</span></label>
         <hr class="sep">
-        <div class="row"><button class="btn sm" type="button" data-action="seed">Load Sample Items</button>${samples ? '<button class="btn sm ghost" type="button" data-action="unseed">Remove Sample Items</button>' : ''}<span class="spacer"></span><button class="btn sm danger" type="button" data-action="signout">Sign Out</button></div>
+        <div class="row"><button class="btn sm" type="button" data-action="check-update">🔄 Check for Updates</button><button class="btn sm" type="button" data-action="seed">Load Sample Items</button>${samples ? '<button class="btn sm ghost" type="button" data-action="unseed">Remove Sample Items</button>' : ''}<span class="spacer"></span><button class="btn sm danger" type="button" data-action="signout">Sign Out</button></div>
       </div>
       ${feedbackCard()}
     </div>
@@ -1196,6 +1196,7 @@ const actions = {
   'char-implant-camera': () => { implantTarget = 'editor'; $('#file-camera').click(); },
   'char-implant-upload': () => { implantTarget = 'editor'; $('#file-upload').click(); },
   'install': () => installApp(),
+  'check-update': () => checkForUpdate(true),
   'signout': () => { data = emptyData(); scan = freshScan(); signOut(); },
   'copy-pending-id': (el) => copyPendingId(el),
   'switch-account': () => switchAccount(),
@@ -1319,7 +1320,46 @@ async function installApp() {
 }
 window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installPrompt = e; updateInstallButtons(); });
 window.addEventListener('appinstalled', () => { installPrompt = null; const b = document.getElementById('install-btn'); if (b) b.hidden = true; toast('Ark Manager installed'); });
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch((e) => console.warn('service worker', e));
+let swReg = null;
+let updatePending = false;
+function showUpdateBanner(nextVer) {
+  if (document.getElementById('update-banner')) return;
+  const bar = document.createElement('div');
+  bar.id = 'update-banner';
+  bar.className = 'sync-status';
+  bar.style.cssText = 'background:#0c2d3e;border-bottom:1px solid #22d3ee;color:#e0f2fe;display:flex;align-items:center;justify-content:center;gap:10px;padding:8px 12px';
+  bar.innerHTML = '<span>✨ New Ark Manager update ready (' + esc(nextVer) + ')</span><button type="button" class="btn sm primary" id="apply-update-btn">Refresh now</button>';
+  const anchor = document.getElementById('sync-status');
+  if (anchor && anchor.parentNode) anchor.parentNode.insertBefore(bar, anchor);
+  else document.body.prepend(bar);
+  const btn = document.getElementById('apply-update-btn');
+  if (btn) btn.addEventListener('click', () => location.reload());
+}
+async function checkForUpdate(manual) {
+  if (updatePending && !manual) return;
+  try {
+    if (swReg) swReg.update().catch(() => {});
+    const res = await fetch('/version.json?t=' + Date.now(), { cache: 'no-store' });
+    if (!res.ok) return;
+    const info = await res.json();
+    if (info && info.version && info.version !== APP_VERSION) {
+      updatePending = true;
+      const busy = !!(scan && scan.draft) || !!charEdit || !!($('#modal-root') && $('#modal-root').innerHTML);
+      if (!busy) { location.reload(); return; }
+      showUpdateBanner(info.version);
+    } else if (manual) {
+      toast('You are on the latest version (' + APP_VERSION + ')');
+    }
+  } catch {}
+}
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' })
+    .then((reg) => { swReg = reg; })
+    .catch((e) => console.warn('service worker', e));
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkForUpdate(false); });
+window.addEventListener('focus', () => checkForUpdate(false));
+setInterval(() => { if (!document.hidden) checkForUpdate(false); }, 180000);
 updateInstallButtons();
 
 
