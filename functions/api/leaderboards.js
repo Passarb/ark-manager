@@ -12,7 +12,7 @@ export async function onRequestGet({ request, env }) {
   // Official, public, scan-backed with a proof image. Nothing else is ever ranked.
   const rows = (await env.DB.prepare(
     PUBLIC_SELECT + " AND i.server_mode = ?2 AND i.item_type = ?3 AND i.verification IN ('verified_scan','edited_scan') AND i.image_id IS NOT NULL AND COALESCE(i.origin_mode, i.server_mode) = i.server_mode LIMIT 2000"
-  ).bind(user.id, mode, type).all()).results.map(toPublicItem).filter((r) => !(r.type === 'dino' && r.deceased));
+  ).bind(user.id, mode, type).all()).results.map(toPublicItem);
 
   const nameOf = (i) => (i.type === 'dino' ? i.species : i.item_name);
   const names = new Map();
