@@ -6,7 +6,7 @@ const ME = { owner_id:null, owner_handle:'', name:'', username:'', role:'Member'
 
 /* ---------------- Discord auth ---------------- */
 let authUser = null;
-const APP_VERSION = '20261224-18';
+const APP_VERSION = '20261224-19';
 const AUTH_ERRORS = {
   not_allowed: "This Discord account isn't on the beta allowlist. Public sign-ups are currently closed.",
   cancelled: 'Discord sign-in was cancelled. Nothing was changed — you can try again.',
@@ -1619,11 +1619,10 @@ function bossBadgesHtml(c) {
 function charCard(c) {
   const tekSet = new Set([...(c.tekgrams || []), ...unlockedTekgramsForBosses(c.bosses)]);
   const tek = Math.max(c.tekgram_count || 0, tekSet.size);
-  const srvLabel = c.server_name || (c.environment === 'single_player' ? 'Single Player' : 'Unassigned server');
   return '<article class="item char-card" data-action="' + (c.mine ? 'char-edit' : 'char-view') + '" data-id="' + esc(c.id) + '" style="--accent:' + (c.environment.endsWith('_pvp') ? 'var(--red)' : 'var(--green)') + '">' +
     '<div class="char-body">' +
       '<div class="char-head">' + modePill(c.environment) + (c.cluster_name ? '<span class="pill cluster">🔗 ' + esc(c.cluster_name) + '</span>' : '') + '<span class="pill role">' + esc(c.role) + '</span>' + (c.sample ? '<span class="pill locked">Sample</span>' : '') + '<span class="spacer"></span>' + tribePill(c.tribe_name) + '</div>' +
-      '<div><div class="char-title-row"><h3>' + esc(c.name) + '</h3></div><div class="char-sub">' + (c.mine ? '' : esc(c.owner_handle || '') + ' · ') + '🖥️ ' + esc(srvLabel) + ' · ' + esc(c.map) + '</div></div>' +
+      '<div><div class="char-title-row"><h3>' + esc(c.name) + '</h3></div>' + (!c.mine && c.owner_handle ? '<div class="char-sub">' + esc(c.owner_handle) + '</div>' : '') + '</div>' +
       '<div class="lvl-block">' + levelBar(c) + '</div>' +
       bossBadgesHtml(c) +
       '<div class="char-meta"><span>🔷 <b>' + esc(tek) + '</b> Tekgram' + (tek === 1 ? '' : 's') + '</span><span class="faint">' + (c.mine ? 'Tap to edit →' : 'View →') + '</span></div>' +
@@ -1675,8 +1674,8 @@ function renderCharacterEditor(id) {
       '<label class="f">Level<input type="number" min="1" value="' + esc(c.level) + '" data-char="level"></label>' +
       '<label class="f">Environment<select data-char="environment">' + Object.entries(MODES).map(([k, v]) => opt(k, v, c.environment)).join('') + '</select></label>' +
       (isUnofficial(c.environment) ? '<label class="f">Cluster name (optional)<input type="text" maxlength="60" list="cluster-list-char" value="' + esc(c.cluster_name || '') + '" data-char="cluster_name">' + clusterList('cluster-list-char') + '</label>' : '') +
-      '<label class="f">' + (c.environment === 'single_player' ? 'World' : 'Server') + serverSelectHtml('data-char="server_name"', c.environment, c.cluster_name, c.server_name, 'char') + '</label>' +
-      '<label class="f">Map' + mapInputHtml('data-char="map"', c.map, c.environment) + '</label>' +
+      '<label class="f">' + (c.environment === 'single_player' ? 'World (optional)' : 'Current server (optional)') + serverSelectHtml('data-char="server_name"', c.environment, c.cluster_name, c.server_name, 'char') + '</label>' +
+      '<label class="f">Current map (optional)' + mapInputHtml('data-char="map"', c.map, c.environment) + '</label>' +
       (c.environment !== 'single_player' ? '<label class="f">Tribe<select data-char="tribe_id">' + opt('', 'No tribe', c.tribe_id || '') + fit.map(t => opt(t.id, t.name, c.tribe_id || '')).join('') + '</select></label>' : '') +
     '</div>' +
     (isNew ? '' : '<p class="small muted">Environment and cluster can only be corrected here; <b>Move Server</b> keeps a character inside its environment' + (isUnofficial(c.environment) ? ' and cluster' : '') + '.</p>') +
@@ -1760,7 +1759,7 @@ function implantConfirmCard() {
     '<label class="f">Role<select data-implant="role">' + p.roles.map(r => opt(r, r, d.role)).join('') + '</select></label>' +
     '<label class="f">Environment<select data-implant="environment">' + Object.entries(MODES).map(([k, v]) => opt(k, v, env)).join('') + '</select></label>' +
     (isUnofficial(env) ? '<label class="f">Cluster name (optional)<input type="text" maxlength="60" value="' + esc(d.cluster_name || '') + '" data-implant="cluster_name"></label>' : '') +
-    '<label class="f">' + (env === 'single_player' ? 'World' : 'Server') + serverSelectHtml('data-implant="server_name"', env, d.cluster_name, d.server_name, 'implant') + '</label>' +
+    '<label class="f">' + (env === 'single_player' ? 'World (optional)' : 'Current server (optional)') + serverSelectHtml('data-implant="server_name"', env, d.cluster_name, d.server_name, 'implant') + '</label>' +
     '<label class="f">Map' + mapInputHtml('data-implant="map"', d.map, d.environment) + '</label>' +
     (env !== 'single_player' ? '<label class="f">Tribe<select data-implant="tribe_id">' + opt('', 'No tribe', d.tribe_id || '') + fit.map(t => opt(t.id, t.name, d.tribe_id || '')).join('') + '</select></label>' : '') +
     '</div>' + capBox(d) +
