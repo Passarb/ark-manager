@@ -6,7 +6,7 @@ const ME = { owner_id:null, owner_handle:'', name:'', username:'', role:'Member'
 
 /* ---------------- Discord auth ---------------- */
 let authUser = null;
-const APP_VERSION = '20261224-22';
+const APP_VERSION = '20261224-23';
 const AUTH_ERRORS = {
   not_allowed: "This Discord account isn't on the beta allowlist. Public sign-ups are currently closed.",
   cancelled: 'Discord sign-in was cancelled. Nothing was changed — you can try again.',
@@ -1509,6 +1509,24 @@ window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); inst
 window.addEventListener('appinstalled', () => { installPrompt = null; const b = document.getElementById('install-btn'); if (b) b.hidden = true; toast('Ark Manager installed'); });
 let swReg = null;
 let updatePending = false;
+if (location.search.includes('_v=')) {
+  try {
+    const u = new URL(location.href); u.searchParams.delete('_v');
+    history.replaceState(null, '', u.pathname + u.search + u.hash);
+  } catch {}
+}
+async function hardReload(nextVer) {
+  try {
+    if ('caches' in window) {
+      const keys = await caches.keys();
+      await Promise.all(keys.map(k => caches.delete(k)));
+    }
+    if (swReg) await swReg.update().catch(() => {});
+  } catch {}
+  const u = new URL(location.href);
+  u.searchParams.set('_v', nextVer || String(Date.now()));
+  location.replace(u.toString());
+}
 function showUpdateBanner(nextVer) {
   if (document.getElementById('update-banner')) return;
   const bar = document.createElement('div');
@@ -1520,7 +1538,7 @@ function showUpdateBanner(nextVer) {
   if (anchor && anchor.parentNode) anchor.parentNode.insertBefore(bar, anchor);
   else document.body.prepend(bar);
   const btn = document.getElementById('apply-update-btn');
-  if (btn) btn.addEventListener('click', () => location.reload());
+  if (btn) btn.addEventListener('click', () => hardReload(nextVer));
 }
 async function checkForUpdate(manual) {
   if (updatePending && !manual) return;
@@ -1532,7 +1550,7 @@ async function checkForUpdate(manual) {
     if (info && info.version && info.version !== APP_VERSION) {
       updatePending = true;
       const busy = !!(scan && scan.draft) || !!charEdit || !!($('#modal-root') && $('#modal-root').innerHTML);
-      if (!busy) { location.reload(); return; }
+      if (!busy) { await hardReload(info.version); return; }
       showUpdateBanner(info.version);
     } else if (manual) {
       toast('You are on the latest version (' + APP_VERSION + ')');
