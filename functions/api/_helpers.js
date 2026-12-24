@@ -50,7 +50,7 @@ export async function readJson(request, maxBytes = 3000000) {
 
 export async function membership(env, userId) {
   return env.DB.prepare(
-    'SELECT m.tribe_id, m.role, t.name, t.owner_id FROM tribe_members m JOIN tribes t ON t.id = m.tribe_id WHERE m.user_id = ?'
+    'SELECT m.tribe_id, m.role, t.name, t.owner_id FROM tribe_memberships m JOIN tribes t ON t.id = m.tribe_id WHERE m.user_id = ?'
   ).bind(userId).first();
 }
 
@@ -93,6 +93,8 @@ export async function deleteImageIfUnused(env, imageId) {
   if (!imageId) return;
   const used = await env.DB.prepare('SELECT 1 FROM items WHERE image_id = ? LIMIT 1').bind(imageId).first();
   if (used) return;
+  const implant = await env.DB.prepare('SELECT 1 FROM characters WHERE implant_image_id = ? LIMIT 1').bind(imageId).first();
+  if (implant) return;
   await env.IMAGES.delete(imageId);
   await env.DB.prepare('DELETE FROM images WHERE id = ?').bind(imageId).run();
 }

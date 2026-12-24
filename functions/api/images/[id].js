@@ -1,4 +1,5 @@
-import { requireAuth, fail, membership } from '../_helpers.js';
+import { requireAuth, fail } from '../_helpers.js';
+import { memberships } from '../tribes/_tribes.js';
 
 export async function onRequestGet({ request, env, params }) {
   const { user, response } = await requireAuth(request, env);
@@ -7,10 +8,12 @@ export async function onRequestGet({ request, env, params }) {
   if (!meta) return fail(404, 'Image not found');
   if (meta.owner_id !== user.id) {
     // Others only see an image attached to an item they are allowed to see.
-    const m = await membership(env, user.id);
+    const ids = (await memberships(env, user.id)).map((m) => m.tribe_id);
+    const list = ids.length ? ids.map((_, i) => '?' + (i + 2)).join(',') : "''";
     const ok = await env.DB.prepare(
-      "SELECT 1 FROM items WHERE image_id = ?1 AND is_sample = 0 AND (visibility = 'public' OR (visibility = 'tribe' AND tribe_id = ?2)) LIMIT 1"
-    ).bind(params.id, m ? m.tribe_id : '').first();
+      `SELECT 1 FROM items WHERE image_id = ?1 AND is_sample = 0 AND (visibility = 'public' OR (visibility = 'tribe' AND tribe_id IN (${list})))
+       UNION ALL SELECT 1 FROM characters WHERE implant_image_id = ?1 AND is_sample = 0 AND tribe_id IN (${list}) LIMIT 1`
+    ).bind(params.id, ...ids).first();
     if (!ok) return fail(404, 'Image not found');
   }
   const bytes = await env.IMAGES.get(params.id, 'arrayBuffer');

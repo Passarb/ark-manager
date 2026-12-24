@@ -17,7 +17,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=20261224-4">
+<link rel="stylesheet" href="styles.css?v=20261224-5">
 </head>
 <body class="auth-pending">
 <div id="auth-loading" class="auth-loading" role="status" aria-live="polite"><span class="brand-mark" aria-hidden="true"></span><span class="spinner" aria-hidden="true"></span><span class="small muted">Loading Ark Manager…</span></div>
@@ -29,9 +29,10 @@
   <nav class="topnav" aria-label="Primary">
     <a href="#vault" data-nav="vault">My Vault</a>
     <a href="#scan" data-nav="scan">Scan</a>
+    <a href="#characters" data-nav="characters">Characters <span class="nav-count" data-count="characters" hidden></span></a>
     <a href="#showcase" data-nav="showcase">Showcase</a>
     <a href="#leaderboards" data-nav="leaderboards">Leaderboards</a>
-    <a href="#tribe" data-nav="tribe">Tribe</a>
+    <a href="#tribe" data-nav="tribe">Tribes</a>
     <a href="#account" data-nav="account">Account</a>
   </nav>
   <button class="btn sm install-btn" id="install-btn" type="button" data-action="install" hidden>📲 Install App</button>
@@ -50,7 +51,8 @@
   <a href="#showcase" data-nav="showcase"><span class="ico">🌐</span><span>Showcase</span></a>
   <a href="#scan" data-nav="scan" class="scan-fab"><span class="ico">📷</span><span>Scan</span></a>
   <a href="#leaderboards" data-nav="leaderboards"><span class="ico">🏆</span><span>Ranks</span></a>
-  <a href="#tribe" data-nav="tribe"><span class="ico">🛡️</span><span>Tribe</span></a>
+  <a href="#characters" data-nav="characters"><span class="ico">🧬</span><span>Chars<span class="nav-count" data-count="characters" hidden></span></span></a>
+  <a href="#tribe" data-nav="tribe"><span class="ico">🛡️</span><span>Tribes</span></a>
 </nav>
 
 <div id="modal-root"></div>
@@ -59,6 +61,6 @@
 <input type="file" id="file-camera" accept="image/*" capture="environment" hidden>
 <input type="file" id="file-upload" accept="image/*" hidden>
 
-<script src="app.js?v=20261224-4"></script>
+<script src="app.js?v=20261224-5"></script>
 </body>
 </html>

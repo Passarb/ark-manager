@@ -1,0 +1,64 @@
+import { str, MAPS, MODES, UNOFFICIAL, clusterFor, sameCluster, serverNameFor } from './_items.js';
+import { memberships, membershipOf, tribeFits } from './tribes/_tribes.js';
+import { cleanBosses, cleanNotes, cleanTekgrams, cleanChibi, levelCap } from './_progression.js';
+
+export const CHAR_MOVE_ERROR = "Characters can't transfer between environments or clusters. Move them only between servers or maps in the same one.";
+
+const parse = (s, fallback) => { try { const v = JSON.parse(s); return v ?? fallback; } catch { return fallback; } };
+
+export function toCharacter(row, viewerId) {
+  const bosses = cleanBosses(parse(row.bosses_json, {}));
+  const explorer_notes = cleanNotes(parse(row.explorer_notes_json, {}));
+  const tekgrams = cleanTekgrams(parse(row.tekgrams_json, []));
+  const cap = levelCap({ bosses, explorer_notes, chibi_bonus: row.chibi_bonus });
+  return {
+    id: row.id,
+    owner_id: row.owner_id,
+    owner_handle: row.owner_handle ? '@' + row.owner_handle : undefined,
+    mine: row.owner_id === viewerId,
+    name: row.name,
+    environment: row.environment,
+    cluster_name: row.cluster_name || null,
+    server_name: row.server_name || '',
+    map: row.map,
+    tribe_id: row.tribe_id || null,
+    tribe_name: row.tribe_name || null,
+    role: row.role,
+    level: row.level,
+    chibi_bonus: row.chibi_bonus,
+    explorer_notes,
+    bosses,
+    tekgrams,
+    implant_image_id: row.implant_image_id || null,
+    implant_image_url: row.implant_image_id ? '/api/images/' + row.implant_image_id : null,
+    notes: row.notes || '',
+    sample: !!row.is_sample,
+    created_at: row.created_at,
+    updated_at: row.updated_at,
+    ascensions: Object.keys(bosses).length,
+    tekgram_count: tekgrams.length,
+    ...cap,
+  };
+}
+
+export const CHAR_SELECT = 'SELECT c.*, u.username AS owner_handle, t.name AS tribe_name FROM characters c LEFT JOIN users u ON u.id = c.owner_id LEFT JOIN tribes t ON t.id = c.tribe_id';
+
+// Validates the tribe a character is tagged with: one of the owner's tribes in the same environment/cluster.
+export async function resolveCharacterTribe(env, userId, tribeId, environment, cluster) {
+  const id = str(tribeId, 60);
+  if (!id) return { tribe: null };
+  if (environment === 'single_player') return { error: 'Single Player is solo-only; characters there cannot join a tribe' };
+  const t = await membershipOf(env, userId, id);
+  if (!t) return { error: 'You are not in that tribe' };
+  if (!tribeFits(t, environment, cluster)) return { error: `"${t.name}" is in a different environment${UNOFFICIAL.includes(environment) ? ' or cluster' : ''}` };
+  return { tribe: t };
+}
+
+export async function checkImplantImage(env, userId, imageId) {
+  const id = str(imageId, 60);
+  if (!id) return { id: null };
+  const row = await env.DB.prepare('SELECT id FROM images WHERE id = ? AND owner_id = ?').bind(id, userId).first();
+  return row ? { id: row.id } : { error: 'Unknown implant image' };
+}
+
+export { str, MAPS, MODES, UNOFFICIAL, clusterFor, sameCluster, serverNameFor, cleanBosses, cleanNotes, cleanTekgrams, cleanChibi, memberships };

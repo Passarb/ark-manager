@@ -1,11 +1,12 @@
-import { requireAuth, json, fail, readJson, membership, now, deleteImageIfUnused } from '../_helpers.js';
+import { requireAuth, json, fail, readJson, now, deleteImageIfUnused } from '../_helpers.js';
+import { membershipOf, resolveItemTribe } from '../tribes/_tribes.js';
 import { MAPS, MODES, VISIBILITY, str, cleanData, statSignature, parseData, toItem, clusterFor, sameCluster, serverNameFor, TRANSFER_ERROR } from '../_items.js';
 
 async function load(env, user, id) {
   const row = await env.DB.prepare('SELECT * FROM items WHERE id = ?').bind(id).first();
   if (!row) return {};
   const isOwner = row.owner_id === user.id;
-  const m = isOwner ? null : await membership(env, user.id);
+  const m = isOwner || !row.tribe_id ? null : await membershipOf(env, user.id, row.tribe_id);
   const tribeRole = m && row.tribe_id === m.tribe_id && row.visibility !== 'private' && !row.is_sample ? m.role : null;
   return { row, isOwner, tribeRole };
 }
@@ -69,9 +70,28 @@ export async function onRequestPatch({ request, env, params }) {
   if (b.show_server_publicly !== undefined) next.show_server_publicly = b.show_server_publicly === true ? 1 : 0;
   if (next.verification === 'verified_scan' && (modeChanged || statSignature(type, before) !== statSignature(type, merged))) next.verification = 'edited_scan';
 
+  // Tribe binding: explicit tribe_id, or re-checked against the (possibly changed) visibility / environment / cluster.
+  let tribeId = row.tribe_id, tribeName = row.tribe_name;
+  if (isOwner) {
+    const bind = await resolveItemTribe(env, user.id, { visibility: next.visibility, mode: next.server_mode, cluster: next.cluster_name,
+      requested: b.tribe_id !== undefined ? b.tribe_id : undefined, current: row.tribe_id });
+    if (bind.error) {
+      // An implicit re-check (environment edited, visibility changed) never fails the save: the item just becomes personal/private.
+      if (b.tribe_id !== undefined) return fail(400, bind.error);
+      if (next.visibility === 'tribe') next.visibility = 'private';
+      tribeId = null; tribeName = null;
+    } else {
+      tribeId = bind.tribe ? bind.tribe.tribe_id : null;
+      tribeName = bind.tribe ? bind.tribe.name : null;
+      if (next.visibility === 'tribe' && !bind.tribe) next.visibility = 'private';
+    }
+  } else if (b.tribe_id !== undefined) {
+    return fail(403, 'Only the item owner can change which tribe it is shared with');
+  }
+
   await env.DB.prepare(
-    'UPDATE items SET visibility=?, server_mode=?, server_name=?, map=?, show_server_publicly=?, verification=?, data_json=?, updated_at=?, cluster_name=?, origin_mode=COALESCE(origin_mode, ?) WHERE id=?'
-  ).bind(next.visibility, next.server_mode, next.server_name, next.map, next.show_server_publicly, next.verification, JSON.stringify(merged), now(), next.cluster_name, row.server_mode, row.id).run();
+    'UPDATE items SET visibility=?, server_mode=?, server_name=?, map=?, show_server_publicly=?, verification=?, data_json=?, updated_at=?, cluster_name=?, origin_mode=COALESCE(origin_mode, ?), tribe_id=?, tribe_name=? WHERE id=?'
+  ).bind(next.visibility, next.server_mode, next.server_name, next.map, next.show_server_publicly, next.verification, JSON.stringify(merged), now(), next.cluster_name, row.server_mode, tribeId, tribeName, row.id).run();
   const updated = await env.DB.prepare('SELECT * FROM items WHERE id = ?').bind(row.id).first();
   return json({ item: toItem(updated) });
 }

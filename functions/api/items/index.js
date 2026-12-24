@@ -1,27 +1,40 @@
-import { requireAuth, json, fail, readJson, membership, now, newId } from '../_helpers.js';
+import { requireAuth, json, fail, readJson, now, newId } from '../_helpers.js';
 import { MAPS, MODES, VISIBILITY, str, cleanData, statSignature, toItem, clusterFor, serverNameFor } from '../_items.js';
+import { memberships, membershipOf, resolveItemTribe } from '../tribes/_tribes.js';
 
 export async function onRequestGet({ request, env }) {
   const { user, response } = await requireAuth(request, env);
   if (response) return response;
-  const scope = new URL(request.url).searchParams.get('scope') === 'tribe' ? 'tribe' : 'solo';
+  const q = new URL(request.url).searchParams;
+  const scope = q.get('scope') === 'tribe' ? 'tribe' : 'solo';
+  const ms = await memberships(env, user.id);
   let rows = [];
+  let tribeId = null;
   if (scope === 'solo') {
     rows = (await env.DB.prepare('SELECT * FROM items WHERE owner_id = ? ORDER BY created_at DESC LIMIT 1000').bind(user.id).all()).results;
   } else {
-    const m = await membership(env, user.id);
-    if (m) {
-      rows = (await env.DB.prepare(
-        "SELECT * FROM items WHERE tribe_id = ?1 AND (owner_id = ?2 OR (visibility IN ('tribe','public') AND is_sample = 0)) ORDER BY created_at DESC LIMIT 1000"
-      ).bind(m.tribe_id, user.id).all()).results;
+    const want = str(q.get('tribe_id'), 60);
+    const chosen = want ? ms.filter((m) => m.tribe_id === want) : ms;
+    if (want && !chosen.length) return fail(404, 'You are not in that tribe');
+    tribeId = want || null;
+    const seen = new Set();
+    for (const m of chosen) {
+      // Shared items bound to this tribe, plus the viewer's own items from the same environment (and cluster).
+      const part = (await env.DB.prepare(
+        `SELECT * FROM items WHERE (tribe_id = ?1 AND (owner_id = ?2 OR (visibility IN ('tribe','public') AND is_sample = 0)))
+           OR (owner_id = ?2 AND server_mode = ?3 AND (?4 = 0 OR LOWER(COALESCE(cluster_name, '')) = LOWER(?5)))
+         ORDER BY created_at DESC LIMIT 1000`
+      ).bind(m.tribe_id, user.id, m.environment, m.environment.startsWith('unofficial_') ? 1 : 0, m.cluster_name || '').all()).results;
+      for (const r of part) if (!seen.has(r.id)) { seen.add(r.id); rows.push(r); }
     }
+    rows.sort((a, b) => (a.created_at < b.created_at ? 1 : -1));
   }
   const servers = new Map();
   for (const r of rows) {
     const key = [r.server_mode, (r.cluster_name || '').toLowerCase(), r.server_name].join('|');
     if (!servers.has(key)) servers.set(key, { server_name: r.server_name, map: r.map, server_mode: r.server_mode, cluster_name: r.cluster_name || null });
   }
-  return json({ scope, items: rows.map(toItem), knownServers: [...servers.values()] });
+  return json({ scope, tribe_id: tribeId, items: rows.map(toItem), knownServers: [...servers.values()] });
 }
 
 export async function onRequestPost({ request, env }) {
@@ -55,15 +68,20 @@ export async function onRequestPost({ request, env }) {
     }
   }
 
-  const m = await membership(env, user.id);
+  const visibility = VISIBILITY.includes(b.visibility) ? b.visibility : 'private';
+  const cluster = clusterFor(b.server_mode, b.cluster_name);
+  const bind = await resolveItemTribe(env, user.id, { visibility, mode: b.server_mode, cluster, requested: b.tribe_id });
+  if (bind.error) return fail(400, bind.error);
+  if (visibility === 'tribe' && !bind.tribe) return fail(400, 'Tribe items can only be shared in Official or Unofficial environments where you have a tribe');
+
   const id = newId(type === 'dino' ? 'dino' : 'bp');
   const t = now();
   await env.DB.prepare(
     `INSERT INTO items (id, item_type, owner_id, owner_handle, tribe_id, tribe_name, visibility, server_mode, server_name, map, show_server_publicly, verification, image_id, is_sample, data_json, created_at, updated_at, cluster_name, origin_mode)
      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,0,?,?,?,?,?)`
-  ).bind(id, type, user.id, '@' + user.username, m ? m.tribe_id : null, m ? m.name : null,
-    VISIBILITY.includes(b.visibility) ? b.visibility : 'private', b.server_mode, server, b.map,
-    b.show_server_publicly === true ? 1 : 0, verification, image ? image.id : null, JSON.stringify(data), t, t, clusterFor(b.server_mode, b.cluster_name), b.server_mode).run();
+  ).bind(id, type, user.id, '@' + user.username, bind.tribe ? bind.tribe.tribe_id : null, bind.tribe ? bind.tribe.name : null,
+    visibility, b.server_mode, server, b.map,
+    b.show_server_publicly === true ? 1 : 0, verification, image ? image.id : null, JSON.stringify(data), t, t, cluster, b.server_mode).run();
   const row = await env.DB.prepare('SELECT * FROM items WHERE id = ?').bind(id).first();
   return json({ item: toItem(row) }, 201);
 }
