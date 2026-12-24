@@ -25,6 +25,7 @@ function adoptUser(user) {
   ME.avatarUrl = user.avatarUrl || null;
   ME.isOwner = !!user.isOwner;
   ME.role = ME.isOwner ? 'Owner' : 'Member';
+  if (user.default_public !== undefined) { prefs.defaultPublic = !!user.default_public; savePrefs(); }
 }
 function setChromeVisible(on) { document.body.classList.toggle('signed-out', !on); }
 function hideLoading() {
@@ -1234,7 +1235,17 @@ document.addEventListener('change', (e) => {
     render(); return;
   }
   if (t.dataset.lb) { prefs[t.dataset.lb] = t.value; savePrefs(); refresh(); return; }
-  if (t.dataset.pref) { prefs[t.dataset.pref] = t.type === 'checkbox' ? t.checked : t.value; savePrefs(); toast(t.dataset.pref === 'defaultPublic' ? (t.checked ? 'New items will default to Public' : 'New items will default to not Public') : 'Preference saved'); return; }
+  if (t.dataset.pref) {
+    const val = t.type === 'checkbox' ? t.checked : t.value;
+    prefs[t.dataset.pref] = val; savePrefs();
+    if (t.dataset.pref === 'defaultPublic') {
+      run(async () => {
+        await api('/api/auth/me', { method: 'PATCH', body: { default_public: !!val } });
+        toast(val ? 'New items will default to Public (synced)' : 'New items will default to not Public (synced)');
+      });
+    } else toast('Preference saved');
+    return;
+  }
   if (t.dataset.scanHint !== undefined) { scan.hint = t.value; return; }
   if (t.dataset.tribeEnv !== undefined) { newTribeEnv = t.value; render(); return; }
   if (t.dataset.charNote && charEdit) { charEdit.explorer_notes = { ...(charEdit.explorer_notes || {}) }; if (t.checked) charEdit.explorer_notes[t.dataset.charNote] = true; else delete charEdit.explorer_notes[t.dataset.charNote]; refreshCap(); return; }

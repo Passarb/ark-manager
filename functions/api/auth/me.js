@@ -1,10 +1,16 @@
 import { getSessionUser, getPendingUser, OWNER_ID } from './_session.js';
+import { readJson, fail } from '../_helpers.js';
 
 export async function onRequestGet({ request, env }) {
   const headers = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' };
   const s = await getSessionUser(request, env);
   if (s) {
-    const user = { id: s.id, username: s.username, displayName: s.displayName, avatarUrl: s.avatarUrl, role: s.id === OWNER_ID ? 'owner' : 'member', isOwner: s.id === OWNER_ID };
+    let defaultPublic = false;
+    try {
+      const row = await env.DB.prepare('SELECT default_public FROM users WHERE id = ?').bind(s.id).first();
+      defaultPublic = !!(row && row.default_public);
+    } catch {}
+    const user = { id: s.id, username: s.username, displayName: s.displayName, avatarUrl: s.avatarUrl, role: s.id === OWNER_ID ? 'owner' : 'member', isOwner: s.id === OWNER_ID, default_public: defaultPublic };
     return new Response(JSON.stringify({ authenticated: true, user }), { status: 200, headers });
   }
   const p = await getPendingUser(request, env);
@@ -13,4 +19,14 @@ export async function onRequestGet({ request, env }) {
     return new Response(JSON.stringify({ authenticated: false, pendingApproval: true, pendingUser }), { status: 200, headers });
   }
   return new Response(JSON.stringify({ authenticated: false }), { status: 200, headers });
+}
+
+export async function onRequestPatch({ request, env }) {
+  const headers = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' };
+  const s = await getSessionUser(request, env);
+  if (!s) return fail(401, 'Sign in required');
+  const b = await readJson(request, 2000);
+  if (!b || typeof b.default_public !== 'boolean') return fail(400, 'default_public must be a boolean');
+  await env.DB.prepare('UPDATE users SET default_public = ? WHERE id = ?').bind(b.default_public ? 1 : 0, s.id).run();
+  return new Response(JSON.stringify({ ok: true, default_public: b.default_public }), { status: 200, headers });
 }
