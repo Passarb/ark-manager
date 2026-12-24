@@ -6,7 +6,7 @@ const ME = { owner_id:null, owner_handle:'', name:'', username:'', role:'Member'
 
 /* ---------------- Discord auth ---------------- */
 let authUser = null;
-const APP_VERSION = '20261224-21';
+const APP_VERSION = '20261224-22';
 const AUTH_ERRORS = {
   not_allowed: "This Discord account isn't on the beta allowlist. Public sign-ups are currently closed.",
   cancelled: 'Discord sign-in was cancelled. Nothing was changed — you can try again.',
@@ -657,7 +657,7 @@ function saveLabel() {
 
 function confirmCard() {
   const d = scan.draft; const isDino = d.type === 'dino'; const own = !scan.editing || isMine(scan.editing);
-  const rescanBar = scan.editing ? `<div class="note info" style="margin-bottom:12px;align-items:center;flex-wrap:wrap;gap:8px"><span>🔄 <b>Re-scan with AI</b> — upload a clearer screenshot to re-read stats &amp; refresh scan proof (keeps your server, tribe &amp; notes).</span><span class="spacer"></span><button class="btn sm" type="button" data-action="camera" ${scan.scanning ? 'disabled' : ''}>📷 Re-scan Photo</button><button class="btn sm" type="button" data-action="upload" ${scan.scanning ? 'disabled' : ''}>🖼️ Upload Screenshot</button>${scan.scanning ? '<span class="small muted">Analyzing…</span>' : ''}</div>` : '';
+  const rescanBar = scan.editing ? `<div class="note info" style="margin-bottom:12px;align-items:center;flex-wrap:wrap;gap:8px"><span>🔄 <b>Re-scan with AI</b> — upload a clearer screenshot to re-read stats &amp; refresh scan proof (keeps your server, tribe &amp; notes).</span><span class="spacer"></span><button class="btn sm" type="button" data-action="camera" ${scan.scanning ? 'disabled' : ''}>📷 Re-scan Photo</button><button class="btn sm" type="button" data-action="upload" ${scan.scanning ? 'disabled' : ''}>🖼️ Upload Screenshot</button>${scan.editing.source_image_url && scan.editing.verification !== 'verified_scan' ? `<button class="btn sm primary" type="button" data-action="reverify-item" data-id="${esc(scan.editing.id)}">🔍 Re-verify Saved Proof</button>` : ''}${scan.scanning ? '<span class="small muted">Analyzing…</span>' : ''}</div>` : '';
   const common = `
     <div class="section-title">Personal notes (optional)</div>
     <div class="grid-form">
@@ -1076,7 +1076,7 @@ function detailModal(id) {
     <div class="section-title">Proof photo</div>
     ${i.source_image_url ? `<img class="proof-full" src="${esc(i.source_image_url)}" alt="Original scan proof">` : '<div class="empty">No photo attached.</div>'}
     <div class="row" style="margin-top:14px">
-      ${canEdit(i) ? `<button class="btn sm" type="button" data-action="edit" data-id="${esc(i.id)}">✎ Edit</button>${i.type === 'dino' ? `<button class="btn sm" type="button" data-action="item-deceased" data-id="${esc(i.id)}">${i.deceased ? '♻️ Mark Alive' : '💀 Mark Deceased'}</button>` : ''}<button class="btn sm" type="button" data-action="move" data-id="${esc(i.id)}">⇄ Move Server</button>` : ''}
+      ${canEdit(i) ? `<button class="btn sm" type="button" data-action="edit" data-id="${esc(i.id)}">✎ Edit</button>${i.source_image_url && i.verification !== 'verified_scan' ? `<button class="btn sm primary" type="button" data-action="reverify-item" data-id="${esc(i.id)}">🔍 Re-verify Proof</button>` : ''}${i.type === 'dino' ? `<button class="btn sm" type="button" data-action="item-deceased" data-id="${esc(i.id)}">${i.deceased ? '♻️ Mark Alive' : '💀 Mark Deceased'}</button>` : ''}<button class="btn sm" type="button" data-action="move" data-id="${esc(i.id)}">⇄ Move Server</button>` : ''}
       <button class="btn sm" type="button" data-action="share" data-id="${esc(i.id)}">🔗 Copy Share Card</button>
       <span class="spacer"></span>
       ${canDelete(i) ? `<button class="btn sm danger" type="button" data-action="delete" data-id="${esc(i.id)}">Delete</button>` : ''}
@@ -1142,6 +1142,25 @@ const actions = {
   'detail': (el, id) => detailModal(id),
   'proof': (el, id) => proofModal(id),
   'edit': (el, id) => editItem(id),
+  'reverify-item': (el, id) => {
+    const orig = el.textContent; el.disabled = true; el.textContent = '🔍 Verifying…';
+    run(async () => {
+      try {
+        const r = await api('/api/items/' + id + '/reverify', { method: 'POST', body: {} });
+        if (r.verified) {
+          toast('✅ Verified against saved proof photo!');
+          if (scan.editing && scan.editing.id === id && r.item) { scan.editing = r.item; scan.draft = { ...scan.draft, verification: r.item.verification }; }
+          await loadAll();
+          if ($('#modal-root')?.innerHTML) itemModal(id); else render();
+        } else {
+          const detail = (r.mismatches || []).map(m => `${m.field}: claimed "${m.claimed}", image shows "${m.seen}"`).join(' · ');
+          const msg = detail || r.summary || 'Could not confirm edited values against the saved proof photo.';
+          toast('Not verified — ' + msg);
+          openModal('Verification Result', `<div class="note" style="margin-bottom:12px">⚠️ <span><b>Could not verify against saved proof photo</b><br>${esc(r.summary || '')}</span></div>${(r.mismatches || []).length ? `<ul style="margin:0 0 12px 18px;padding:0;line-height:1.5">${r.mismatches.map(m => `<li><b>${esc(m.field)}</b>: claimed <code>${esc(m.claimed)}</code>, image shows <code>${esc(m.seen)}</code></li>`).join('')}</ul>` : ''}<p class="small muted">Fix the mismatched field or use <b>Edit → Re-scan with AI</b> to upload a clearer screenshot.</p><div class="row" style="margin-top:12px"><button class="btn sm primary" type="button" data-action="edit" data-id="${esc(id)}">✎ Edit / Re-scan</button><button class="btn sm ghost" type="button" data-action="close-modal">Close</button></div>`);
+        }
+      } finally { el.disabled = false; el.textContent = orig; }
+    });
+  },
   'move': (el, id) => moveModal(id),
   'move-to': (el, id) => { const i = findItem(id); const s = i && moveTargets(i)[Number(el.dataset.index)]; if (s) moveItem(id, { server_name:s.server_name, map:s.map }); },
   'move-new': (el, id) => { const i = findItem(id); const name = $('#mv-name').value.trim(); if (!i || (!name && i.server_mode !== 'single_player')) { toast('Enter a server name'); return; } moveItem(id, { server_name: name, map: $('#mv-map').value }); },
