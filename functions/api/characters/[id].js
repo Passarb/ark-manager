@@ -1,5 +1,5 @@
 import { requireAuth, json, fail, readJson, now, deleteImageIfUnused } from '../_helpers.js';
-import { str, MAPS, cleanMap, MODES, clusterFor, sameCluster, serverNameFor, cleanBosses, cleanNotes, cleanTekgrams, cleanChibi, cleanSampleId, toCharacter, CHAR_SELECT, resolveCharacterTribe, checkImplantImage, CHAR_MOVE_ERROR } from '../_characters.js';
+import { str, MAPS, cleanMap, MODES, clusterFor, sameCluster, serverNameFor, cleanBosses, cleanNotes, cleanTekgrams, cleanChibi, cleanSampleId, toCharacter, CHAR_SELECT, resolveCharacterTribe, checkImplantImage, CHAR_MOVE_ERROR, checkSampleId, isSampleIdConflict, sampleIdTakenMessage } from '../_characters.js';
 import { membershipOf } from '../tribes/_tribes.js';
 
 async function load(env, user, id) {
@@ -48,7 +48,14 @@ export async function onRequestPatch({ request, env, params }) {
     implant_image_id: row.implant_image_id || null, notes: row.notes || null,
   };
   if (b.name !== undefined) { next.name = str(b.name, 60); if (!next.name) return fail(400, 'Survivor name is required'); }
-  if (b.sample_id !== undefined) next.sample_id = cleanSampleId(b.sample_id);
+  // Survivor ID is locked once set: a blank value keeps it, a different one is refused.
+  const sampleId = b.sample_id !== undefined ? cleanSampleId(b.sample_id) : '';
+  if (sampleId && sampleId !== next.sample_id) {
+    if (next.sample_id) return fail(409, 'This character is locked to Survivor ID ' + next.sample_id + '. That implant belongs to Survivor ID ' + sampleId + ', so nothing was saved.');
+    const problem = await checkSampleId(env, user.id, sampleId, row.id);
+    if (problem) return fail(problem.status, problem.error);
+    next.sample_id = sampleId;
+  }
   if (envIn !== undefined) { if (!MODES.includes(envIn)) return fail(400, 'Unknown environment'); next.environment = envIn; }
   next.cluster_name = clusterFor(next.environment, b.cluster_name !== undefined ? b.cluster_name : row.cluster_name);
   if (b.server_name !== undefined || next.environment !== row.environment) next.server_name = serverNameFor(next.environment, b.server_name !== undefined ? b.server_name : row.server_name);
@@ -76,10 +83,15 @@ export async function onRequestPatch({ request, env, params }) {
     const t = await resolveCharacterTribe(env, user.id, next.tribe_id, next.environment, next.cluster_name);
     if (t.error) next.tribe_id = null;
   }
+  try {
   await env.DB.prepare(
     `UPDATE characters SET name=?, sample_id=?, environment=?, cluster_name=?, server_name=?, map=?, tribe_id=?, role=?, level=?, chibi_bonus=?, explorer_notes_json=?, bosses_json=?, tekgrams_json=?, implant_image_id=?, notes=?, updated_at=? WHERE id=?`
   ).bind(next.name, next.sample_id, next.environment, next.cluster_name, next.server_name, next.map, next.tribe_id, next.role, next.level, next.chibi_bonus,
     next.explorer_notes_json, next.bosses_json, next.tekgrams_json, next.implant_image_id, next.notes, now(), row.id).run();
+  } catch (e) {
+    if (isSampleIdConflict(e)) return fail(409, sampleIdTakenMessage(next.sample_id));
+    throw e;
+  }
   if (oldImage) await deleteImageIfUnused(env, oldImage);
   const updated = await env.DB.prepare(CHAR_SELECT + ' WHERE c.id = ?').bind(row.id).first();
   return json({ character: toCharacter(updated, user.id) });

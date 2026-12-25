@@ -65,4 +65,15 @@ export async function checkImplantImage(env, userId, imageId) {
 export function cleanSampleId(v) {
   return String(v || '').replace(/^sample\s*#?:?\s*/i, '').replace(/^#/, '').trim().slice(0, 32);
 }
+export const sampleIdTakenMessage = (id, ownName) => 'Survivor ID ' + id + ' is already linked to ' + (ownName ? 'your character "' + ownName + '"' : 'another character') + '. Each Survivor ID can belong to only one character.';
+
+// A Survivor ID is only accepted when one of this user's implant scans read it, and no other character holds it.
+export async function checkSampleId(env, userId, sampleId, charId = '') {
+  const scanned = await env.DB.prepare("SELECT 1 FROM scans WHERE user_id = ? AND json_extract(result_json, '$.sample_id') = ? LIMIT 1").bind(userId, sampleId).first();
+  if (!scanned) return { status: 400, error: 'Survivor ID is set from an implant scan. Scan your Survivor Implant again.' };
+  const other = await env.DB.prepare('SELECT owner_id, name FROM characters WHERE sample_id = ? AND is_sample = 0 AND id != ? LIMIT 1').bind(sampleId, charId).first();
+  return other ? { status: 409, error: sampleIdTakenMessage(sampleId, other.owner_id === userId ? other.name : '') } : null;
+}
+export const isSampleIdConflict = (e) => /UNIQUE constraint failed: characters\.sample_id/i.test(String((e && e.message) || e));
+
 export { str, MAPS, cleanMap, MODES, UNOFFICIAL, clusterFor, sameCluster, serverNameFor, cleanBosses, cleanNotes, cleanTekgrams, cleanChibi, memberships };

@@ -1,6 +1,18 @@
 {
   "releases": [
     {
+      "version": "20261225-07",
+      "date": "December 25, 2026",
+      "title": "Locked Survivor ID",
+      "highlights": [
+        "Survivor ID is now set only from an implant scan and cannot be typed or edited.",
+        "Each Survivor ID belongs to one character, and another survivor's implant can no longer overwrite a character.",
+        "If a scan cannot read \"Sample #\", you are asked for a clearer screenshot.",
+        "\"Scan New Implant\" is now \"Upload Updated Photo\".",
+        "Tidier top bar: Install sits next to the logo, and Help, Feedback and What's New are one matching group."
+      ]
+    },
+    {
       "version": "20261225-06",
       "date": "December 25, 2026",
       "title": "Verified servers, Discord channels and Help Guide",

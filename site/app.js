@@ -6,7 +6,7 @@ const ME = { owner_id:null, owner_handle:'', name:'', username:'', role:'Member'
 
 /* ---------------- Discord auth ---------------- */
 let authUser = null;
-const APP_VERSION = '20261225-06';
+const APP_VERSION = '20261225-07';
 const DISCORD_INVITE_URL = 'https://discord.gg/AykRTQhrcF';
 const AUTH_ERRORS = {
   not_allowed: "This Discord account isn't on the beta allowlist. Public sign-ups are currently closed.",
@@ -793,7 +793,8 @@ const HELP = {
   ])),
   characters: () => helpCard('Level bar', '<p class="small" style="margin:6px 0 0">Shows three levels: your <b>current</b> level, your <b>unlocked cap</b>, and the <b>game max</b> (260).</p>' + helpList([
     '<b>Re-scan Current Photo</b> reads the saved implant picture again.',
-    '<b>Scan New Implant</b> uploads a newer picture after you unlock more.',
+    '<b>Upload Updated Photo</b> adds a newer picture after you unlock more.',
+    'Your <b>Survivor ID</b> is read from the implant and locked. One ID belongs to one character, so make sure <i>Sample #</i> is sharp. If it was read wrong, delete the character and scan again.',
   ])) + helpCard('Verification badges', helpList([
     '<b>✓ Verified:</b> matches the scanned screenshot.',
     '<b>✎ User Modified:</b> changed after scanning. <b>Re-verify Proof</b> checks it against the saved screenshot.',
@@ -828,7 +829,7 @@ function renderScan() {
           <select data-scan-hint style="width:auto">${opt('','Auto-detect',scan.hint)}${opt('dino','Dino',scan.hint)}${opt('blueprint','Blueprint',scan.hint)}${opt('chibi','Chibi-Pet',scan.hint)}${opt('implant','Survivor Implant (character)',scan.hint)}${opt('server_info','Server Info (verify server)',scan.hint)}</select>
           <button class="btn success" type="button" data-action="run-scan" ${(!scan.image || scan.scanning) ? 'disabled' : ''}>✨ Scan with AI</button>
         </div>
-        ${verifying && scan.message ? `<div class="note" style="margin-top:10px">${esc(scan.message)}</div>` : ''}
+        ${scan.message ? `<div class="note" style="margin-top:10px">${esc(scan.message)}</div>` : ''}
         ${verifying ? '' : '<div class="row" style="margin-top:10px"><button class="btn sm" type="button" data-action="start-verify">🛡️ Verify Server</button><span class="small muted">Unlock its private Discord channel</span></div>'}
         <hr class="sep">
         <div class="row"><span class="small muted">Or enter stats by hand:</span><span class="spacer"></span>
@@ -971,7 +972,11 @@ async function runScan() {
     if (current.hint === 'server_info') {
       if (r.ok) { scan.draft = { ...r.draft, type:'server_info' }; scan.scanId = r.scan_id; scan.result = null; scan.message = ''; }
       else scan.message = r.message;
+    } else if (r.ok && r.item_type === 'implant' && !r.draft.sample_id) {
+      scan.message = NO_SAMPLE_ID; toast(NO_SAMPLE_ID);
     } else if (r.ok && r.item_type === 'implant') {
+      if (!data.loaded.has('characters')) await loadCharacters();
+      if (scan !== current) return;
       scan.draft = implantDraftFrom(r); scan.original = null; scan.scanId = r.scan_id; scan.manual = false;
       scan.lowConf = r.low_confidence || []; scan.warnings = r.warnings || []; scan.message = '';
     } else if (r.ok) {
@@ -1298,7 +1303,7 @@ function seenVersion() { try { return localStorage.getItem(SEEN_VERSION_KEY) || 
 function hasUnseenChanges() { const seen = seenVersion(); return !seen || seen < APP_VERSION; }
 function refreshVersionPills() {
   const unseen = hasUnseenChanges();
-  document.querySelectorAll('.version-pill').forEach((b) => {
+  document.querySelectorAll('.version-pill, #version-pill').forEach((b) => {
     b.classList.toggle('has-new', unseen);
     const tag = b.querySelector('.vn-new'); if (tag) tag.hidden = !unseen;
     b.setAttribute('aria-label', "What's New, version " + APP_VERSION + (unseen ? ' (new updates)' : ''));
@@ -1599,7 +1604,7 @@ const actions = {
       : await api('/api/characters', { method: 'POST', body: { ...charBody({ ...d, tekgrams: tek, implant_image_id: img }) } });
     scan = freshScan(); toast((targetId ? 'Updated ' : 'Saved ') + r.character.name + ' · Max cap ' + r.character.max_level_cap); go('characters');
   }),
-  'implant-edit': () => { const d = scan.draft; if (!d) return; charEdit = { ...blankCharacter(), ...clone(d), id: null, scanImage: scan.image, lowConf: scan.lowConf, warnings: scan.warnings, message: scan.message, scanning: false }; scan = freshScan(); go('characters/new'); },
+  'implant-edit': () => { const d = scan.draft; if (!d) return; const target = d.update_char_id || null; charEdit = { ...blankCharacter(), ...clone(d), id: target, scanImage: scan.image, lowConf: scan.lowConf, warnings: scan.warnings, message: scan.message, scanning: false }; scan = freshScan(); go('characters/' + (target || 'new')); },
   'char-env': (el) => { charFilters.env = el.dataset.env; render(); },
   'char-edit': (el, id) => { charEdit = null; go('characters/' + id); },
   'char-view': (el, id) => go('characters/' + id),
@@ -2061,7 +2066,7 @@ function renderCharacterEditor(id) {
   return '<div class="page-head"><div><div class="eyebrow">Character Progress</div><h1>🧬 ' + (isNew ? 'New Character' : esc(c.name)) + '</h1><p>' + (isNew ? 'Track a survivor\'s level, ascensions and Tekgrams' : 'Edit progress') + '</p></div><a class="btn" href="#characters">← Back</a></div>' +
   '<div class="panel">' +
     '<div class="section-title" style="margin-top:0">Survivor Implant</div>' +
-    '<div class="row">' + (!isNew && hasImplantPhoto ? '<button class="btn" type="button" data-action="char-implant-rescan-current"' + (c.scanning ? ' disabled' : '') + '>🔄 Re-scan Current Photo</button>' : '') + '<button class="btn" type="button" data-action="char-implant-camera"' + (c.scanning ? ' disabled' : '') + '>📷 ' + (isNew ? 'Scan Survivor Implant' : 'Scan New Implant') + '</button>' + (isNew ? '<button class="btn" type="button" data-action="char-implant-upload">🖼️ Upload Implant Photo</button>' : '') +
+    '<div class="row">' + (!isNew && hasImplantPhoto ? '<button class="btn" type="button" data-action="char-implant-rescan-current"' + (c.scanning ? ' disabled' : '') + '>🔄 Re-scan Current Photo</button>' : '') + '<button class="btn" type="button" data-action="' + (isNew ? 'char-implant-camera' : 'char-implant-upload') + '"' + (c.scanning ? ' disabled' : '') + '>📷 ' + (isNew ? 'Scan Survivor Implant' : 'Upload Updated Photo') + '</button>' + (isNew ? '<button class="btn" type="button" data-action="char-implant-upload">🖼️ Upload Implant Photo</button>' : '') +
       (c.scanning ? '<span class="small muted">Reading implant…</span>' : '') + '</div>' +
     (c.scanImage ? '<div class="preview" style="max-width:420px"><img src="' + c.scanImage + '" alt="Survivor Implant photo"><span class="pill ver-verified_scan tag">Implant photo</span></div>' : (c.implant_image_url ? '<div class="preview" style="max-width:420px"><img src="' + esc(c.implant_image_url) + '" alt="Survivor Implant photo"></div>' : '')) +
     (c.message ? '<div class="note info" style="margin-top:10px">ℹ️ <span>' + esc(c.message) + '</span></div>' : '') +
@@ -2069,7 +2074,7 @@ function renderCharacterEditor(id) {
     ((c.lowConf || []).length ? '<div class="note" style="margin-top:8px">⚠️ <span>Low confidence: ' + esc(c.lowConf.join(', ')) + ' — please double-check before saving.</span></div>' : '') +
     '<div class="section-title">Survivor</div><div class="grid-form">' +
       '<label class="f">Survivor name<input type="text" maxlength="60" value="' + esc(c.name) + '" data-char="name"></label>' +
-      '<label class="f">Survivor ID<input type="text" maxlength="32" value="' + esc(c.sample_id || '') + '" placeholder="e.g. 1234567890" data-char="sample_id"></label>' +
+      sampleIdField(c.sample_id) +
       '<label class="f">Role<select data-char="role">' + [...new Set([...p.roles, c.role])].map(r => opt(r, r, c.role)).join('') + '</select></label>' +
       '<label class="f">Level<input type="number" min="1" value="' + esc(c.level) + '" data-char="level"></label>' +
       '<label class="f">Environment<select data-char="environment">' + Object.entries(MODES).map(([k, v]) => opt(k, v, c.environment)).join('') + '</select></label>' +
@@ -2116,10 +2121,18 @@ async function saveCharacter() {
     go('characters');
   });
 }
-// Applies an implant scan result to the editor (confirm before save).
+const NO_SAMPLE_ID = 'Could not read the Survivor ID. Take a clearer implant screenshot showing "Sample #: ..." at the top of the tooltip, then scan again.';
+const sampleIdField = (v) => '<label class="f"><span>Survivor ID <span class="pill locked">🔒 Set from implant scan</span></span><input type="text" class="locked-input" readonly value="' + esc(v || '') + '" placeholder="Scan your implant"></label>';
+// Applies an implant scan result to the editor (confirm before save). Returns false when nothing was applied.
 function applyImplant(c, r) {
   if (r.ok && r.item_type === 'implant') {
     const d = r.draft;
+    if (!d.sample_id) { c.message = NO_SAMPLE_ID; return false; }
+    const saved = c.id && findChar(c.id);
+    if (saved && saved.sample_id && d.sample_id !== saved.sample_id) {
+      c.message = 'That implant is Survivor ID ' + d.sample_id + ', but this character is locked to ' + saved.sample_id + '. Nothing was changed.';
+      return false;
+    }
     if (d.survivor_name) c.name = d.survivor_name;
     if (d.sample_id) c.sample_id = d.sample_id;
     if (d.level) c.level = d.level;
@@ -2133,9 +2146,11 @@ function applyImplant(c, r) {
     if (d.chibi_bonus) c.chibi_bonus = Math.max(c.chibi_bonus || 0, d.chibi_bonus);
     c.explorer_notes = { ...(c.explorer_notes || {}), ...(d.explorer_notes || {}) };
     c.lowConf = r.low_confidence || []; c.warnings = r.warnings || []; c.message = 'Implant read — bosses & Tekgrams merged (existing higher clears preserved). Review and save.';
+    return true;
   } else if (r.ok) {
     c.message = 'That picture looks like a ' + r.item_type + ' screen, not a Survivor Implant.';
   } else c.message = r.message;
+  return false;
 }
 let implantTarget = null; // 'editor' | 'scan'
 async function handleImplantFile(file) {
@@ -2147,10 +2162,12 @@ async function handleImplantFile(file) {
       render(); await runScan(); return;
     }
     if (!charEdit) return;
-    charEdit.scanImage = image; charEdit.scanning = true; charEdit.implant_image_id = null; render();
+    const c = charEdit, prev = { scanImage: c.scanImage, implant_image_id: c.implant_image_id };
+    c.scanImage = image; c.scanning = true; c.implant_image_id = null; render();
     const r = await api('/api/scan', { method: 'POST', body: { dataUrl: image, hint: 'implant' } });
-    applyImplant(charEdit, r);
-    charEdit.scanning = false; render();
+    // A rejected picture is not attached to the character.
+    if (!applyImplant(c, r) && (r.item_type === 'implant' || c.id)) { Object.assign(c, prev); toast(c.message); }
+    c.scanning = false; render();
   } catch (e) { if (charEdit) charEdit.scanning = false; toast(e.message); render(); }
 }
 function blobToDataUrl(blob) {
@@ -2175,7 +2192,7 @@ function implantChangeSummary(before, c) {
 // Re-runs the AI implant scan on the photo already attached to this character (no upload needed).
 async function rescanCurrentImplant() {
   const c = charEdit; if (!c || c.scanning) return;
-  if (!c.scanImage && !c.implant_image_url && !c.implant_image_id) { toast('No saved implant photo to re-scan — use Scan New Implant'); return; }
+  if (!c.scanImage && !c.implant_image_url && !c.implant_image_id) { toast('No saved implant photo to re-scan — use Upload Updated Photo'); return; }
   c.scanning = true; c.message = ''; render();
   try {
     let image = c.scanImage;
@@ -2187,9 +2204,9 @@ async function rescanCurrentImplant() {
     }
     const before = clone({ sample_id: c.sample_id || '', level: c.level, name: c.name, bosses: c.bosses || {}, chibi_bonus: c.chibi_bonus || 0, explorer_notes: c.explorer_notes || {}, tekgrams: c.tekgrams || [] });
     const r = await api('/api/scan', { method: 'POST', body: { dataUrl: image, hint: 'implant' } });
-    applyImplant(c, r);
+    const applied = applyImplant(c, r);
     c.scanning = false;
-    if (r.ok && r.item_type === 'implant') {
+    if (applied) {
       const changes = implantChangeSummary(before, c);
       const summary = changes.length ? changes.join(' · ') : 'No changes from the saved values';
       c.message = 'Re-scanned the current implant photo — ' + summary + '. Bosses & Tekgrams merged (existing higher clears preserved). Review and click Save changes.';
@@ -2207,9 +2224,9 @@ function implantConfirmCard() {
     scan.warnings.map(w => '<div class="note" style="margin-top:8px">⚠️ <span>' + esc(w) + '</span></div>').join('') +
     (scan.lowConf.length ? '<div class="note" style="margin-top:8px">⚠️ <span>Low confidence: ' + esc(scan.lowConf.join(', ')) + ' — please double-check.</span></div>' : '') +
     (scan.image ? '<div class="preview" style="max-width:420px"><img src="' + scan.image + '" alt="Survivor Implant photo"></div>' : '') +
-    ((data.characters || []).filter(c => c.mine).length ? '<div style="margin-top:10px"><label class="f">Save as<select data-implant="update_char_id">' + opt('', '＋ Create new character', d.update_char_id || '') + (data.characters || []).filter(c => c.mine).map(c => opt(c.id, '🔄 Update existing: ' + c.name + (c.sample_id ? ' · #' + c.sample_id : '') + ' (Lv. ' + c.level + ')', d.update_char_id || '')).join('') + '</select></label></div>' : '') +
+    ((data.characters || []).filter(c => c.mine).length ? '<div style="margin-top:10px"><label class="f">Save as<select data-implant="update_char_id">' + opt('', '＋ Create new character', d.update_char_id || '') + (data.characters || []).filter(c => c.mine && (!c.sample_id || !d.sample_id || c.sample_id === d.sample_id)).map(c => opt(c.id, '🔄 Update existing: ' + c.name + (c.sample_id ? ' · #' + c.sample_id : '') + ' (Lv. ' + c.level + ')', d.update_char_id || '')).join('') + '</select></label></div>' : '') +
     '<div class="grid-form" style="margin-top:10px"><label class="f">Survivor name<input type="text" maxlength="60" value="' + esc(d.name) + '" data-implant="name"></label>' +
-    '<label class="f">Survivor ID<input type="text" maxlength="32" value="' + esc(d.sample_id || '') + '" placeholder="e.g. 1234567890" data-implant="sample_id"></label>' +
+    sampleIdField(d.sample_id) +
     '<label class="f">Level<input type="number" min="1" value="' + esc(d.level) + '" data-implant="level"></label>' +
     '<label class="f">Role<select data-implant="role">' + p.roles.map(r => opt(r, r, d.role)).join('') + '</select></label>' +
     '<label class="f">Environment<select data-implant="environment">' + Object.entries(MODES).map(([k, v]) => opt(k, v, env)).join('') + '</select></label>' +
@@ -2228,7 +2245,7 @@ function implantDraftFrom(r) {
   const sid = String(d.sample_id || '').trim().toLowerCase();
   const mineChars = (data.characters || []).filter(c => c.mine);
   const match = (sid ? mineChars.find(c => String(c.sample_id || '').trim().toLowerCase() === sid) : null)
-    || (d.survivor_name ? mineChars.find(c => c.name.trim().toLowerCase() === d.survivor_name.trim().toLowerCase()) : null);
+    || (d.survivor_name ? mineChars.find(c => !c.sample_id && c.name.trim().toLowerCase() === d.survivor_name.trim().toLowerCase()) : null);
   const rank = prog().diff_rank || { none:0, gamma:1, beta:2, alpha:3 };
   const bosses = { ...(match ? (match.bosses || {}) : {}) };
   for (const [bk, bv] of Object.entries(d.bosses || {})) {

@@ -408,8 +408,6 @@ img.avatar{object-fit:cover;background:var(--surface3);padding:0}
 .fb-item { padding: 12px; border: 1px solid var(--border); border-radius: 10px; background: rgba(255,255,255,.02); }
 .fb-status { padding: 4px 8px; font-size: 12px; border-radius: 8px; width: auto; }
 .pending-req .avatar.sm { width: 32px; height: 32px; border-radius: 50%; object-fit: cover; flex-shrink: 0; }
-.feedback-btn { white-space: nowrap; }
-@media (max-width: 640px) { .feedback-btn { padding: 6px 8px; font-size: 12px; } }
 
 
 /* Three-tier character level bar: current level / unlocked cap / game max */
@@ -481,57 +479,25 @@ body.signed-out .status-row,body.auth-pending .status-row{display:none!important
 .whatsnew-release li+li{margin-top:3px}
 .pill.whatsnew-latest{color:#04121a;border-color:transparent;background:linear-gradient(135deg,#22d3ee,#38bdf8)}
 
-/* What's New pill lives in the top bar, right after Feedback */
-.topbar .version-pill{flex:none;padding:6px 10px;font-size:12.5px}
-.topbar .version-pill .vn-ver{display:none}
-@media (min-width:1440px){.topbar .version-pill .vn-ver{display:inline}}
-.topbar .feedback-btn+.version-pill{margin-left:-8px}
 .status-row{justify-content:flex-end}
-@media (max-width:959px){.topbar .feedback-btn+.version-pill{margin-left:-10px}}
-@media (max-width:640px){.topbar .version-pill{padding:6px 8px;font-size:12px}.topbar .version-pill .vn-new{display:none}}
-@media (max-width:420px){.topbar{gap:8px}.topbar .version-pill .vn-label{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}}
 
 /* Keep the top bar from overflowing between the desktop-nav breakpoint and wide screens */
 @media (min-width:960px) and (max-width:1359px){
   .topbar{gap:8px}
   .topnav{gap:0}
   .topnav a{padding:8px 8px;font-size:13px}
-  .topbar .feedback-btn{padding-left:8px;padding-right:8px}
-  .topbar .version-pill{padding:6px 8px}
-  .topbar .feedback-btn+.version-pill{margin-left:-2px}
 }
 @media (max-width:480px){
   .topbar{gap:6px;padding-left:10px;padding-right:10px}
   .topbar .brand{gap:6px}
-  .topbar .feedback-btn{padding-left:7px;padding-right:7px}
-  .topbar .install-btn{padding-left:7px;padding-right:7px;font-size:12px}
 }
 @media (max-width:359px){
   .topbar .brand-text{font-size:14px}
-  .topbar .feedback-btn{font-size:0;gap:0;padding-left:8px;padding-right:8px}
-  .topbar .feedback-btn::before{content:'💬';font-size:14px}
-  .topbar .install-btn{font-size:0;gap:0}
-  .topbar .install-btn::before{content:'📲';font-size:14px}
 }
 
-/* Narrow phones: What's New becomes a compact sparkle button so Feedback, Install and the account chip all fit */
-@media (max-width:559px){
-  .topbar .version-pill .vn-label{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-  .topbar .version-pill{padding:6px 9px}
-}
-@media (min-width:960px) and (max-width:1199px){.topbar .version-pill .vn-new{display:none}}
 
 @media (min-width:960px) and (max-width:1019px){.topnav a{padding:8px 6px}.topbar .brand-text small{font-size:9.5px}}
-/* Phones that also show the Install button: drop the Feedback label and keep the speech-bubble icon */
-@media (max-width:479px){
-  .topbar:has(.install-btn:not([hidden])) .feedback-btn{font-size:0;gap:0;padding-left:8px;padding-right:8px}
-  .topbar:has(.install-btn:not([hidden])) .feedback-btn::before{content:'💬';font-size:14px}
-}
 
-@media (max-width:379px){
-  .topbar .install-btn{font-size:0;gap:0;padding-left:8px;padding-right:8px}
-  .topbar .install-btn::before{content:'📲';font-size:14px}
-}
 
 /* Server verification and Help Guide */
 .linklike{background:none;border:0;padding:0;color:var(--cyan);text-decoration:underline;font:inherit;cursor:pointer}
@@ -541,5 +507,25 @@ body.signed-out .status-row,body.auth-pending .status-row{display:none!important
 .help-tabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
 .help-body ol{margin:6px 0 0;padding-left:18px;line-height:1.55;font-size:13.5px;color:#dbe4ee}
 .help-body kbd{border:1px solid var(--border2);border-radius:6px;padding:0 5px;font-size:12px;background:var(--surface3)}
-@media (min-width:960px) and (max-width:1199px){.topbar .topbar-user .handle{display:none}.topbar .topbar-user{margin-left:auto}}
-@media (min-width:960px) and (max-width:1099px){.topbar .version-pill .vn-label{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}}
+@media (min-width:960px) and (max-width:1199px){.topbar .topbar-user .handle{display:none}}
+.locked-input{opacity:.75;cursor:not-allowed;border-style:dashed}
+.topbar .topbar-user{margin-left:0}
+/* Top bar: logo, Install, nav, then one matching Help / Feedback / What's New group and the account chip. */
+.topbar .install-btn{margin-left:-6px;flex:none}
+.topbar .toolbar{display:flex;gap:6px;flex:none;margin-left:auto}
+.topbar .tool-btn,.topbar .install-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:34px;padding:0 10px;font-size:12.5px;font-weight:700;white-space:nowrap}
+.topbar .install-btn[hidden]{display:none}
+.topbar .tool-btn{position:relative}
+.topbar .tool-btn .vn-new{position:absolute;top:-2px;right:-2px;width:9px;height:9px;border-radius:50%;background:var(--cyan);border:2px solid var(--bg)}
+.topbar .tool-btn .vn-new[hidden]{display:none}
+@media (min-width:960px){.topbar .toolbar{margin-left:0}}
+@media (max-width:699px),(min-width:960px) and (max-width:1199px){
+  .topbar .tool-btn{width:34px;padding:0;gap:0}
+  .topbar .tool-btn .tb-label{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+}
+@media (max-width:699px),(min-width:960px) and (max-width:1439px){
+  .topbar .install-btn{width:34px;padding:0;gap:0;font-size:0}
+  .topbar .install-btn::before{content:'📲';font-size:14px}
+}
+@media (max-width:420px){.topbar .toolbar{gap:4px}}
+@media (max-width:379px){.topbar .brand-text{display:none}}
