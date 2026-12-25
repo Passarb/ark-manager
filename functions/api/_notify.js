@@ -40,15 +40,21 @@ export function maskWebhookUrl(url) {
   }
 }
 
+function discordAdminWebhookUrl(env) {
+  return String((env && env.DISCORD_ADMIN_WEBHOOK_URL) || '').trim();
+}
+
 export async function getNotifyStatus(env) {
   const cfg = await getNotifyConfig(env);
+  const discordAdmin = discordAdminWebhookUrl(env);
   return {
-    configured: !!cfg.url,
+    configured: !!cfg.url || !!discordAdmin,
     url_preview: maskWebhookUrl(cfg.url),
     has_key: !!cfg.key,
     notify_on_access: cfg.notify_on_access,
     notify_on_feedback: cfg.notify_on_feedback,
     from_env: cfg.from_env,
+    discord_admin_configured: !!discordAdmin,
   };
 }
 
@@ -74,32 +80,9 @@ function formatDiscordContent(eventType, payload) {
   return `✅ **Ark Manager** test notification connected (https://arkmanager.app/#account).`;
 }
 
-export async function sendNotification(env, eventType, payload = {}) {
-  const cfg = await getNotifyConfig(env);
-  if (!cfg.url) return { ok: false, skipped: true, reason: 'not_configured' };
-  if (eventType === 'access_request' && !cfg.notify_on_access) return { ok: false, skipped: true, reason: 'disabled' };
-  if (eventType === 'feedback' && !cfg.notify_on_feedback) return { ok: false, skipped: true, reason: 'disabled' };
-
-  const headers = { 'Content-Type': 'application/json', 'User-Agent': 'ArkManager/1.0' };
-  let body;
-  if (isDiscordWebhook(cfg.url)) {
-    body = JSON.stringify({ content: formatDiscordContent(eventType, payload) });
-  } else {
-    if (cfg.key) {
-      headers['Authorization'] = `Bearer ${cfg.key}`;
-      headers['X-Automation-Key'] = cfg.key;
-    }
-    body = JSON.stringify({
-      event: eventType,
-      app: 'Ark Manager',
-      url: 'https://arkmanager.app/#account',
-      timestamp: now(),
-      ...payload,
-    });
-  }
-
+async function postJson(url, headers, body) {
   try {
-    const res = await fetch(cfg.url, {
+    const res = await fetch(url, {
       method: 'POST',
       headers,
       body,
@@ -116,4 +99,83 @@ export async function sendNotification(env, eventType, payload = {}) {
     console.error('notify webhook error', msg);
     return { ok: false, error: msg };
   }
+}
+
+function discordAdminPayload(eventType, payload) {
+  const content = formatDiscordContent(eventType, payload);
+  let title = 'Ark Manager alert';
+  let color = 0x35d0ba;
+  if (eventType === 'access_request') {
+    title = 'Login approval request';
+    color = 0xf59e0b;
+  } else if (eventType === 'feedback') {
+    title = payload.kind === 'bug' ? 'Bug report' : 'Suggestion';
+    color = payload.kind === 'bug' ? 0xef4444 : 0x3b82f6;
+  } else if (eventType === 'test') {
+    title = 'Test alert';
+  }
+  return {
+    content,
+    embeds: [{
+      title,
+      description: 'Mirrored to #admin-alerts. Review in Account: https://arkmanager.app/#account',
+      color,
+    }],
+  };
+}
+
+export async function sendNotification(env, eventType, payload = {}) {
+  const cfg = await getNotifyConfig(env);
+  const discordUrl = discordAdminWebhookUrl(env);
+  if (eventType === 'access_request' && !cfg.notify_on_access) return { ok: false, skipped: true, reason: 'disabled' };
+  if (eventType === 'feedback' && !cfg.notify_on_feedback) return { ok: false, skipped: true, reason: 'disabled' };
+  if (!cfg.url && !discordUrl) return { ok: false, skipped: true, reason: 'not_configured' };
+
+  const results = [];
+
+  if (cfg.url) {
+    const headers = { 'Content-Type': 'application/json', 'User-Agent': 'ArkManager/1.0' };
+    let body;
+    if (isDiscordWebhook(cfg.url)) {
+      body = JSON.stringify({ content: formatDiscordContent(eventType, payload) });
+    } else {
+      if (cfg.key) {
+        headers['Authorization'] = `Bearer ${cfg.key}`;
+        headers['X-Automation-Key'] = cfg.key;
+      }
+      body = JSON.stringify({
+        event: eventType,
+        app: 'Ark Manager',
+        url: 'https://arkmanager.app/#account',
+        timestamp: now(),
+        ...payload,
+      });
+    }
+    results.push({ destination: 'primary', ...(await postJson(cfg.url, headers, body)) });
+  }
+
+  const sameAsPrimary = cfg.url && discordUrl && cfg.url.replace(/\/$/, '') === discordUrl.replace(/\/$/, '');
+  if (discordUrl && !sameAsPrimary) {
+    results.push({
+      destination: 'discord_admin',
+      ...(await postJson(
+        discordUrl,
+        { 'Content-Type': 'application/json', 'User-Agent': 'ArkManager/1.0' },
+        JSON.stringify(discordAdminPayload(eventType, payload)),
+      )),
+    });
+  }
+
+  const attempted = results.length;
+  const succeeded = results.filter((r) => r.ok).length;
+  if (succeeded === attempted && attempted > 0) {
+    return { ok: true, status: results[0].status, destinations: results.map((r) => ({ destination: r.destination, ok: r.ok, status: r.status })) };
+  }
+  const failed = results.find((r) => !r.ok) || {};
+  return {
+    ok: false,
+    status: failed.status,
+    error: failed.error || 'notification failed',
+    destinations: results.map((r) => ({ destination: r.destination, ok: !!r.ok, status: r.status })),
+  };
 }

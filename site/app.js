@@ -6,7 +6,7 @@ const ME = { owner_id:null, owner_handle:'', name:'', username:'', role:'Member'
 
 /* ---------------- Discord auth ---------------- */
 let authUser = null;
-const APP_VERSION = '20261225-02';
+const APP_VERSION = '20261225-03';
 const DISCORD_INVITE_URL = 'https://discord.gg/AykRTQhrcF';
 const AUTH_ERRORS = {
   not_allowed: "This Discord account isn't on the beta allowlist. Public sign-ups are currently closed.",
@@ -1052,6 +1052,7 @@ function notifyCard() {
       ${n.configured ? '<span class="pill ver-verified_scan">✓ Connected</span>' : '<span class="pill">Not configured</span>'}
     </div>
     <p class="small muted" style="margin:6px 0 10px">Get pinged in Grok Bot (or a Discord webhook) whenever someone requests access or submits feedback.</p>
+    ${n.discord_admin_configured ? '<p class="small" style="margin:0 0 10px"><span class="pill ver-verified_scan">✓ Discord #admin-alerts connected</span></p>' : ''}
     <label class="f">Webhook URL<input type="url" id="notify-url" maxlength="500" placeholder="${esc(n.url_preview || 'https://api2.cursor.sh/automations/webhook/...')}" autocomplete="off"></label>
     <label class="f">Webhook Key <span class="small muted">(for Grok Bot webhooks; leave blank for Discord)</span><input type="password" id="notify-key" maxlength="500" placeholder="${n.has_key ? 'Saved — leave blank to keep current key' : 'Paste sender key from Grok Bot routine'}" autocomplete="new-password"></label>
     <div class="row" style="gap:16px;margin:8px 0">
@@ -1060,7 +1061,7 @@ function notifyCard() {
     </div>
     <div class="row" style="margin-top:8px">
       <button class="btn primary sm" type="button" data-action="notify-save">Save Alert Settings</button>
-      ${n.configured ? '<button class="btn sm" type="button" data-action="notify-test">🔔 Send Test Alert</button>' : ''}
+      ${(n.configured || n.discord_admin_configured) ? '<button class="btn sm" type="button" data-action="notify-test">🔔 Send Test Alert</button>' : ''}
     </div>
   </div>`;
 }
