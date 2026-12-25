@@ -1,5 +1,6 @@
 import { getSessionUser, getPendingUser, OWNER_ID } from './_session.js';
 import { readJson, fail } from '../_helpers.js';
+import { getAiQuotaStatus } from '../_ai_quota.js';
 
 export async function onRequestGet({ request, env }) {
   const headers = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' };
@@ -11,7 +12,8 @@ export async function onRequestGet({ request, env }) {
       defaultPublic = !!(row && row.default_public);
     } catch {}
     const user = { id: s.id, username: s.username, displayName: s.displayName, avatarUrl: s.avatarUrl, role: s.id === OWNER_ID ? 'owner' : 'member', isOwner: s.id === OWNER_ID, default_public: defaultPublic };
-    return new Response(JSON.stringify({ authenticated: true, user }), { status: 200, headers });
+    const ai_quota = await getAiQuotaStatus(env);
+    return new Response(JSON.stringify({ authenticated: true, user, ai_quota }), { status: 200, headers });
   }
   const p = await getPendingUser(request, env);
   if (p) {

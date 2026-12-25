@@ -1,6 +1,16 @@
 {
   "releases": [
     {
+      "version": "20261225-15",
+      "date": "December 25, 2026",
+      "title": "Notice when AI scanning hits the daily limit",
+      "highlights": [
+        "When the free daily AI scan limit is reached, Ark Manager pauses AI screenshot scanning until the limit resets at midnight UTC and shows an amber notice with the reset time in your own time zone.",
+        "While paused, Scan with AI, Re-scan, Survivor Implant scans, Server Info verification and Watch Folder auto-scan are paused. Watch Folder captures stay queued.",
+        "Adding and editing items by hand, the Vault, Servers, Characters, Leaderboards and Showcase keep working, and the notice has a + Add manually button."
+      ]
+    },
+    {
       "version": "20261225-14",
       "date": "December 25, 2026",
       "title": "Duplicate warnings on Scan, fairer leaderboards",

@@ -4,9 +4,43 @@
 
 const ME = { owner_id:null, owner_handle:'', name:'', username:'', role:'Member', isOwner:false, avatarUrl:null };
 
+/* ---------------- AI daily-cap pause (v20261225-15) ---------------- */
+// The server pauses Workers AI screenshot scanning until 00:00 UTC when the free daily limit is hit.
+let aiQuota = { paused: false };
+let aiQuotaTimer = null;
+const aiPaused = () => !!(aiQuota && aiQuota.paused && (!aiQuota.resets_at || Date.parse(aiQuota.resets_at) > Date.now()));
+function aiResetLabel(iso) {
+  const d = new Date(iso);
+  if (!iso || Number.isNaN(d.getTime())) return 'the daily reset';
+  try { return new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }).format(d); } catch { return d.toLocaleTimeString(); }
+}
+function setAiQuota(q) {
+  const before = aiPaused();
+  aiQuota = q && typeof q === 'object' ? q : { paused: false };
+  if (aiQuotaTimer) { clearTimeout(aiQuotaTimer); aiQuotaTimer = null; }
+  if (aiPaused()) {
+    const ms = Date.parse(aiQuota.resets_at) - Date.now();
+    if (Number.isFinite(ms) && ms > 0) aiQuotaTimer = setTimeout(() => { aiQuotaTimer = null; refreshAiQuota(); }, Math.min(ms + 5000, 2147483000));
+  }
+  return before !== aiPaused();
+}
+async function refreshAiQuota() {
+  const me = await fetchMe();
+  if (!me || !me.authenticated) return;
+  if (setAiQuota(me.ai_quota) && authUser) { render(); if (!aiPaused()) maybeAutoScanQueue(); }
+}
+function aiQuotaBanner(opts = {}) {
+  if (!aiPaused()) return '';
+  return '<div class="ai-quota-banner" role="status" data-ai-quota-banner><span class="ai-quota-icon" aria-hidden="true">⏸️</span>' +
+    '<div class="ai-quota-text"><b>AI screenshot scanning is temporarily paused</b> — our free daily scan limit was reached and resets at <b>' + esc(aiResetLabel(aiQuota.resets_at)) + '</b>. ' +
+    (opts.note || 'You can still add or edit items manually in the meantime.') + '</div>' +
+    (opts.manual === false ? '' : '<button class="btn sm" type="button" data-action="ai-quota-manual">+ Add manually</button>') + '</div>';
+}
+const aiOff = () => aiPaused() ? ' disabled aria-disabled="true" title="AI scanning is paused until the daily limit resets"' : '';
+
 /* ---------------- Discord auth ---------------- */
 let authUser = null;
-const APP_VERSION = '20261225-14';
+const APP_VERSION = '20261225-15';
 const DISCORD_INVITE_URL = 'https://discord.gg/AykRTQhrcF';
 const AUTH_ERRORS = {
   not_allowed: "This Discord account isn't on the beta allowlist. Public sign-ups are currently closed.",
@@ -139,7 +173,7 @@ async function boot() {
   const errKey = params.get('auth_error');
   if (errKey) { params.delete('auth_error'); const q = params.toString(); history.replaceState(null, '', location.pathname + (q ? '?' + q : '') + location.hash); }
   const me = await fetchMe();
-  if (me && me.authenticated && me.user && me.user.id) { adoptUser(me.user); showApp(); }
+  if (me && me.authenticated && me.user && me.user.id) { setAiQuota(me.ai_quota); adoptUser(me.user); showApp(); }
   else if (me && !me.authenticated && me.pendingApproval && me.pendingUser && me.pendingUser.id) showPending(me.pendingUser);
   else showSignIn(errKey);
 }
@@ -214,9 +248,9 @@ async function api(path, { method = 'GET', body, signal } = {}) {
     const res = await fetch(path, { method, credentials:'same-origin', cache:'no-store', signal, headers: body ? { 'Content-Type':'application/json', accept:'application/json' } : { accept:'application/json' }, body: body ? JSON.stringify(body) : undefined });
     const out = await res.json().catch(() => null);
     if (res.status === 401) { data = emptyData(); showSignIn(null); throw new Error('Please sign in again'); }
-    if (!res.ok || !out) throw new Error((out && out.error) || 'Request failed (' + res.status + ')');
+    if (!res.ok || !out) { const err = new Error((out && out.error) || 'Request failed (' + res.status + ')'); err.status = res.status; err.code = out && out.code; err.data = out; throw err; }
     return out;
-  } catch (e) { failed = true; throw e; }
+  } catch (e) { failed = e.code !== 'ai_quota_exhausted'; throw e; }
   finally { pending--; if (failed) setStatus('Could not sync', 'err'); else if (!pending) setStatus('Synced to your account'); }
 }
 const run = async (fn) => { try { await fn(); } catch (e) { console.warn(e); toast(e.message || 'Something went wrong'); } };
@@ -279,7 +313,7 @@ const loadTribe = async () => {
 };
 const loaders = {
   vault: async () => { await Promise.all([loadSolo(), loadChibis()]); await loadTribe(); },
-  scan: async () => { const [, info] = await Promise.all([loadSolo(), loadTribe(), api('/api/scan'), data.progression ? null : api('/api/progression').then(p => { data.progression = p; }), loadChibis()]); data.scanInfo = info; },
+  scan: async () => { const [, info] = await Promise.all([loadSolo(), loadTribe(), api('/api/scan'), data.progression ? null : api('/api/progression').then(p => { data.progression = p; }), loadChibis()]); data.scanInfo = info; if (info && info.ai_quota) setAiQuota(info.ai_quota); },
   showcase: async () => { const [r] = await Promise.all([api('/api/showcase'), loadSolo()]); data.showcase = r.items; },
   leaderboards: async () => {
     const q = new URLSearchParams({ mode: prefs.lbTab, item_type: prefs.lbType, subject: prefs.lbSubject || '', stat: prefs.lbStat || '' });
@@ -291,7 +325,7 @@ const loaders = {
   account: async () => {
     await loadSolo(); await loadTribe();
     const [admin, info, fb] = await Promise.all([ME.isOwner ? api('/api/admin/allowlist') : null, api('/api/scan'), api('/api/feedback'), loadVerified()]);
-    data.admin = admin; data.scanInfo = info; data.feedback = (fb && fb.items) || [];
+    data.admin = admin; data.scanInfo = info; if (info && info.ai_quota) setAiQuota(info.ai_quota); data.feedback = (fb && fb.items) || [];
   },
 };
 async function refresh() {
@@ -799,8 +833,8 @@ const removeVerified = (key) => {
 };
 function verifiedServersCard() {
   const list = data.verified || [];
-  return `<div class="panel" style="margin-top:16px">
-    <div class="row"><div class="section-title" style="margin:0">🛡️ Verified Servers &amp; Discord Channels <span class="faint">(${list.length})</span></div><span class="spacer"></span><button class="btn sm primary" type="button" data-action="start-verify">🛡️ Verify Server</button></div>
+  return aiQuotaBanner({ note: 'Server Info verification uses AI scanning.', manual: false }) + `<div class="panel" style="margin-top:16px">
+    <div class="row"><div class="section-title" style="margin:0">🛡️ Verified Servers &amp; Discord Channels <span class="faint">(${list.length})</span></div><span class="spacer"></span><button class="btn sm primary" type="button" data-action="start-verify"${aiPaused() ? ' disabled title="AI scanning is paused until the daily limit resets"' : ''}>🛡️ Verify Server</button></div>
     <p class="small muted" style="margin:6px 0 10px">Scan the in-game Server Info box to unlock that server's private Discord channel. <button type="button" class="linklike" data-action="open-help" data-tab="discord">How it works</button></p>
     ${list.length ? `<div class="members">${list.map(v => `<div class="member verified-server">
       <div style="min-width:0;flex:1"><b>${esc(v.server_name)}</b>
@@ -1022,6 +1056,7 @@ function removeQueued(id) {
 async function scanQueued(id, { auto = false } = {}) {
   const q = watch.queue.find(x => x.id === id);
   if (!q) return;
+  if (aiPaused()) { if (!auto) toast('AI scanning is paused until the daily limit resets — ' + q.name + ' stays in the queue'); return; }
   if (scan.scanning || scan.saving) { if (!auto) toast('Wait for the current scan to finish'); return; }
   if (!auto && scan.draft && !confirm('Replace the unsaved scan you are reviewing with ' + q.name + '?')) return;
   removeQueued(id);
@@ -1036,6 +1071,7 @@ async function scanQueued(id, { auto = false } = {}) {
 }
 
 function maybeAutoScanQueue() {
+  if (aiPaused()) return; // keep captures queued until AI scanning resumes
   if (!watch.autoScan || !watch.queue.length || !authUser) return;
   if (!scanIdle()) return;
   scanQueued(watch.queue[0].id, { auto: true });
@@ -1094,11 +1130,11 @@ function watchQueueHtml() {
   return '<div class="watch-queue" id="watch-queue">' +
     '<div class="watch-queue-head"><b>📥 New Captures Queue</b><span class="pill neutral">' + watch.queue.length + '</span><span class="spacer"></span>' +
     '<button class="btn sm ghost" type="button" data-action="watch-clear">Clear queue</button></div>' +
-    (watch.autoScan && !scanIdle() ? '<p class="small muted watch-wait">Auto-scan is on. The next capture scans once you save or clear the current one.</p>' : '') +
+    (aiPaused() ? '<p class="small muted watch-wait">AI scanning is paused until the daily limit resets at ' + esc(aiResetLabel(aiQuota.resets_at)) + '. New captures stay in this queue and can be scanned after the reset.</p>' : watch.autoScan && !scanIdle() ? '<p class="small muted watch-wait">Auto-scan is on. The next capture scans once you save or clear the current one.</p>' : '') +
     '<ul class="watch-list">' + watch.queue.map(q => '<li class="watch-item" data-watch-id="' + esc(q.id) + '">' +
       (q.url ? '<img class="watch-thumb" src="' + esc(q.url) + '" alt="">' : '<span class="watch-thumb"></span>') +
       '<div class="watch-meta"><div class="watch-name" title="' + esc(q.name) + '">' + esc(q.name) + '</div><div class="small faint">' + esc(watchTime(q.lastModified)) + '</div></div>' +
-      '<div class="watch-actions"><button class="btn sm success" type="button" data-action="watch-scan" data-id="' + esc(q.id) + '"' + (busy ? ' disabled' : '') + '>✨ Scan</button>' +
+      '<div class="watch-actions"><button class="btn sm success" type="button" data-action="watch-scan" data-id="' + esc(q.id) + '"' + (busy || aiPaused() ? ' disabled' : '') + '>✨ Scan</button>' +
       '<button class="btn sm ghost" type="button" data-action="watch-dismiss" data-id="' + esc(q.id) + '" aria-label="Dismiss ' + esc(q.name) + '">Dismiss</button></div>' +
     '</li>').join('') + '</ul></div>';
 }
@@ -1135,7 +1171,7 @@ function watchFolderHtml() {
     (watch.error ? '<div class="note" style="margin:8px 0 0">⚠️ <span>' + esc(watch.error) + '</span></div>' : '') +
     '<div class="watch-opts">' +
       '<label class="watch-opt" title="Matches filenames containing &quot;ARK&quot; (great for Xbox Game Bar Captures). Leave off for Steam screenshots, which are named by date."><input type="checkbox" data-watch-opt="arkOnly"' + (watch.arkOnly ? ' checked' : '') + '> <span>ARK filenames only</span><small>Matches filenames containing "ARK" (great for Xbox Game Bar Captures)</small></label>' +
-      '<label class="watch-opt" title="When off, new screenshots wait in the queue for a 1-click Scan, so nothing uses a scan until you choose."><input type="checkbox" data-watch-opt="autoScan"' + (watch.autoScan ? ' checked' : '') + '> <span>Auto-scan new images</span><small>' + (watch.autoScan ? 'New captures scan automatically when the Scan tab is idle' : 'Off: new captures wait in the queue for 1-click Scan') + '</small></label>' +
+      '<label class="watch-opt" title="When off, new screenshots wait in the queue for a 1-click Scan, so nothing uses a scan until you choose."><input type="checkbox" data-watch-opt="autoScan"' + (watch.autoScan ? ' checked' : '') + (aiPaused() ? ' disabled' : '') + '> <span>Auto-scan new images</span><small>' + (aiPaused() ? 'Paused until the daily AI limit resets at ' + esc(aiResetLabel(aiQuota.resets_at)) + '; captures stay queued' : watch.autoScan ? 'New captures scan automatically when the Scan tab is idle' : 'Off: new captures wait in the queue for 1-click Scan') + '</small></label>' +
     '</div>' +
     ((watch.active || watch.starting) ? '<p class="small faint watch-hint">Screenshots already in the folder are ignored. Keep this Ark Manager tab or app window open while you play.</p>' : '') +
     watchQueueHtml() +
@@ -1187,17 +1223,17 @@ function renderScan() {
         ${scan.image || scan.failed || scan.message ? `<div class="row scan-escape" style="margin-top:10px">${scanClearBtn()}<span class="small muted">${scan.scanning ? 'Taking too long? Cancel and pick another screenshot.' : 'Clear this picture to start over or scan the next queued capture.'}</span></div>` : ''}
         <div class="row" style="margin-top:12px">
           <select data-scan-hint style="width:auto">${opt('','Auto-detect',scan.hint)}${opt('dino','Dino',scan.hint)}${opt('blueprint','Blueprint',scan.hint)}${opt('chibi','Chibi-Pet',scan.hint)}${opt('implant','Survivor Implant (character)',scan.hint)}${opt('server_info','Server Info (verify server)',scan.hint)}</select>
-          <button class="btn success" type="button" data-action="run-scan" ${(!scan.image || scan.scanning) ? 'disabled' : ''}>✨ Scan with AI</button>
+          <button class="btn success" type="button" data-action="run-scan" ${(!scan.image || scan.scanning || aiPaused()) ? 'disabled' : ''}>${aiPaused() ? '⏸️ AI Scan Paused' : '✨ Scan with AI'}</button>
         </div>
         ${scan.message ? `<div class="note ${scan.failed ? 'scan-failed' : ''}" style="margin-top:10px">${scan.failed ? '⚠️ ' : ''}<span>${esc(scan.message)}</span></div>` : ''}
-        ${scan.failed && scan.image && scan.hint !== 'server_info' ? `<div class="row" style="margin-top:8px"><button class="btn sm" type="button" data-action="retry-server-info" ${scan.scanning ? 'disabled' : ''}>🛡️ Try as Server Info</button><span class="small muted">Reads the pause-menu (Esc) SERVER INFO panel</span></div>` : ''}
-        ${verifying ? '' : '<div class="row" style="margin-top:10px"><button class="btn sm" type="button" data-action="start-verify">🛡️ Verify Server</button><span class="small muted">Unlock its private Discord channel</span></div>'}
+        ${scan.failed && scan.image && scan.hint !== 'server_info' ? `<div class="row" style="margin-top:8px"><button class="btn sm" type="button" data-action="retry-server-info" ${scan.scanning || aiPaused() ? 'disabled' : ''}>🛡️ Try as Server Info</button><span class="small muted">Reads the pause-menu (Esc) SERVER INFO panel</span></div>` : ''}
+        ${verifying ? '' : '<div class="row" style="margin-top:10px"><button class="btn sm" type="button" data-action="start-verify"' + (aiPaused() ? ' disabled' : '') + '>🛡️ Verify Server</button><span class="small muted">Unlock its private Discord channel</span></div>'}
         <hr class="sep">
         <div class="row"><span class="small muted">Or enter stats by hand:</span><span class="spacer"></span>
           <button class="btn sm" type="button" data-action="manual" data-type="dino">✍️ Manual Dino</button>
           <button class="btn sm" type="button" data-action="manual" data-type="blueprint">✍️ Manual Blueprint</button>
           <button class="btn sm" type="button" data-action="manual" data-type="chibi">✍️ Manual Chibi</button>
-          <button class="btn sm" type="button" data-action="new-character-implant">🧬 Scan Survivor Implant</button></div>
+          <button class="btn sm" type="button" data-action="new-character-implant"${aiOff()}>🧬 Scan Survivor Implant</button></div>
       </div>
       <div class="panel">
         <div class="section-title" style="margin-top:0">How verification works</div>
@@ -1209,7 +1245,7 @@ function renderScan() {
       </div>
     </div>`;
   }
-  return `<div class="page-head"><div><div class="eyebrow">${scan.editing ? 'Edit Item' : 'Scan / Add Item'}</div><h1>${scan.editing ? 'Edit stats' : 'Scan a Dino, Blueprint, Chibi, Survivor Implant or Server Info'}</h1><p>Confirm &amp; edit before saving</p></div>${helpButton('start')}</div>
+  return aiQuotaBanner() + `<div class="page-head"><div><div class="eyebrow">${scan.editing ? 'Edit Item' : 'Scan / Add Item'}</div><h1>${scan.editing ? 'Edit stats' : 'Scan a Dino, Blueprint, Chibi, Survivor Implant or Server Info'}</h1><p>Confirm &amp; edit before saving</p></div>${helpButton('start')}</div>
   ${scan.editing || verifying ? '' : activeServerBar()}${watchFolderHtml()}${body}`;
 }
 
@@ -1363,7 +1399,7 @@ async function updateExisting(id) {
 
 function confirmCard() {
   const d = scan.draft; const isDino = d.type === 'dino'; const isChibi = d.type === 'chibi'; const own = !scan.editing || isMine(scan.editing);
-  const rescanBar = scan.editing ? `<div class="note info" style="margin-bottom:12px;align-items:center;flex-wrap:wrap;gap:8px"><span>🔄 <b>Re-scan with AI</b> — upload a clearer screenshot to re-read stats &amp; refresh scan proof (keeps your server, tribe &amp; notes).</span><span class="spacer"></span><button class="btn sm" type="button" data-action="camera" ${scan.scanning ? 'disabled' : ''}>📷 Re-scan Photo</button><button class="btn sm" type="button" data-action="upload" ${scan.scanning ? 'disabled' : ''}>🖼️ Upload Screenshot</button>${scan.editing.source_image_url && scan.editing.verification !== 'verified_scan' ? `<button class="btn sm primary" type="button" data-action="reverify-item" data-id="${esc(scan.editing.id)}">🔍 Re-verify Saved Proof</button>` : ''}${scan.scanning ? '<span class="small muted">Analyzing…</span>' : ''}</div>` : '';
+  const rescanBar = scan.editing ? `<div class="note info" style="margin-bottom:12px;align-items:center;flex-wrap:wrap;gap:8px"><span>🔄 <b>Re-scan with AI</b> — upload a clearer screenshot to re-read stats &amp; refresh scan proof (keeps your server, tribe &amp; notes).</span><span class="spacer"></span><button class="btn sm" type="button" data-action="camera" ${scan.scanning || aiPaused() ? 'disabled' : ''}>📷 Re-scan Photo</button><button class="btn sm" type="button" data-action="upload" ${scan.scanning || aiPaused() ? 'disabled' : ''}>🖼️ Upload Screenshot</button>${scan.editing.source_image_url && scan.editing.verification !== 'verified_scan' ? `<button class="btn sm primary" type="button" data-action="reverify-item" data-id="${esc(scan.editing.id)}"${aiOff()}>🔍 Re-verify Saved Proof</button>` : ''}${scan.scanning ? '<span class="small muted">Analyzing…</span>' : ''}</div>` : '';
   const common = `
     <div class="section-title">Personal notes (optional)</div>
     <div class="grid-form">
@@ -1458,6 +1494,7 @@ function blankDraft(type) {
 
 async function runScan() {
   if (!scan.image || scan.scanning) return;
+  if (aiPaused()) { toast('AI scanning is paused until the daily limit resets at ' + aiResetLabel(aiQuota.resets_at) + '. You can enter the stats by hand.'); return; }
   const current = scan;
   const ctrl = new AbortController();
   scanCtrl = ctrl;
@@ -1505,7 +1542,8 @@ async function runScan() {
     }
   } catch (e) {
     if (scan !== current || ctrl.cancelled) return;
-    if (timedOut) { scan.failed = true; scan.message = 'The scan took too long and was stopped. Try again, or tap ✕ Cancel / Clear to start over.'; }
+    if (e.code === 'ai_quota_exhausted') { setAiQuota((e.data && e.data.ai_quota) || { paused: true, resets_at: e.data && e.data.resets_at }); scan.failed = false; scan.message = ''; }
+    else if (timedOut) { scan.failed = true; scan.message = 'The scan took too long and was stopped. Try again, or tap ✕ Cancel / Clear to start over.'; }
     else toast(e.name === 'AbortError' ? 'Scan cancelled' : e.message);
   } finally {
     clearTimeout(timer);
@@ -1553,11 +1591,11 @@ async function handleFile(file) {
     const image = await compressImage(file);
     if (scan.editing && scan.draft) {
       scan.image = image; scan.imageName = file.name || 'rescan.jpg'; scan.imageId = null; scan.hint = scan.editing.type;
-      render(); await runScan(); return;
+      render(); if (!aiPaused()) await runScan(); return;
     }
     scan = { ...freshScan(), hint: scan.hint, image, imageName: file.name || 'photo.jpg' };
     render();
-    if (scan.hint === 'server_info') await runScan();
+    if (scan.hint === 'server_info' && !aiPaused()) await runScan();
     else toast('Image ready — tap Scan with AI');
   } catch (e) { toast(e.message); }
 }
@@ -1925,7 +1963,7 @@ function detailModal(id) {
     <div class="section-title">Proof photo</div>
     ${i.source_image_url ? proofZoomHtml(i.source_image_url, 'Original scan proof') : '<div class="empty">No photo attached.</div>'}
     <div class="row" style="margin-top:14px">
-      ${canEdit(i) ? `<button class="btn sm" type="button" data-action="edit" data-id="${esc(i.id)}">✎ Edit</button>${i.source_image_url && i.verification !== 'verified_scan' ? `<button class="btn sm primary" type="button" data-action="reverify-item" data-id="${esc(i.id)}">🔍 Re-verify Proof</button>` : ''}${i.type === 'dino' ? `<button class="btn sm" type="button" data-action="item-deceased" data-id="${esc(i.id)}">${i.deceased ? '♻️ Mark Alive' : '💀 Mark Deceased'}</button>` : ''}<button class="btn sm" type="button" data-action="move" data-id="${esc(i.id)}">⇄ Move Server</button>` : ''}
+      ${canEdit(i) ? `<button class="btn sm" type="button" data-action="edit" data-id="${esc(i.id)}">✎ Edit</button>${i.source_image_url && i.verification !== 'verified_scan' ? `<button class="btn sm primary" type="button" data-action="reverify-item" data-id="${esc(i.id)}"${aiOff()}>🔍 Re-verify Proof</button>` : ''}${i.type === 'dino' ? `<button class="btn sm" type="button" data-action="item-deceased" data-id="${esc(i.id)}">${i.deceased ? '♻️ Mark Alive' : '💀 Mark Deceased'}</button>` : ''}<button class="btn sm" type="button" data-action="move" data-id="${esc(i.id)}">⇄ Move Server</button>` : ''}
       <button class="btn sm" type="button" data-action="share" data-id="${esc(i.id)}">🔗 Copy Share Card</button>
       <span class="spacer"></span>
       ${canDelete(i) ? `<button class="btn sm danger" type="button" data-action="delete" data-id="${esc(i.id)}">Delete</button>` : ''}
@@ -2026,7 +2064,9 @@ const actions = {
     const orig = el.textContent; el.disabled = true; el.textContent = '🔍 Verifying…';
     run(async () => {
       try {
-        const r = await api('/api/items/' + id + '/reverify', { method: 'POST', body: {} });
+        let r;
+        try { r = await api('/api/items/' + id + '/reverify', { method: 'POST', body: {} }); }
+        catch (e) { if (e.code !== 'ai_quota_exhausted') throw e; setAiQuota((e.data && e.data.ai_quota) || { paused: true, resets_at: e.data && e.data.resets_at }); closeModal(); render(); toast('AI verification is paused until the daily limit resets at ' + aiResetLabel(aiQuota.resets_at) + '.'); return; }
         if (r.verified) {
           toast('✅ Verified against saved proof photo!');
           if (scan.editing && scan.editing.id === id && r.item) { scan.editing = r.item; scan.draft = { ...scan.draft, verification: r.item.verification }; }
@@ -2083,8 +2123,9 @@ const actions = {
   'camera': () => { implantTarget = null; $('#file-camera').click(); },
   'upload': () => { implantTarget = null; $('#file-upload').click(); },
   'run-scan': () => runScan(),
+  'ai-quota-manual': () => { closeModal(); if (route.view === 'scan' && scan.editing) { toast('Edit the stats below and save — manual edits work while AI scanning is paused.'); return; } scan = { ...freshScan(), manual: true, draft: blankDraft('dino'), original: null }; if (location.hash !== '#scan') location.hash = '#scan'; render(); window.scrollTo(0, 0); },
   'retry-server-info': () => { scan.hint = 'server_info'; scan.failed = false; scan.message = ''; runScan(); },
-  'start-verify': () => { scan = { ...freshScan(), hint:'server_info' }; closeModal(); go('scan'); },
+  'start-verify': () => { if (aiPaused()) { toast('Server verification scanning is paused until the daily limit resets at ' + aiResetLabel(aiQuota.resets_at) + '.'); return; } scan = { ...freshScan(), hint:'server_info' }; closeModal(); go('scan'); },
   'verify-server': () => verifyServer(),
   'discord-sync': () => syncDiscord(),
   'remove-verified': (el, id) => removeVerified(id),
@@ -2478,7 +2519,7 @@ if ('serviceWorker' in navigator) {
     .then((reg) => { swReg = reg; })
     .catch((e) => console.warn('service worker', e));
 }
-document.addEventListener('visibilitychange', () => { if (!document.hidden) checkForUpdate(false); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { checkForUpdate(false); if (authUser) refreshAiQuota(); } });
 window.addEventListener('focus', () => checkForUpdate(false));
 setInterval(() => { if (!document.hidden) checkForUpdate(false); }, 180000);
 updateInstallButtons();
@@ -2550,7 +2591,7 @@ function serverCard(s) {
   const verify = v ? '<span class="pill ver-badge ver-verified_scan">✓ Verified</span>' + (v.channel_url
       ? '<a class="btn sm" href="' + esc(v.channel_url) + '" target="_blank" rel="noopener">Open Discord Channel &nearr;</a>'
       : '<button class="btn sm" type="button" data-action="discord-sync">🔄 Sync Discord Channel</button>')
-    : s.server_mode === 'single_player' ? '' : '<button class="btn sm primary" type="button" data-action="start-verify">🛡️ Scan Server Info to Verify</button>';
+    : s.server_mode === 'single_player' ? '' : '<button class="btn sm primary" type="button" data-action="start-verify"' + (aiPaused() ? ' disabled title="AI scanning is paused until the daily limit resets"' : '') + '>🛡️ Scan Server Info to Verify</button>';
   return '<article class="server-card"' + at + '><div class="row server-head">' +
     '<button type="button" class="btn sm ghost star" data-action="server-fav"' + at + ' aria-pressed="' + s.is_favorite + '" title="' + (s.is_favorite ? 'Remove from favorites' : 'Add to favorites') + '">' + (s.is_favorite ? '⭐' : '☆') + '</button>' +
     '<h3>' + esc(s.server_name) + '</h3></div>' +
@@ -2563,8 +2604,8 @@ function serverCard(s) {
 function renderServers() {
   const servers = (data.userServers || []).slice().sort((a, b) => (b.is_favorite - a.is_favorite) || (!!b.verified - !!a.verified) || a.server_name.localeCompare(b.server_name));
   const tribes = myTribes();
-  return '<div class="page-head"><div><div class="eyebrow">Where you play</div><h1>🖥️ Servers</h1><p>' + plural(servers.length, 'server') + ' · ' + plural(tribes.length, 'tribe') + ' · be Solo or in a different tribe on each server</p></div>' +
-    '<div class="row"><button class="btn primary" type="button" data-action="server-add">＋ Add Server</button><button class="btn" type="button" data-action="start-verify">🛡️ Verify Server</button>' + helpButton('vault') + '</div></div>' +
+  return aiQuotaBanner({ note: 'Server Info verification uses AI scanning; you can still add servers and manage tribes.', manual: false }) + '<div class="page-head"><div><div class="eyebrow">Where you play</div><h1>🖥️ Servers</h1><p>' + plural(servers.length, 'server') + ' · ' + plural(tribes.length, 'tribe') + ' · be Solo or in a different tribe on each server</p></div>' +
+    '<div class="row"><button class="btn primary" type="button" data-action="server-add">＋ Add Server</button><button class="btn" type="button" data-action="start-verify"' + (aiPaused() ? ' disabled title="AI scanning is paused until the daily limit resets"' : '') + '>🛡️ Verify Server</button>' + helpButton('vault') + '</div></div>' +
     (servers.length ? '<div class="server-grid">' + servers.map(serverCard).join('') + '</div>' : '<div class="empty"><p><b>No servers yet.</b> Add the server you play on, or scan its Server Info to verify it.</p><button class="btn primary" type="button" data-action="server-add">＋ Add Server</button></div>') +
     '<details class="my-tribes" open><summary><span class="section-title">🛡️ My Tribes (' + tribes.length + ')</span></summary>' +
     (tribes.length ? tribes.map(tribeCard).join('') : '<div class="empty">You are not in a tribe yet. Create one on a server above, or join with an invite.</div>') +
@@ -2737,8 +2778,8 @@ function renderCharacterEditor(id) {
   const maps = [...new Set(p.bosses.map(b => b.map))];
   return '<div class="page-head"><div><div class="eyebrow">Character Progress</div><h1>🧬 ' + (isNew ? 'New Character' : esc(c.name) + ' ' + platformBadge(findChar(c.id) || c)) + '</h1><p>' + (isNew ? 'Track a survivor\'s level, ascensions and Tekgrams' : 'Edit progress') + '</p></div><a class="btn" href="#characters">← Back</a></div>' +
   '<div class="panel">' +
-    '<div class="section-title" style="margin-top:0">Survivor Implant</div>' +
-    '<div class="row">' + (!isNew && hasImplantPhoto ? '<button class="btn" type="button" data-action="char-implant-rescan-current"' + (c.scanning ? ' disabled' : '') + '>🔄 Re-scan Current Photo</button>' : '') + '<button class="btn" type="button" data-action="' + (isNew ? 'char-implant-camera' : 'char-implant-upload') + '"' + (c.scanning ? ' disabled' : '') + '>📷 ' + (isNew ? 'Scan Survivor Implant' : 'Upload Updated Photo') + '</button>' + (isNew ? '<button class="btn" type="button" data-action="char-implant-upload">🖼️ Upload Implant Photo</button>' : '') +
+    '<div class="section-title" style="margin-top:0">Survivor Implant</div>' + aiQuotaBanner({ note: 'You can still enter or edit character progress by hand.', manual: false }) +
+    '<div class="row">' + (!isNew && hasImplantPhoto ? '<button class="btn" type="button" data-action="char-implant-rescan-current"' + (c.scanning || aiPaused() ? ' disabled' : '') + '>🔄 Re-scan Current Photo</button>' : '') + '<button class="btn" type="button" data-action="' + (isNew ? 'char-implant-camera' : 'char-implant-upload') + '"' + (c.scanning || aiPaused() ? ' disabled' : '') + '>📷 ' + (isNew ? 'Scan Survivor Implant' : 'Upload Updated Photo') + '</button>' + (isNew ? '<button class="btn" type="button" data-action="char-implant-upload"' + (aiPaused() ? ' disabled' : '') + '>🖼️ Upload Implant Photo</button>' : '') +
       (c.scanning ? '<span class="small muted">Reading implant…</span>' : '') + '</div>' +
     (c.scanImage ? '<div class="preview proof-preview" style="max-width:420px">' + proofZoomHtml(c.scanImage, 'Survivor Implant photo') + '<span class="pill ver-verified_scan tag">Implant photo</span></div>' : (c.implant_image_url ? '<div class="preview proof-preview" style="max-width:420px">' + proofZoomHtml(c.implant_image_url, 'Survivor Implant photo') + '</div>' : '')) +
     (c.message ? '<div class="note info" style="margin-top:10px">ℹ️ <span>' + esc(c.message) + '</span></div>' : '') +
@@ -2835,9 +2876,12 @@ async function handleImplantFile(file, target = implantTarget) {
       render(); await runScan(); return;
     }
     if (!charEdit) return;
+    if (aiPaused()) { toast('AI implant scanning is paused until the daily limit resets at ' + aiResetLabel(aiQuota.resets_at) + '. You can enter progress by hand.'); return; }
     const c = charEdit, prev = { scanImage: c.scanImage, implant_image_id: c.implant_image_id };
     c.scanImage = image; c.scanning = true; c.implant_image_id = null; render();
-    const r = await api('/api/scan', { method: 'POST', body: { dataUrl: image, hint: 'implant' } });
+    let r;
+    try { r = await api('/api/scan', { method: 'POST', body: { dataUrl: image, hint: 'implant' } }); }
+    catch (e) { if (e.code !== 'ai_quota_exhausted') throw e; setAiQuota((e.data && e.data.ai_quota) || { paused: true, resets_at: e.data && e.data.resets_at }); Object.assign(c, prev); c.scanning = false; render(); return; }
     // A rejected picture is not attached to the character.
     if (!applyImplant(c, r) && (r.item_type === 'implant' || c.id)) { Object.assign(c, prev); toast(c.message); }
     c.scanning = false; render();
@@ -2865,6 +2909,7 @@ function implantChangeSummary(before, c) {
 // Re-runs the AI implant scan on the photo already attached to this character (no upload needed).
 async function rescanCurrentImplant() {
   const c = charEdit; if (!c || c.scanning) return;
+  if (aiPaused()) { toast('AI implant scanning is paused until the daily limit resets at ' + aiResetLabel(aiQuota.resets_at) + '.'); return; }
   if (!c.scanImage && !c.implant_image_url && !c.implant_image_id) { toast('No saved implant photo to re-scan — use Upload Updated Photo'); return; }
   c.scanning = true; c.message = ''; render();
   try {
@@ -2876,7 +2921,9 @@ async function rescanCurrentImplant() {
       image = await blobToDataUrl(await res.blob());
     }
     const before = clone({ sample_id: c.sample_id || '', level: c.level, name: c.name, bosses: c.bosses || {}, chibi_bonus: c.chibi_bonus || 0, explorer_notes: c.explorer_notes || {}, tekgrams: c.tekgrams || [] });
-    const r = await api('/api/scan', { method: 'POST', body: { dataUrl: image, hint: 'implant' } });
+    let r;
+    try { r = await api('/api/scan', { method: 'POST', body: { dataUrl: image, hint: 'implant' } }); }
+    catch (e) { if (e.code !== 'ai_quota_exhausted') throw e; setAiQuota((e.data && e.data.ai_quota) || { paused: true, resets_at: e.data && e.data.resets_at }); c.scanning = false; render(); return; }
     const applied = applyImplant(c, r);
     c.scanning = false;
     if (applied) {

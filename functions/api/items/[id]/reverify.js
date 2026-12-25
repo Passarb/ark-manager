@@ -2,6 +2,7 @@ import { requireAuth, json, fail, now, toDataUrl } from '../../_helpers.js';
 import { toItem } from '../../_items.js';
 import { membershipOf } from '../../tribes/_tribes.js';
 import { provider } from '../../scan.js';
+import { getAiQuotaStatus, tripAiQuotaPause, isQuotaError, aiQuotaPausedResponse, localAiMock } from '../../_ai_quota.js';
 
 async function hitLimit(env, key, max) {
   try {
@@ -59,8 +60,12 @@ export async function onRequestPost({ request, env, params }) {
   if (await hitLimit(env, 'rl:reverify-u:' + user.id, 20)) return fail(429, 'Too many verification requests this hour — please try again shortly');
   if (await hitLimit(env, 'rl:reverify-i:' + row.id, 5)) return fail(429, 'This item reached its hourly verification retry limit — upload a clearer screenshot with Re-scan instead');
 
+  const mock = localAiMock(env, request);
+  if (mock) env = { ...env, __aiMock: mock };
   const p = provider(env);
   if (!p) return fail(503, 'AI verification is not configured on this deployment');
+  const quota = await getAiQuotaStatus(env);
+  if (quota.paused) return aiQuotaPausedResponse(quota);
 
   const meta = await env.DB.prepare('SELECT content_type FROM images WHERE id = ?').bind(row.image_id).first();
   const bytes = await env.IMAGES.get(row.image_id, 'arrayBuffer');
@@ -104,6 +109,7 @@ ${item.type === 'chibi' ? '- This is a Chibi-Pet tooltip. Rarity may be shown on
     return json({ ok: true, verified, mismatches, summary, item: toItem(updated) });
   } catch (e) {
     console.error('Reverify error', String((e && e.message) || e));
+    if (p.name === 'workers-ai' && isQuotaError(e)) return aiQuotaPausedResponse(await tripAiQuotaPause(env, (e && e.message) || e));
     return json({ ok: false, verified: false, summary: 'Verification temporarily failed — try again in a moment.' }, 502);
   }
 }

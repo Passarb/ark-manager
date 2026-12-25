@@ -640,3 +640,10 @@ body.lightbox-open{overflow:hidden}
 .dupe-note{color:var(--amber)}
 .dupe-actions,.dupe-footer{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .dupe-footer{margin-top:10px}
+
+/* v20261225-15: AI daily-cap pause notice */
+.ai-quota-banner{display:flex;gap:10px;align-items:center;flex-wrap:wrap;border:1px solid var(--amber);background:rgba(245,179,36,.12);border-radius:14px;padding:12px 14px;margin:0 0 14px;min-width:0}
+.ai-quota-icon{font-size:20px;line-height:1}
+.ai-quota-text{flex:1 1 240px;min-width:0;font-size:13.5px;line-height:1.45;color:#fde68a}
+.ai-quota-text b{color:#fcd34d}
+.ai-quota-banner .btn{flex:0 0 auto}

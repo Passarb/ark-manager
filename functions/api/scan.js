@@ -6,6 +6,7 @@ import { rarityName, findChibi } from './_chibis.js';
 import { SERVER_PROMPT, normaliseServerInfo } from './_serverinfo.js';
 import { BOSSES, DIFFICULTIES, EXPLORER_NOTE_SETS, cleanChibi, levelCap } from './_progression.js';
 import { tekPanelCrop, TEK_CROP_PROMPT, parseTekLines } from './_tekcrop.js';
+import { getAiQuotaStatus, tripAiQuotaPause, isQuotaError, aiQuotaPausedResponse, localAiMock } from './_ai_quota.js';
 
 const DAILY_LIMIT = 100;
 const XAI_DEFAULT = 'grok-4.7';
@@ -176,6 +177,9 @@ async function viaGemini(env, prompt, dataUrl) {
 }
 
 async function viaWorkersAI(env, prompt, dataUrl) {
+  const mock = env.__aiMock;
+  if (mock === 'quota') { const e = new Error('4006: AiError: you have used up your daily free allocation of 10,000 neurons. Please upgrade to Cloudflare Workers Paid plan if you would like to continue usage.'); e.code = 4006; throw e; }
+  if (mock === 'ok') return { model: 'mock', data: { type: 'dino', species: 'Rex', nickname: '', level: 150, sex: 'F', capture_source: 'inventory', final_stats: { hp: 1200, stamina: 420, oxygen: 150, food: 3000, weight: 500, melee: 312.4 }, stat_points: null, low_confidence: [], warnings: [] } };
   const models = env.CF_VISION_MODEL ? [env.CF_VISION_MODEL] : CF_MODELS;
   let last;
   for (const model of models) {
@@ -252,12 +256,18 @@ async function readImage(request) {
 export async function onRequestPost({ request, env }) {
   const { user, response } = await requireAuth(request, env);
   if (response) return response;
+  const mock = localAiMock(env, request);
+  if (mock) env = { ...env, __aiMock: mock };
   const img = await readImage(request);
   if (img.error) return fail(400, img.error);
 
   const manual = (message, extra = {}) => json({ ok: false, fallback: 'manual', mode: 'manual_fallback', message, ...extra });
   const p = provider(env);
   if (!p) return manual('AI vision is not set up yet — enter or tweak the stats below.', { configured: false });
+
+  // Daily Workers AI cap: answer straight away without calling the AI or counting a scan.
+  const quota = await getAiQuotaStatus(env);
+  if (quota.paused) return aiQuotaPausedResponse(quota);
 
   const since = new Date(Date.now() - 86400000).toISOString();
   const used = await env.DB.prepare('SELECT COUNT(*) AS n FROM scans WHERE user_id = ? AND created_at > ?').bind(user.id, since).first();
@@ -276,6 +286,7 @@ export async function onRequestPost({ request, env }) {
     out = await p.run(env, prompt, toDataUrl(img.bytes, img.contentType));
   } catch (e) {
     console.error('scan failed', p.name, String((e && e.message) || e));
+    if (p.name === 'workers-ai' && isQuotaError(e)) return aiQuotaPausedResponse(await tripAiQuotaPause(env, (e && e.message) || e));
     return manual(`${p.label} could not read that picture — try a sharper shot or enter the stats by hand.`, { configured: true, provider: p.name });
   }
   const raw = out.data && typeof out.data === 'object' ? out.data : {};
@@ -290,7 +301,7 @@ export async function onRequestPost({ request, env }) {
     let server = normaliseServerInfo({ ...raw, is_server_info: true });
     if (!server) {
       // Recognised as Server Info but not read cleanly (small text on a full-screen shot): re-read with the Server Info prompt.
-      try { server = normaliseServerInfo((await p.run(env, SERVER_PROMPT, dataUrl)).data); } catch (e) { console.error('server re-read failed', String((e && e.message) || e)); }
+      try { server = normaliseServerInfo((await p.run(env, SERVER_PROMPT, dataUrl)).data); } catch (e) { console.error('server re-read failed', String((e && e.message) || e)); if (p.name === 'workers-ai' && isQuotaError(e)) await tripAiQuotaPause(env, (e && e.message) || e); }
     }
     if (server) return serverReply(server);
     return manual('That looks like the pause-menu Server Info panel, but the server name could not be read. Try a sharper full-screen screenshot, or crop to the SERVER INFO box.', { configured: true, provider: p.name, detected: 'server_info' });
@@ -349,7 +360,7 @@ export async function onRequestPost({ request, env }) {
           if (d.level) low.delete('level');
           r.low_confidence = [...low];
         }
-      } catch (e) { console.error('tek crop read failed', String((e && e.message) || e)); }
+      } catch (e) { console.error('tek crop read failed', String((e && e.message) || e)); if (p.name === 'workers-ai' && isQuotaError(e)) await tripAiQuotaPause(env, (e && e.message) || e); }
       // A cyan-framed creature card is the Tek Binoculars view even when the re-read fails
       // (for example the vision provider is unavailable). Don't leave it labelled inventory.
       if (r.data.capture_source !== 'tek_binoculars' && (!r.data.capture_source || r.data.capture_source === 'inventory')) r.data.capture_source = 'tek_binoculars';
@@ -369,12 +380,12 @@ const NOT_RECOGNISED = 'Nothing was recognised in that picture. Auto-detect read
 
 async function serverFallback(p, env, dataUrl) {
   try { return normaliseServerInfo((await p.run(env, SERVER_PROMPT, dataUrl)).data); }
-  catch (e) { console.error('server fallback failed', String((e && e.message) || e)); return null; }
+  catch (e) { console.error('server fallback failed', String((e && e.message) || e)); if (p.name === 'workers-ai' && isQuotaError(e)) await tripAiQuotaPause(env, (e && e.message) || e); return null; }
 }
 
 export async function onRequestGet({ request, env }) {
   const { response } = await requireAuth(request, env);
   if (response) return response;
   const p = provider(env);
-  return json({ configured: !!p, provider: p ? p.name : null, label: p ? p.label : null });
+  return json({ configured: !!p, provider: p ? p.name : null, label: p ? p.label : null, ai_quota: await getAiQuotaStatus(env) });
 }
