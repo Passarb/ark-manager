@@ -1,6 +1,17 @@
 {
   "releases": [
     {
+      "version": "20261225-21",
+      "date": "December 25, 2026",
+      "title": "Watch several folders at once",
+      "highlights": [
+        "Watch Folder can now watch more than one folder at the same time, for example Xbox Game Bar Captures for screenshots and Steam DinoExports for .ini exports.",
+        "Use + Add folder to add another folder. Each folder shows its status and has its own ARK filenames only switch, Pause or Resume, and Remove. Stop all and Resume all handle every folder at once.",
+        "New files from every watched folder land in one shared queue, and each queued item shows which folder it came from. Dino Export .ini files are always picked up and still import while AI scans are paused.",
+        "Your existing watched folder and its ARK filenames only setting carry over automatically."
+      ]
+    },
+    {
       "version": "20261225-20",
       "date": "December 25, 2026",
       "title": "Votable Feature Requests board",

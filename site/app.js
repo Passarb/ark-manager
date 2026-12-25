@@ -40,7 +40,7 @@ const aiOff = () => aiPaused() ? ' disabled aria-disabled="true" title="AI scann
 
 /* ---------------- Discord auth ---------------- */
 let authUser = null;
-const APP_VERSION = '20261225-20';
+const APP_VERSION = '20261225-21';
 const DISCORD_INVITE_URL = 'https://discord.gg/AykRTQhrcF';
 const AUTH_ERRORS = {
   not_allowed: "This Discord account isn't on the beta allowlist. Public sign-ups are currently closed.",
@@ -1035,12 +1035,12 @@ const HELP = {
     '<b>Chibis:</b> hover the Chibi so its name, level and XP bar show. It goes to your Vault and is ticked off your 162-Chibi Collection Checklist.',
     '<b>Duplicates:</b> the Scan tab warns when a screenshot or matching stats are already in your vault, or your tribe vault on that server. Skip it, update the saved entry, or keep both.',
     '<b>Server Info:</b> press <kbd>Esc</kbd> and capture the full box, including <i>ARK Server Name</i>, PvE/PvP and the map line.',
-    '<b>Watch Folder (PC):</b> in desktop Brave, Edge or Chrome, click <b>Watch Folder</b> on the Scan tab and pick your Xbox Game Bar Captures, Steam screenshots or Windows Screenshots folder. Files already there are ignored; each new one lands in the <b>New Captures Queue</b> for a 1-click Scan, or turn on <b>Auto-scan new images</b>. Turn on <b>ARK filenames only</b> to skip captures from other games (Xbox Game Bar puts "ARK" in the name). The folder is remembered, so next time it is one click on <b>Resume Watching</b>.',
+    '<b>Watch Folder (PC):</b> in desktop Brave, Edge or Chrome, click <b>Watch Folder</b> on the Scan tab and pick your Xbox Game Bar Captures, Steam screenshots or Windows Screenshots folder. Use <b>+ Add folder</b> to watch several folders at the same time, for example Xbox Game Bar <b>Captures</b> and Steam <b>DinoExports</b>. Files already there are ignored; each new one lands in the shared <b>New Captures Queue</b> (tagged with the folder it came from) for a 1-click Scan, or turn on <b>Auto-scan new images</b>. Each folder has its own <b>ARK filenames only</b> switch to skip captures from other games (Xbox Game Bar puts "ARK" in the name); Dino Export .ini files are always picked up. Each folder can be paused, resumed or removed on its own, and <b>Stop all</b> / <b>Resume all</b> handle every folder at once. Folders are remembered, so next time it is one click on <b>Resume all</b>.',
   ])) + helpCard('Steam PC: Dino Export (.ini), no AI scan needed', helpList([
     'In game, open your tamed dino’s radial menu and choose <b>Export</b>. The file lands in <code>ShooterGame\\Saved\\DinoExports</code> inside your ARK install.',
     'Drop the <code>.ini</code> on the Scan tab or click <b>Import Dino .ini</b>. It is read on your device, so it works even while AI screenshot scanning is paused.',
     'Already scanned that dino from a photo? Choose <b>Update existing</b> and it carries both checkmarks: <b>✓✓ Photo + Export</b>.',
-    'Watch Folder picks up new exports too. Chrome, Edge and Brave will not open folders under <code>Program Files</code>, so if Steam is installed there, upload or drag the file instead (or use a Steam library outside Program Files).',
+    'Watch Folder picks up new exports too, and you can add <code>DinoExports</code> with <b>+ Add folder</b> alongside your screenshots folder. Chrome, Edge and Brave will not open folders under <code>Program Files</code>, so if Steam is installed there, upload or drag the file instead (or use a Steam library outside Program Files).',
     'An empty (0 KB) export is a known ASA bug: export the dino again.',
   ])) + helpCard('Tip: paste instead of saving files', '<p class="small" style="margin:6px 0 0">On Windows, press <kbd>Win</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd> to snip the tooltip, then <kbd>Ctrl</kbd>+<kbd>V</kbd> on the Scan tab. Check the result before saving.</p>'),
   discord: () => helpCard('Private server channels', helpList([
@@ -1082,12 +1082,15 @@ function openHelpGuide(tab) {
 
 
 /* ---------------- Watch Folder (PC: Brave / Edge / Chrome) ---------------- */
-// Watches a screenshots folder the user picks with the File System Access API. Files already in the
-// folder when watching starts are ignored; only new images are queued (or auto-scanned).
+// Watches one or more folders the user picks with the File System Access API (v20261225-21).
+// Files already in a folder when watching starts or resumes are ignored; only new images and
+// Dino Export .ini files are queued (or auto-scanned) into one shared queue.
 const WATCH_DB = 'ark_manager_watch_db';
 const WATCH_STORE = 'handles';
-const WATCH_HANDLE_KEY = 'watch_dir';
-const WATCH_ARK_ONLY_KEY = 'ark_manager_watch_ark_only';
+const WATCH_HANDLE_KEY = 'watch_dir';            // legacy single-folder handle (pre v20261225-21)
+const WATCH_ARK_ONLY_KEY = 'ark_manager_watch_ark_only'; // legacy single-folder ARK filter
+const WATCH_FOLDER_PREFIX = 'watch_folder:';     // IndexedDB key per folder id
+const WATCH_FOLDERS_KEY = 'ark_manager_watch_folders';   // localStorage [{ id, name, arkOnly, enabled }]
 const WATCH_AUTOSCAN_KEY = 'ark_manager_watch_autoscan';
 const WATCH_POLL_MS = 2500;
 const WATCH_IMAGE_RE = /\.(png|jpe?g|webp)$/i;
@@ -1098,21 +1101,23 @@ const setWatchPref = (key, on) => { try { localStorage.setItem(key, on ? '1' : '
 const watch = {
   supported: watchSupported(),
   isBrave: false,
-  handle: null,        // remembered FileSystemDirectoryHandle
-  folderName: '',
-  active: false,
-  starting: false,
+  folders: [],       // [{ id, name, handle, arkOnly, enabled, active, starting, needsPermission, error, seen, pending, empty }]
   timer: null,
   polling: false,
-  seen: new Set(),     // name|lastModified|size of files already accounted for
-  pending: new Map(),  // name -> signature waiting to be confirmed stable on the next tick
-  empty: new Map(),    // signature -> ticks an export has stayed at 0 bytes
-  queue: [],           // [{ id, name, file, url, lastModified, detectedAt }]
-  arkOnly: watchPref(WATCH_ARK_ONLY_KEY),   // default off (Steam screenshots have no "ARK" in the name)
+  queue: [],         // [{ id, name, ini, file, url, lastModified, detectedAt, folderId, folderName }]
   autoScan: watchPref(WATCH_AUTOSCAN_KEY),  // default off: queue for 1-click scan
   error: '',
+  highlightId: '',
   seq: 0,
+  idSeq: 0,
 };
+// Legacy single-folder fields kept as read-only views for anything that still looks at them.
+Object.defineProperties(watch, {
+  handle: { get() { const f = watch.folders[0]; return f ? f.handle : null; } },
+  folderName: { get() { const f = watch.folders[0]; return f ? f.name : ''; } },
+  active: { get() { return watch.folders.some(f => f.active); } },
+  arkOnly: { get() { const f = watch.folders[0]; return f ? f.arkOnly : watchPref(WATCH_ARK_ONLY_KEY); } },
+});
 
 function watchDb() {
   return new Promise((resolve, reject) => {
@@ -1135,7 +1140,44 @@ async function watchDbOp(mode, fn) {
   } finally { db.close(); }
 }
 const loadWatchHandle = async () => { try { return (await watchDbOp('readonly', s => s.get(WATCH_HANDLE_KEY))) || null; } catch { return null; } };
-const saveWatchHandle = async (h) => { try { await watchDbOp('readwrite', s => s.put(h, WATCH_HANDLE_KEY)); } catch (e) { console.warn(e); } };
+const loadFolderHandle = async (id) => { try { return (await watchDbOp('readonly', s => s.get(WATCH_FOLDER_PREFIX + id))) || null; } catch { return null; } };
+const saveFolderHandle = async (id, h) => { try { await watchDbOp('readwrite', s => s.put(h, WATCH_FOLDER_PREFIX + id)); return true; } catch (e) { console.warn(e); return false; } };
+const deleteFolderHandle = async (id) => { try { await watchDbOp('readwrite', s => s.delete(WATCH_FOLDER_PREFIX + id)); } catch (e) { console.warn(e); } };
+
+function readFolderMeta() {
+  try { const v = JSON.parse(localStorage.getItem(WATCH_FOLDERS_KEY) || 'null'); return Array.isArray(v) ? v : null; } catch { return null; }
+}
+function saveFolderMeta() {
+  try { localStorage.setItem(WATCH_FOLDERS_KEY, JSON.stringify(watch.folders.map(f => ({ id: f.id, name: f.name, arkOnly: !!f.arkOnly, enabled: !!f.enabled })))); } catch {}
+}
+const newFolderId = () => 'wf_' + Date.now().toString(36) + '_' + (++watch.idSeq).toString(36);
+
+function makeFolder({ id, name, handle, arkOnly, enabled }) {
+  return {
+    id: id || newFolderId(), name: name || (handle && handle.name) || 'folder', handle,
+    arkOnly: !!arkOnly, enabled: enabled !== false,
+    active: false, starting: false, needsPermission: false, error: '',
+    seen: new Set(), pending: new Map(), empty: new Map(),
+  };
+}
+
+// Smart default for a newly added folder: Steam DinoExports and Steam screenshot folders use
+// date-based or export names without "ARK", so the ARK filter starts off there. Captures
+// (Xbox Game Bar) and unknown folders start with it on, or inherit the first folder's choice.
+function defaultArkOnly(name) {
+  const n = String(name || '');
+  if (/dinoexport/i.test(n)) return false;
+  if (/screenshot/i.test(n) && !/capture/i.test(n)) return false;
+  if (/capture/i.test(n)) return true;
+  return watch.folders.length ? !!watch.folders[0].arkOnly : true;
+}
+
+async function sameFolder(a, b) {
+  if (!a || !b) return false;
+  if (a === b) return true;
+  if (typeof a.isSameEntry === 'function') { try { return await a.isSameEntry(b); } catch {} }
+  return false;
+}
 
 const watchSig = (name, f) => name + '|' + f.lastModified + '|' + f.size;
 
@@ -1152,80 +1194,102 @@ async function listWatchImages(handle, prefix = '') {
   return out;
 }
 
-async function snapshotWatchFolder() {
-  const files = await listWatchImages(watch.handle);
-  watch.seen = new Set(files.map(x => watchSig(x.name, x.file)));
-  watch.pending = new Map();
+async function snapshotFolder(f) {
+  const files = await listWatchImages(f.handle);
+  f.seen = new Set(files.map(x => watchSig(x.name, x.file)));
+  f.pending = new Map();
 }
 
+function syncWatchTimer() {
+  const any = watch.folders.some(f => f.active);
+  if (any && !watch.timer) watch.timer = setInterval(() => { pollWatchFolders(); }, WATCH_POLL_MS);
+  if (!any && watch.timer) { clearInterval(watch.timer); watch.timer = null; }
+}
 function stopWatchTimer() { if (watch.timer) { clearInterval(watch.timer); watch.timer = null; } }
 
-async function beginWatching() {
-  watch.starting = true; watch.error = '';
+async function folderPermission(f, ask) {
+  const h = f.handle;
+  if (!h) return 'denied';
+  try {
+    let perm = h.queryPermission ? await h.queryPermission({ mode: 'read' }) : 'granted';
+    if (perm !== 'granted' && ask && h.requestPermission) perm = await h.requestPermission({ mode: 'read' });
+    return perm;
+  } catch (e) { console.warn(e); return 'granted'; }
+}
+
+async function beginFolder(f, { quiet = false } = {}) {
+  f.starting = true; f.error = '';
   refreshWatchUi();
   try {
-    await snapshotWatchFolder();
+    await snapshotFolder(f);
   } catch (e) {
-    watch.starting = false; watch.active = false;
-    watch.error = 'Could not read that folder. Click Resume Watching to allow access again.';
+    f.starting = false; f.active = false;
+    f.error = 'Could not read ' + f.name + '. Click Resume to allow access again.';
     refreshWatchUi();
-    return;
+    return false;
   }
-  watch.starting = false; watch.active = true;
-  stopWatchTimer();
-  watch.timer = setInterval(() => { pollWatchFolder(); }, WATCH_POLL_MS);
+  f.starting = false; f.active = true; f.enabled = true; f.needsPermission = false;
+  saveFolderMeta();
+  syncWatchTimer();
   refreshWatchUi();
-  toast('Watching ' + watch.folderName + ' for new screenshots and Dino Exports');
+  if (!quiet) toast('Watching ' + f.name + ' for new screenshots and Dino Exports');
+  return true;
 }
 
-function stopWatching(msg) {
-  stopWatchTimer();
-  watch.active = false; watch.starting = false; watch.pending = new Map();
-  refreshWatchUi();
-  if (msg) toast(msg);
+function pauseFolder(f) {
+  f.active = false; f.starting = false; f.enabled = false; f.pending = new Map();
+  saveFolderMeta();
+  syncWatchTimer();
 }
 
-async function pollWatchFolder() {
-  if (!watch.active || watch.polling || !watch.handle) return;
-  watch.polling = true;
+async function pollFolder(f) {
   try {
-    const files = await listWatchImages(watch.handle);
+    const files = await listWatchImages(f.handle);
     const present = new Set();
     const ready = [];
     for (const x of files) {
       present.add(x.name);
       const sig = watchSig(x.name, x.file);
-      if (watch.seen.has(sig)) { watch.pending.delete(x.name); continue; }
+      if (f.seen.has(sig)) { f.pending.delete(x.name); continue; }
       // Skip empty or still-being-written files: accept only once size and time match on the next tick.
       // An export that stays empty is reported so the player knows to export again.
       if (x.ini && x.file.size === 0) {
-        const ticks = (watch.empty.get(sig) || 0) + 1;
-        watch.empty.set(sig, ticks);
+        const ticks = (f.empty.get(sig) || 0) + 1;
+        f.empty.set(sig, ticks);
         if (ticks < WATCH_EMPTY_TICKS) continue;
-      } else if (!(x.file.size > 0) || watch.pending.get(x.name) !== sig) { watch.pending.set(x.name, sig); continue; }
-      watch.pending.delete(x.name);
-      watch.seen.add(sig);
+      } else if (!(x.file.size > 0) || f.pending.get(x.name) !== sig) { f.pending.set(x.name, sig); continue; }
+      f.pending.delete(x.name);
+      f.seen.add(sig);
       ready.push(x);
     }
-    for (const name of [...watch.pending.keys()]) if (!present.has(name)) watch.pending.delete(name);
-    if (ready.length) {
-      ready.sort((a, b) => a.file.lastModified - b.file.lastModified);
-      for (const x of ready) {
-        if (watch.arkOnly && !x.ini && !/ark/i.test(x.name)) continue;
-        let url = '';
-        if (!x.ini) { try { url = URL.createObjectURL(x.file); } catch {} }
-        // A re-export overwrites its file: keep only the newest copy queued.
-        if (x.ini) watch.queue = watch.queue.filter(q => q.name !== x.name);
-        watch.queue.push({ id: 'wq_' + (++watch.seq), name: x.name, ini: x.ini, file: x.file, url, lastModified: x.file.lastModified, detectedAt: Date.now() });
-      }
-      refreshWatchUi();
-      maybeAutoScanQueue();
+    for (const name of [...f.pending.keys()]) if (!present.has(name)) f.pending.delete(name);
+    if (!ready.length || !f.active) return;
+    ready.sort((a, b) => a.file.lastModified - b.file.lastModified);
+    for (const x of ready) {
+      // The ARK filter only applies to image filenames; Dino Export .ini files always pass through.
+      if (f.arkOnly && !x.ini && !/ark/i.test(x.name)) continue;
+      let url = '';
+      if (!x.ini) { try { url = URL.createObjectURL(x.file); } catch {} }
+      // A re-export overwrites its file: keep only the newest copy queued (per folder).
+      if (x.ini) watch.queue.filter(q => q.ini && q.name === x.name && q.folderId === f.id).forEach(q => removeQueued(q.id));
+      watch.queue.push({ id: 'wq_' + (++watch.seq), name: x.name, ini: x.ini, file: x.file, url, lastModified: x.file.lastModified, detectedAt: Date.now(), folderId: f.id, folderName: f.name });
     }
+    refreshWatchUi();
+    maybeAutoScanQueue();
   } catch (e) {
     console.warn(e);
-    stopWatching();
-    watch.error = 'Lost access to ' + (watch.folderName || 'the folder') + '. Click Resume Watching to reconnect.';
+    f.active = false; f.starting = false; f.pending = new Map();
+    f.error = 'Lost access to ' + (f.name || 'the folder') + '. Click Resume to reconnect.';
+    syncWatchTimer();
     refreshWatchUi();
+  }
+}
+
+async function pollWatchFolders() {
+  if (watch.polling) return;
+  watch.polling = true;
+  try {
+    for (const f of [...watch.folders]) if (f.active) await pollFolder(f);
   } finally { watch.polling = false; }
 }
 
@@ -1281,25 +1345,102 @@ function maybeAutoScanQueue() {
 // Called after a scan finishes or a draft is saved/cleared so a waiting capture can auto-scan.
 function watchAfterScanChange() { setTimeout(maybeAutoScanQueue, 0); }
 
-async function pickWatchFolder() {
-  let handle;
-  try { handle = await window.showDirectoryPicker({ id: 'ark-manager-watch', mode: 'read', startIn: 'pictures' }); }
-  catch (e) { if (!e || e.name !== 'AbortError') toast('Could not open the folder picker'); return; }
-  stopWatchTimer(); watch.active = false;
-  watch.handle = handle; watch.folderName = handle.name || 'folder';
-  await saveWatchHandle(handle);
-  await beginWatching();
+function highlightFolder(id) {
+  watch.highlightId = id;
+  refreshWatchUi();
+  setTimeout(() => { if (watch.highlightId === id) { watch.highlightId = ''; refreshWatchUi(); } }, 2500);
 }
 
+// Picks a folder and adds it to the list (the first pick, or "+ Add folder").
+async function pickWatchFolder() {
+  if (!watchSupported()) return;
+  let handle;
+  try { handle = await window.showDirectoryPicker({ id: 'ark-manager-watch', mode: 'read', startIn: 'pictures' }); }
+  catch (e) {
+    if (!e || e.name === 'AbortError') return;
+    if (e.name === 'SecurityError') {
+      watch.error = 'The browser would not open that folder. Chrome, Edge and Brave block folders under Program Files, so pick a folder outside it (or drag the files onto the Scan tab instead).';
+      refreshWatchUi();
+    } else toast('Could not open the folder picker');
+    return;
+  }
+  if (!handle) return;
+  watch.error = '';
+  for (const f of watch.folders) {
+    if (await sameFolder(f.handle, handle)) {
+      highlightFolder(f.id);
+      if (f.active) { toast(f.name + ' is already being watched'); return; }
+      const ok = await beginFolder(f, { quiet: true });
+      toast(ok ? f.name + ' is already in your list — watching it again' : f.name + ' is already in your list');
+      return;
+    }
+  }
+  const f = makeFolder({ name: handle.name || 'folder', handle, arkOnly: defaultArkOnly(handle.name), enabled: true });
+  await saveFolderHandle(f.id, handle);
+  watch.folders.push(f);
+  saveFolderMeta();
+  await beginFolder(f);
+}
+
+async function resumeFolder(id) {
+  const f = watch.folders.find(x => x.id === id);
+  if (!f) return pickWatchFolder();
+  const perm = await folderPermission(f, true);
+  if (perm !== 'granted') {
+    f.needsPermission = true;
+    f.error = 'Access to ' + f.name + ' was not allowed. Click Re-authorize and choose Allow.';
+    refreshWatchUi();
+    return;
+  }
+  f.error = '';
+  await beginFolder(f);
+}
 async function resumeWatchFolder() {
-  const h = watch.handle;
-  if (!h) return pickWatchFolder();
-  try {
-    let perm = h.queryPermission ? await h.queryPermission({ mode: 'read' }) : 'granted';
-    if (perm !== 'granted' && h.requestPermission) perm = await h.requestPermission({ mode: 'read' });
-    if (perm !== 'granted') { watch.error = 'Folder access was not allowed. Click Resume Watching and choose Allow.'; refreshWatchUi(); return; }
-  } catch (e) { console.warn(e); }
-  await beginWatching();
+  const f = watch.folders.find(x => !x.active);
+  if (!f) return watch.folders.length ? undefined : pickWatchFolder();
+  return resumeFolder(f.id);
+}
+
+async function resumeAllFolders() {
+  const todo = watch.folders.filter(f => !f.active);
+  let started = 0;
+  for (const f of todo) {
+    const perm = await folderPermission(f, true);
+    if (perm !== 'granted') { f.needsPermission = true; f.error = 'Access to ' + f.name + ' was not allowed. Click Re-authorize and choose Allow.'; continue; }
+    f.error = '';
+    if (await beginFolder(f, { quiet: true })) started++;
+  }
+  refreshWatchUi();
+  if (started) toast('Watching ' + watch.folders.filter(f => f.active).length + ' folder' + (watch.folders.filter(f => f.active).length === 1 ? '' : 's'));
+}
+
+function stopAllFolders(msg) {
+  for (const f of watch.folders) if (f.active || f.starting) pauseFolder(f);
+  syncWatchTimer();
+  refreshWatchUi();
+  if (msg) toast(msg);
+}
+function stopWatching(msg) { stopAllFolders(msg); }
+
+function pauseFolderById(id) {
+  const f = watch.folders.find(x => x.id === id);
+  if (!f) return;
+  pauseFolder(f);
+  refreshWatchUi();
+  toast('Paused ' + f.name);
+}
+
+async function removeFolderById(id) {
+  const i = watch.folders.findIndex(x => x.id === id);
+  if (i < 0) return;
+  const [f] = watch.folders.splice(i, 1);
+  f.active = false;
+  await deleteFolderHandle(f.id);
+  saveFolderMeta();
+  watch.queue.filter(q => q.folderId === f.id).forEach(q => removeQueued(q.id));
+  syncWatchTimer();
+  refreshWatchUi();
+  toast('Removed ' + f.name + ' from Watch Folder');
 }
 
 async function detectBrave() {
@@ -1318,10 +1459,34 @@ async function copyBraveFlag(btn) {
   if (btn) { btn.textContent = ok ? '✓ Copied!' : 'Copy failed — select the URL'; setTimeout(() => { btn.textContent = '📋 Copy flag URL'; }, 2000); }
   if (!ok) toast('Copy failed. Select and copy: ' + BRAVE_FLAG_URL);
 }
+
 async function initWatchFolder() {
   if (!watch.supported) { detectBrave(); return; }
-  const h = await loadWatchHandle();
-  if (h && typeof h.entries === 'function') { watch.handle = h; watch.folderName = h.name || 'folder'; refreshWatchUi(); }
+  const meta = readFolderMeta();
+  const folders = [];
+  if (meta && meta.length) {
+    for (const m of meta) {
+      if (!m || !m.id) continue;
+      const h = await loadFolderHandle(m.id);
+      if (h && typeof h.entries === 'function') folders.push(makeFolder({ id: m.id, name: m.name || h.name, handle: h, arkOnly: m.arkOnly, enabled: m.enabled }));
+    }
+  }
+  // Upgrade from the single-folder Watch Folder: carry the remembered folder (and its
+  // "ARK filenames only" choice) into the new list. The legacy key is left in place as a backup.
+  if (!meta) {
+    const legacy = await loadWatchHandle();
+    if (legacy && typeof legacy.entries === 'function') {
+      const f = makeFolder({ name: legacy.name || 'folder', handle: legacy, arkOnly: watchPref(WATCH_ARK_ONLY_KEY), enabled: true });
+      if (await saveFolderHandle(f.id, legacy)) folders.push(f);
+    }
+  }
+  watch.folders = folders;
+  if (folders.length || !meta) saveFolderMeta();
+  for (const f of folders) {
+    const perm = await folderPermission(f, false);
+    f.needsPermission = perm !== 'granted';
+  }
+  refreshWatchUi();
 }
 
 const watchTime = (ms) => { try { return new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' }); } catch { return ''; } };
@@ -1329,16 +1494,55 @@ const watchTime = (ms) => { try { return new Date(ms).toLocaleTimeString([], { h
 function watchQueueHtml() {
   if (!watch.queue.length) return '';
   const busy = scan.scanning || scan.saving;
+  const multi = watch.folders.length > 1 || watch.queue.some(q => q.folderName && !watch.folders.some(f => f.id === q.folderId));
   return '<div class="watch-queue" id="watch-queue">' +
     '<div class="watch-queue-head"><b>📥 New Captures Queue</b><span class="pill neutral">' + watch.queue.length + '</span><span class="spacer"></span>' +
     '<button class="btn sm ghost" type="button" data-action="watch-clear">Clear queue</button></div>' +
     (aiPaused() ? '<p class="small muted watch-wait">AI scanning is paused until the daily limit resets at ' + esc(aiResetLabel(aiQuota.resets_at)) + '. New screenshots stay in this queue and can be scanned after the reset; Dino Export .ini files can still be reviewed now.</p>' : watch.autoScan && !scanIdle() ? '<p class="small muted watch-wait">Auto-scan is on. The next capture scans once you save or clear the current one.</p>' : '') +
-    '<ul class="watch-list">' + watch.queue.map(q => '<li class="watch-item" data-watch-id="' + esc(q.id) + '">' +
+    '<ul class="watch-list">' + watch.queue.map(q => '<li class="watch-item" data-watch-id="' + esc(q.id) + '"' + (q.folderId ? ' data-folder-id="' + esc(q.folderId) + '"' : '') + '>' +
       (q.url ? '<img class="watch-thumb" src="' + esc(q.url) + '" alt="">' : '<span class="watch-thumb">' + (q.ini ? '📄' : '') + '</span>') +
-      '<div class="watch-meta"><div class="watch-name" title="' + esc(q.name) + '">' + esc(q.name) + '</div><div class="small faint">' + esc(watchTime(q.lastModified)) + '</div></div>' +
+      '<div class="watch-meta"><div class="watch-name" title="' + esc(q.name) + '">' + esc(q.name) + '</div><div class="small faint watch-sub">' +
+      (q.folderName && (multi || watch.folders.length > 1) ? '<span class="watch-src" title="From watched folder ' + esc(q.folderName) + '">📁 ' + esc(q.folderName) + '</span>' : '') +
+      '<span>' + esc(watchTime(q.lastModified)) + '</span></div></div>' +
       '<div class="watch-actions"><button class="btn sm success" type="button" data-action="watch-scan" data-id="' + esc(q.id) + '"' + (busy || (aiPaused() && !q.ini) ? ' disabled' : '') + '>' + (q.ini ? '📄 Review' : '✨ Scan') + '</button>' +
       '<button class="btn sm ghost" type="button" data-action="watch-dismiss" data-id="' + esc(q.id) + '" aria-label="Dismiss ' + esc(q.name) + '">Dismiss</button></div>' +
     '</li>').join('') + '</ul></div>';
+}
+
+function folderState(f) {
+  if (f.starting) return 'starting';
+  if (f.active) return 'watching';
+  if (f.needsPermission) return 'needs';
+  return 'paused';
+}
+
+function folderRowHtml(f) {
+  const st = folderState(f);
+  const id = esc(f.id);
+  const label = st === 'watching' ? 'Watching' : st === 'starting' ? 'Starting…' : st === 'needs' ? 'Needs permission' : 'Paused';
+  const icon = st === 'watching' ? '🟢' : st === 'needs' ? '🟡' : st === 'starting' ? '🟢' : '⏸';
+  let btn = '';
+  if (st === 'watching' || st === 'starting') btn = '<button class="btn sm" type="button" data-action="watch-folder-pause" data-id="' + id + '" aria-label="Pause watching ' + esc(f.name) + '">⏸ Pause</button>';
+  else if (st === 'needs') btn = '<button class="btn sm primary" type="button" data-action="watch-folder-resume" data-id="' + id + '" aria-label="Re-authorize ' + esc(f.name) + '">🔑 Re-authorize</button>';
+  else btn = '<button class="btn sm primary" type="button" data-action="watch-folder-resume" data-id="' + id + '" aria-label="Resume watching ' + esc(f.name) + '">▶ Resume</button>';
+  return '<li class="watch-folder' + (watch.highlightId === f.id ? ' highlight' : '') + '" data-folder-id="' + id + '" data-state="' + st + '">' +
+    '<div class="watch-folder-main"><span class="watch-folder-name" title="' + esc(f.name) + '"><span class="watch-folder-icon" aria-hidden="true">' + icon + '</span> <b>' + esc(f.name) + '</b></span>' +
+    '<span class="watch-folder-state ' + st + '">' + label + '</span></div>' +
+    '<label class="watch-opt watch-folder-ark" title="Only queue images whose filename contains &quot;ARK&quot; (great for Xbox Game Bar Captures). Leave off for Steam screenshots, which are named by date. Dino Export .ini files are always picked up."><input type="checkbox" data-watch-opt="arkOnly" data-folder-id="' + id + '"' + (f.arkOnly ? ' checked' : '') + '> <span>ARK filenames only</span></label>' +
+    '<div class="watch-folder-actions">' + btn + '<button class="btn sm ghost watch-folder-remove" type="button" data-action="watch-folder-remove" data-id="' + id + '" aria-label="Remove ' + esc(f.name) + '" title="Remove ' + esc(f.name) + '">×</button></div>' +
+    (f.error ? '<div class="note watch-folder-error">⚠️ <span>' + esc(f.error) + '</span></div>' : '') +
+  '</li>';
+}
+
+function watchSummary() {
+  const n = watch.folders.length;
+  const act = watch.folders.filter(f => f.active);
+  if (!n) return '<span class="watch-status">Watch one or more folders, like Xbox Game Bar Captures and Steam DinoExports; new captures and exports show up here.</span>';
+  if (watch.folders.some(f => f.starting) && !act.length) return '<span class="watch-status on"><span class="watch-dot" aria-hidden="true"></span>Starting…</span>';
+  if (act.length === 1 && n === 1) return '<span class="watch-status on"><span class="watch-dot" aria-hidden="true"></span>Watching <b>' + esc(act[0].name) + '</b></span>';
+  if (act.length >= 1) return '<span class="watch-status on"><span class="watch-dot" aria-hidden="true"></span>Watching ' + act.length + ' folder' + (act.length === 1 ? '' : 's') + (act.length < n ? ' <span class="faint">· ' + (n - act.length) + ' not watching</span>' : '') + '</span>';
+  const needs = watch.folders.filter(f => f.needsPermission).length;
+  return '<span class="watch-status">' + n + ' folder' + (n === 1 ? '' : 's') + ' · not watching' + (needs ? ' · ' + needs + ' need' + (needs === 1 ? 's' : '') + ' permission' : '') + '</span>';
 }
 
 function watchFolderHtml() {
@@ -1352,45 +1556,42 @@ function watchFolderHtml() {
   if (!watch.supported) {
     return '<div class="watch-panel watch-unsupported" id="watch-root"><span class="small faint">📁 Watch Folder (auto-pick up new screenshots) is available on desktop in Brave, Edge and Chrome.</span></div>';
   }
-  const name = esc(watch.folderName);
+  const n = watch.folders.length;
+  const anyActive = watch.folders.some(f => f.active || f.starting);
+  const anyIdle = watch.folders.some(f => !f.active && !f.starting);
   let controls = '';
-  let status = '';
-  if (watch.active || watch.starting) {
-    status = '<span class="watch-status on"><span class="watch-dot" aria-hidden="true"></span>' + (watch.starting ? 'Starting…' : 'Watching <b>' + name + '</b>') + '</span>';
-    controls = '<button class="btn sm" type="button" data-action="watch-stop">⏸ Stop watching</button>' +
-      '<button class="btn sm ghost" type="button" data-action="watch-change">Change Folder</button>';
-  } else if (watch.handle) {
-    status = '<span class="watch-status">Folder: <b>' + name + '</b> · not watching</span>';
-    controls = '<button class="btn sm primary" type="button" data-action="watch-resume">▶ Resume Watching ' + name + '</button>' +
-      '<button class="btn sm ghost" type="button" data-action="watch-change">Change Folder</button>';
-  } else {
-    status = '<span class="watch-status">Pick your screenshots or DinoExports folder once; new captures show up here.</span>';
+  if (!n) {
     controls = '<button class="btn sm primary" type="button" data-action="watch-pick">📁 Watch Folder</button>';
+  } else {
+    controls = '<button class="btn sm primary" type="button" data-action="watch-add">+ Add folder</button>' +
+      (anyActive ? '<button class="btn sm" type="button" data-action="watch-stop">⏸ Stop all</button>' : '') +
+      (anyIdle ? '<button class="btn sm' + (anyActive ? '' : ' primary') + '" type="button" data-action="watch-resume-all">▶ Resume all</button>' : '');
   }
   return '<div class="watch-panel" id="watch-root">' +
-    '<div class="watch-bar"><div class="watch-title"><span class="eyebrow">📁 Watch Folder <span class="faint" style="letter-spacing:0;text-transform:none">(PC)</span></span>' + status + '</div>' +
+    '<div class="watch-bar"><div class="watch-title"><span class="eyebrow">📁 Watch Folder <span class="faint" style="letter-spacing:0;text-transform:none">(PC)</span></span>' + watchSummary() + '</div>' +
     '<div class="row watch-controls">' + controls + '</div></div>' +
     (watch.error ? '<div class="note" style="margin:8px 0 0">⚠️ <span>' + esc(watch.error) + '</span></div>' : '') +
+    (n ? '<ul class="watch-folders">' + watch.folders.map(folderRowHtml).join('') + '</ul>' : '') +
     '<div class="watch-opts">' +
-      '<label class="watch-opt" title="Matches filenames containing &quot;ARK&quot; (great for Xbox Game Bar Captures). Leave off for Steam screenshots, which are named by date."><input type="checkbox" data-watch-opt="arkOnly"' + (watch.arkOnly ? ' checked' : '') + '> <span>ARK filenames only</span><small>Matches filenames containing "ARK" (great for Xbox Game Bar Captures)</small></label>' +
-      '<label class="watch-opt" title="When off, new screenshots wait in the queue for a 1-click Scan, so nothing uses a scan until you choose."><input type="checkbox" data-watch-opt="autoScan"' + (watch.autoScan ? ' checked' : '') + (aiPaused() ? ' disabled' : '') + '> <span>Auto-scan new images</span><small>' + (aiPaused() ? 'Paused until the daily AI limit resets at ' + esc(aiResetLabel(aiQuota.resets_at)) + '; captures stay queued' : watch.autoScan ? 'New captures scan automatically when the Scan tab is idle' : 'Off: new captures wait in the queue for 1-click Scan') + '</small></label>' +
+      '<label class="watch-opt" title="When off, new screenshots wait in the queue for a 1-click Scan, so nothing uses a scan until you choose. Dino Export .ini files are always read right away, even while AI scans are paused."><input type="checkbox" data-watch-opt="autoScan"' + (watch.autoScan ? ' checked' : '') + (aiPaused() ? ' disabled' : '') + '> <span>Auto-scan new images</span><small>' + (aiPaused() ? 'Paused until the daily AI limit resets at ' + esc(aiResetLabel(aiQuota.resets_at)) + '; captures stay queued' : watch.autoScan ? 'New captures scan automatically when the Scan tab is idle' : 'Off: new captures wait in the queue for 1-click Scan') + '</small></label>' +
     '</div>' +
-    ((watch.active || watch.starting) ? '<p class="small faint watch-hint">Files already in the folder are ignored. Keep this Ark Manager tab or app window open while you play.</p>' : '') +
+    (anyActive ? '<p class="small faint watch-hint">Files already in a folder are ignored when watching starts. Keep this Ark Manager tab or app window open while you play.</p>' : n ? '<p class="small faint watch-hint">Your folders are remembered. Click Resume (or Resume all) to start watching again.</p>' : '') +
     watchQueueHtml() +
   '</div>';
 }
 
 function updateWatchBadge() {
   const n = watch.queue.length;
+  const live = watch.folders.some(f => f.active);
   document.querySelectorAll('[data-nav="scan"]').forEach(a => {
     let b = a.querySelector('.watch-badge');
     if (!b) { b = document.createElement('span'); b.className = 'watch-badge'; b.setAttribute('aria-hidden', 'true'); a.appendChild(b); }
-    const show = n > 0 || watch.active;
+    const show = n > 0 || live;
     b.hidden = !show;
     b.classList.toggle('count', n > 0);
-    b.classList.toggle('live', n === 0 && watch.active);
+    b.classList.toggle('live', n === 0 && live);
     b.textContent = n > 0 ? String(n) : '';
-    a.classList.toggle('watch-live', watch.active);
+    a.classList.toggle('watch-live', live);
   });
 }
 
@@ -2092,7 +2293,7 @@ function renderAccount() {
     </div>
   </div>`;
 }
-/* ---------------- Feature Requests board inside Feedback (v20261225-20) ---------------- */
+/* ---------------- Feature Requests board inside Feedback (v20261225-21) ---------------- */
 const frBoard = { view: 'board', tab: 'open', items: { open: null, shipped: null }, counts: { open: 0, shipped: 0 }, loading: false, error: '', notice: '', draft: { kind: 'suggestion', title: '', details: '' }, busy: new Set() };
 function frModalOpen() { return !!($('#modal-root') && $('#modal-root .fr-modal')); }
 function frSaveDraft() {
@@ -2420,8 +2621,13 @@ const actions = {
   },
   'watch-pick': () => pickWatchFolder(),
   'watch-change': () => pickWatchFolder(),
+  'watch-add': () => pickWatchFolder(),
+  'watch-folder-resume': (el, id) => resumeFolder(id),
+  'watch-folder-pause': (el, id) => pauseFolderById(id),
+  'watch-folder-remove': (el, id) => removeFolderById(id),
+  'watch-resume-all': () => resumeAllFolders(),
   'watch-resume': () => resumeWatchFolder(),
-  'watch-stop': () => stopWatching('Stopped watching ' + (watch.folderName || 'the folder')),
+  'watch-stop': () => stopAllFolders('Stopped watching all folders'),
   'watch-scan': (el, id) => scanQueued(id),
   'watch-dismiss': (el, id) => { removeQueued(id); refreshWatchUi(); },
   'copy-brave-flag': (el) => copyBraveFlag(el),
@@ -2807,7 +3013,11 @@ document.addEventListener('change', (e) => {
   const t = e.target;
   if (t.dataset && t.dataset.dinvDm !== undefined) { dinv.dm[t.dataset.dinvDm] = t.checked; return; }
   if (t.dataset && t.dataset.watchOpt) {
-    if (t.dataset.watchOpt === 'arkOnly') { watch.arkOnly = t.checked; setWatchPref(WATCH_ARK_ONLY_KEY, t.checked); }
+    if (t.dataset.watchOpt === 'arkOnly') {
+      const f = watch.folders.find(x => x.id === t.dataset.folderId) || watch.folders[0];
+      if (f) { f.arkOnly = t.checked; saveFolderMeta(); }
+      return;
+    }
     if (t.dataset.watchOpt === 'autoScan') { watch.autoScan = t.checked; setWatchPref(WATCH_AUTOSCAN_KEY, t.checked); }
     refreshWatchUi();
     if (watch.autoScan) maybeAutoScanQueue();
