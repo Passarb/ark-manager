@@ -1,6 +1,16 @@
 {
   "releases": [
     {
+      "version": "20261225-25",
+      "date": "December 25, 2026",
+      "title": "Multi-language support (9 languages)",
+      "highlights": [
+        "Ark Manager is now available in 9 languages: English, Español, Português (Brasil), Français, Deutsch, Русский, 日本語, 한국어 and 简体中文. It follows your browser language automatically, and you can pick a language with the 🌐 Language menu on the sign-in screen or in Account settings.",
+        "Switching languages updates the app right away without reloading, and your choice is remembered on this device.",
+        "AI screenshot scanning now reads Ark: Survival Ascended screenshots in any game language and still saves species and item names in English, while keeping your dino nicknames exactly as written."
+      ]
+    },
+    {
       "version": "20261225-24",
       "date": "December 25, 2026",
       "title": "AI scanning keeps working with a Google Gemini backup",
