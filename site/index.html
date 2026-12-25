@@ -17,7 +17,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=20261225-03">
+<link rel="stylesheet" href="styles.css?v=20261225-04">
 </head>
 <body class="auth-pending">
 <div id="auth-loading" class="auth-loading" role="status" aria-live="polite"><span class="brand-mark" aria-hidden="true"></span><span class="spinner" aria-hidden="true"></span><span class="small muted">Loading Ark Manager…</span></div>
@@ -43,7 +43,10 @@
   </div>
 </header>
 
-<div id="sync-status" class="sync-status" role="status" data-kind="ok">Synced to your account</div>
+<div class="status-row">
+  <button class="version-pill" id="version-pill" type="button" data-action="open-whats-new" title="What's New" aria-haspopup="dialog"><span class="vn-spark" aria-hidden="true">✨</span><span class="vn-label">What's New</span><span class="vn-ver">v20261225-04</span><span class="vn-new" hidden>New</span></button>
+  <div id="sync-status" class="sync-status" role="status" data-kind="ok">Synced to your account</div>
+</div>
 
 <main id="app" tabindex="-1"></main>
 
@@ -62,6 +65,6 @@
 <input type="file" id="file-camera" accept="image/*" capture="environment" hidden>
 <input type="file" id="file-upload" accept="image/*" hidden>
 
-<script src="app.js?v=20261225-03"></script>
+<script src="app.js?v=20261225-04"></script>
 </body>
 </html>

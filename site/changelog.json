@@ -1,0 +1,62 @@
+{
+  "releases": [
+    {
+      "version": "20261225-04",
+      "date": "December 25, 2026",
+      "title": "What's New",
+      "highlights": [
+        "New What's New view: tap the version button at the top of the app to see a quick overview of recent changes.",
+        "A small \"New\" badge appears on the version button whenever there's an update you haven't looked at yet."
+      ]
+    },
+    {
+      "version": "20261225-03",
+      "date": "December 25, 2026",
+      "title": "Discord community",
+      "highlights": [
+        "Join the Ark Manager Discord community from the app, the sign-in screen, and the feedback form.",
+        "Discord links now use a permanent invite, so they won't expire."
+      ]
+    },
+    {
+      "version": "20261224-26",
+      "date": "December 24, 2026",
+      "title": "Chibi tracking",
+      "highlights": [
+        "Save Chibi-Pets in your Vault with AI scanning and re-verification.",
+        "New Collection Checklist tracks all 162 Chibis and syncs with the Chibis in your Vault."
+      ]
+    },
+    {
+      "version": "20261224-25",
+      "date": "December 24, 2026",
+      "title": "Character levels & verification",
+      "highlights": [
+        "The character level bar now shows your current level, your unlocked level cap, and the game's maximum level.",
+        "Survivor Implant \"Sample #\" is now labeled Survivor ID.",
+        "Clearer badges tell apart verified scans and entries you've edited yourself."
+      ]
+    },
+    {
+      "version": "20261224-23",
+      "date": "December 24, 2026",
+      "title": "Re-scan, servers & updates",
+      "highlights": [
+        "Re-scan existing items and character implants with AI instead of re-entering them.",
+        "Edited items can be re-checked against their saved proof photo.",
+        "Your servers are remembered, and you can star favorites so they show first in server pickers.",
+        "Installed apps now update themselves automatically, with a Check for Updates button on the Account tab."
+      ]
+    },
+    {
+      "version": "",
+      "date": "December 24, 2026",
+      "title": "Earlier highlights",
+      "highlights": [
+        "Mark dinos as deceased and keep personal notes on your items.",
+        "Choose whether new items default to Public.",
+        "Track characters with Survivor Implant scanning, multiple tribes, and separate environments."
+      ]
+    }
+  ]
+}

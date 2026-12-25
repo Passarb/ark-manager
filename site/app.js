@@ -6,7 +6,7 @@ const ME = { owner_id:null, owner_handle:'', name:'', username:'', role:'Member'
 
 /* ---------------- Discord auth ---------------- */
 let authUser = null;
-const APP_VERSION = '20261225-03';
+const APP_VERSION = '20261225-04';
 const DISCORD_INVITE_URL = 'https://discord.gg/AykRTQhrcF';
 const AUTH_ERRORS = {
   not_allowed: "This Discord account isn't on the beta allowlist. Public sign-ups are currently closed.",
@@ -132,6 +132,7 @@ async function fetchMe() {
   } catch { return null; }
 }
 async function boot() {
+  refreshVersionPills();
   captureJoin();
   const params = new URLSearchParams(location.search);
   const errKey = params.get('auth_error');
@@ -1127,7 +1128,7 @@ function renderAccount() {
         <div class="section-title" style="margin-top:0">Item Preferences</div>
         <label class="check"><input type="checkbox" data-pref="defaultPublic" ${prefs.defaultPublic ? 'checked' : ''}> 🌐 Default new items to Public <span class="faint small">(pre-checks Public on Scan &amp; Add; you can still toggle per item)</span></label>
         <hr class="sep">
-        <div class="row"><button class="btn sm" type="button" data-action="check-update">🔄 Check for Updates</button><button class="btn sm" type="button" data-action="seed">Load Sample Items</button>${samples ? '<button class="btn sm ghost" type="button" data-action="unseed">Remove Sample Items</button>' : ''}<span class="spacer"></span><button class="btn sm danger" type="button" data-action="signout">Sign Out</button></div>
+        <div class="row"><button class="version-pill account-version" type="button" data-action="open-whats-new" title="What's New" aria-haspopup="dialog"><span class="vn-spark" aria-hidden="true">✨</span><span class="vn-label">What's New</span><span class="vn-ver">v${esc(APP_VERSION)}</span><span class="vn-new" hidden>New</span></button><button class="btn sm" type="button" data-action="check-update">🔄 Check for Updates</button><button class="btn sm" type="button" data-action="seed">Load Sample Items</button>${samples ? '<button class="btn sm ghost" type="button" data-action="unseed">Remove Sample Items</button>' : ''}<span class="spacer"></span><button class="btn sm danger" type="button" data-action="signout">Sign Out</button></div>
       </div>
       ${myServersCard()}
       ${feedbackCard()}
@@ -1156,6 +1157,56 @@ function feedbackModal() {
     </div>
   `);
   const t = $('#fb-title'); if (t) t.focus();
+}
+
+/* ---------------- What's New / changelog ---------------- */
+const SEEN_VERSION_KEY = 'ark_manager_seen_version';
+const CHANGELOG_FALLBACK = [
+  { version: APP_VERSION, date: 'December 25, 2026', title: "What's New", highlights: [
+    "New What's New view: tap the version button at the top of the app to see a quick overview of recent changes.",
+    'A small "New" badge appears on the version button whenever there\'s an update you haven\'t looked at yet.',
+  ] },
+];
+let changelogCache = null;
+function seenVersion() { try { return localStorage.getItem(SEEN_VERSION_KEY) || ''; } catch { return ''; } }
+function hasUnseenChanges() { const seen = seenVersion(); return !seen || seen < APP_VERSION; }
+function refreshVersionPills() {
+  const unseen = hasUnseenChanges();
+  document.querySelectorAll('.version-pill').forEach((b) => {
+    b.classList.toggle('has-new', unseen);
+    const tag = b.querySelector('.vn-new'); if (tag) tag.hidden = !unseen;
+    b.setAttribute('aria-label', "What's New, version " + APP_VERSION + (unseen ? ' (new updates)' : ''));
+  });
+}
+function markVersionSeen() { try { localStorage.setItem(SEEN_VERSION_KEY, APP_VERSION); } catch {} refreshVersionPills(); }
+async function loadChangelog() {
+  if (changelogCache) return changelogCache;
+  try {
+    const res = await fetch('/changelog.json?v=' + encodeURIComponent(APP_VERSION) + '&t=' + Date.now(), { cache: 'no-store' });
+    if (res.ok) {
+      const data = await res.json();
+      if (data && Array.isArray(data.releases) && data.releases.length) { changelogCache = data.releases; return changelogCache; }
+    }
+  } catch {}
+  return CHANGELOG_FALLBACK;
+}
+function changelogHtml(releases) {
+  return '<div class="whatsnew-list">' + releases.map((r, idx) => {
+    const items = Array.isArray(r.highlights) ? r.highlights : [];
+    return '<section class="whatsnew-release' + (idx === 0 ? ' latest' : '') + '">' +
+      '<div class="row whatsnew-meta">' + (idx === 0 ? '<span class="pill whatsnew-latest">Latest</span>' : '') +
+      (r.version ? '<span class="whatsnew-ver">v' + esc(r.version) + '</span>' : '') +
+      (r.date ? '<span class="small faint">' + esc(r.date) + '</span>' : '') + '</div>' +
+      (r.title ? '<h3>' + esc(r.title) + '</h3>' : '') +
+      '<ul>' + items.map((h) => '<li>' + esc(h) + '</li>').join('') + '</ul></section>';
+  }).join('') + '</div>';
+}
+async function openWhatsNew() {
+  markVersionSeen();
+  openModal("✨ What's New", '<div class="whatsnew-current"><span class="small muted">You\'re on version</span> <b>v' + esc(APP_VERSION) + '</b></div><div id="whatsnew-body" class="small muted">Loading recent changes…</div><div class="row" style="margin-top:14px"><span class="spacer"></span><button class="btn primary" type="button" data-action="close-modal-btn">Close</button></div>');
+  const releases = await loadChangelog();
+  const body = document.getElementById('whatsnew-body');
+  if (body) { body.className = ''; body.innerHTML = changelogHtml(releases); }
 }
 
 /* ---------------- modals ---------------- */
@@ -1229,6 +1280,7 @@ function render() {
   const views = { vault: renderVault, scan: renderScan, characters: renderCharacters, showcase: renderShowcase, leaderboards: renderLeaderboards, tribe: renderTribe, account: renderAccount };
   $('#app').innerHTML = data.loaded.has(route.view) || (route.view === 'scan' && scan.draft) ? views[route.view]() : '<div class="empty">Loading…</div>';
   renderChrome();
+  refreshVersionPills();
 }
 
 /* ---------------- actions ---------------- */
@@ -1434,6 +1486,7 @@ const actions = {
   'char-implant-camera': () => { implantTarget = 'editor'; $('#file-camera').click(); },
   'char-implant-upload': () => { implantTarget = 'editor'; $('#file-upload').click(); },
   'install': () => installApp(),
+  'open-whats-new': () => openWhatsNew(),
   'check-update': () => checkForUpdate(true),
   'add-fav-server': () => openAddFavoriteModal('account'),
   'save-fav-server': () => run(async () => {
@@ -1649,7 +1702,7 @@ function showUpdateBanner(nextVer) {
   bar.id = 'update-banner';
   bar.className = 'sync-status';
   bar.style.cssText = 'background:#0c2d3e;border-bottom:1px solid #22d3ee;color:#e0f2fe;display:flex;align-items:center;justify-content:center;gap:10px;padding:8px 12px';
-  bar.innerHTML = '<span>✨ New Ark Manager update ready (' + esc(nextVer) + ')</span><button type="button" class="btn sm primary" id="apply-update-btn">Refresh now</button>';
+  bar.innerHTML = '<span>✨ New Ark Manager update ready (' + esc(nextVer) + ')</span><button type="button" class="btn sm primary" id="apply-update-btn">Refresh now</button><button type="button" class="btn sm ghost" id="whats-new-banner-btn" data-action="open-whats-new">What\'s New</button>';
   const anchor = document.getElementById('sync-status');
   if (anchor && anchor.parentNode) anchor.parentNode.insertBefore(bar, anchor);
   else document.body.prepend(bar);
@@ -1869,7 +1922,7 @@ function renderCharacterEditor(id) {
   return '<div class="page-head"><div><div class="eyebrow">Character Progress</div><h1>🧬 ' + (isNew ? 'New Character' : esc(c.name)) + '</h1><p>' + (isNew ? 'Track a survivor\'s level, ascensions and Tekgrams' : 'Edit progress') + '</p></div><a class="btn" href="#characters">← Back</a></div>' +
   '<div class="panel">' +
     '<div class="section-title" style="margin-top:0">Survivor Implant</div>' +
-    '<div class="row"><button class="btn" type="button" data-action="char-implant-camera">📷 ' + (isNew ? 'Scan Survivor Implant' : 'Re-scan Implant to Update') + '</button><button class="btn" type="button" data-action="char-implant-upload">🖼️ ' + (isNew ? 'Upload Implant Photo' : 'Upload New Implant') + '</button>' +
+    '<div class="row"><button class="btn" type="button" data-action="char-implant-camera">📷 ' + (isNew ? 'Scan Survivor Implant' : 'Re-scan Implant to Update') + '</button>' + (isNew ? '<button class="btn" type="button" data-action="char-implant-upload">🖼️ Upload Implant Photo</button>' : '') +
       (c.scanning ? '<span class="small muted">Reading implant…</span>' : '') + '</div>' +
     (c.scanImage ? '<div class="preview" style="max-width:420px"><img src="' + c.scanImage + '" alt="Survivor Implant photo"><span class="pill ver-verified_scan tag">Implant photo</span></div>' : (c.implant_image_url ? '<div class="preview" style="max-width:420px"><img src="' + esc(c.implant_image_url) + '" alt="Survivor Implant photo"></div>' : '')) +
     (c.message ? '<div class="note info" style="margin-top:10px">ℹ️ <span>' + esc(c.message) + '</span></div>' : '') +
