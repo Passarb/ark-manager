@@ -6,7 +6,7 @@ const ME = { owner_id:null, owner_handle:'', name:'', username:'', role:'Member'
 
 /* ---------------- Discord auth ---------------- */
 let authUser = null;
-const APP_VERSION = '20261225-09';
+const APP_VERSION = '20261225-10';
 const DISCORD_INVITE_URL = 'https://discord.gg/AykRTQhrcF';
 const AUTH_ERRORS = {
   not_allowed: "This Discord account isn't on the beta allowlist. Public sign-ups are currently closed.",
@@ -123,6 +123,7 @@ function showApp() {
   render();
   hideLoading();
   processJoin().then(refresh);
+  initWatchFolder();
 }
 async function fetchMe() {
   try {
@@ -777,6 +778,7 @@ const HELP = {
     '<b>Blueprints and gear:</b> hover the item so the whole tooltip is clear (quality, armor or damage %, durability, crafting materials).',
     '<b>Chibis:</b> hover the Chibi so its name, level and XP bar show. It goes to your Vault and is ticked off your 162-Chibi Collection Checklist.',
     '<b>Server Info:</b> press <kbd>Esc</kbd> and capture the full box, including <i>ARK Server Name</i>, PvE/PvP and the map line.',
+    '<b>Watch Folder (PC):</b> in desktop Brave, Edge or Chrome, click <b>Watch Folder</b> on the Scan tab and pick your Xbox Game Bar Captures, Steam screenshots or Windows Screenshots folder. Screenshots already there are ignored; each new one lands in the <b>New Captures Queue</b> for a 1-click Scan, or turn on <b>Auto-scan new images</b>. Turn on <b>ARK filenames only</b> to skip captures from other games (Xbox Game Bar puts "ARK" in the name). The folder is remembered, so next time it is one click on <b>Resume Watching</b>.',
   ])) + helpCard('Tip: paste instead of saving files', '<p class="small" style="margin:6px 0 0">On Windows, press <kbd>Win</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd> to snip the tooltip, then <kbd>Ctrl</kbd>+<kbd>V</kbd> on the Scan tab. Check the result before saving.</p>'),
   discord: () => helpCard('Private server channels', helpList([
     'A Server Info scan verifies your server and unlocks a channel only verified players of that server are given.',
@@ -805,6 +807,276 @@ function openHelpGuide(tab) {
   const active = HELP[tab] ? tab : 'start';
   openModal('❓ Help Guide', `<div class="help-tabs" role="tablist">${HELP_TABS.map(([k, l]) => `<button type="button" role="tab" aria-selected="${k === active}" class="btn sm ${k === active ? 'primary' : 'ghost'}" data-action="open-help" data-tab="${k}">${l}</button>`).join('')}</div>
     <div class="whatsnew-list help-body">${HELP[active]()}</div>`);
+}
+
+
+/* ---------------- Watch Folder (PC: Brave / Edge / Chrome) ---------------- */
+// Watches a screenshots folder the user picks with the File System Access API. Files already in the
+// folder when watching starts are ignored; only new images are queued (or auto-scanned).
+const WATCH_DB = 'ark_manager_watch_db';
+const WATCH_STORE = 'handles';
+const WATCH_HANDLE_KEY = 'watch_dir';
+const WATCH_ARK_ONLY_KEY = 'ark_manager_watch_ark_only';
+const WATCH_AUTOSCAN_KEY = 'ark_manager_watch_autoscan';
+const WATCH_POLL_MS = 2500;
+const WATCH_IMAGE_RE = /\.(png|jpe?g|webp)$/i;
+const watchSupported = () => typeof window.showDirectoryPicker === 'function';
+const watchPref = (key) => { try { return localStorage.getItem(key) === '1'; } catch { return false; } };
+const setWatchPref = (key, on) => { try { localStorage.setItem(key, on ? '1' : '0'); } catch {} };
+const watch = {
+  supported: watchSupported(),
+  handle: null,        // remembered FileSystemDirectoryHandle
+  folderName: '',
+  active: false,
+  starting: false,
+  timer: null,
+  polling: false,
+  seen: new Set(),     // name|lastModified|size of files already accounted for
+  pending: new Map(),  // name -> signature waiting to be confirmed stable on the next tick
+  queue: [],           // [{ id, name, file, url, lastModified, detectedAt }]
+  arkOnly: watchPref(WATCH_ARK_ONLY_KEY),   // default off (Steam screenshots have no "ARK" in the name)
+  autoScan: watchPref(WATCH_AUTOSCAN_KEY),  // default off: queue for 1-click scan
+  error: '',
+  seq: 0,
+};
+
+function watchDb() {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(WATCH_DB, 1);
+    req.onupgradeneeded = () => { if (!req.result.objectStoreNames.contains(WATCH_STORE)) req.result.createObjectStore(WATCH_STORE); };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+async function watchDbOp(mode, fn) {
+  const db = await watchDb();
+  try {
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction(WATCH_STORE, mode);
+      const req = fn(tx.objectStore(WATCH_STORE));
+      tx.oncomplete = () => resolve(req && req.result);
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error);
+    });
+  } finally { db.close(); }
+}
+const loadWatchHandle = async () => { try { return (await watchDbOp('readonly', s => s.get(WATCH_HANDLE_KEY))) || null; } catch { return null; } };
+const saveWatchHandle = async (h) => { try { await watchDbOp('readwrite', s => s.put(h, WATCH_HANDLE_KEY)); } catch (e) { console.warn(e); } };
+
+const watchSig = (name, f) => name + '|' + f.lastModified + '|' + f.size;
+
+// Lists image files in the watched folder (top level only).
+async function listWatchImages(handle) {
+  const out = [];
+  for await (const [name, h] of handle.entries()) {
+    if (!h || h.kind !== 'file' || !WATCH_IMAGE_RE.test(name)) continue;
+    try { const f = await h.getFile(); out.push({ name, handle: h, file: f }); } catch {}
+  }
+  return out;
+}
+
+async function snapshotWatchFolder() {
+  const files = await listWatchImages(watch.handle);
+  watch.seen = new Set(files.map(x => watchSig(x.name, x.file)));
+  watch.pending = new Map();
+}
+
+function stopWatchTimer() { if (watch.timer) { clearInterval(watch.timer); watch.timer = null; } }
+
+async function beginWatching() {
+  watch.starting = true; watch.error = '';
+  refreshWatchUi();
+  try {
+    await snapshotWatchFolder();
+  } catch (e) {
+    watch.starting = false; watch.active = false;
+    watch.error = 'Could not read that folder. Click Resume Watching to allow access again.';
+    refreshWatchUi();
+    return;
+  }
+  watch.starting = false; watch.active = true;
+  stopWatchTimer();
+  watch.timer = setInterval(() => { pollWatchFolder(); }, WATCH_POLL_MS);
+  refreshWatchUi();
+  toast('Watching ' + watch.folderName + ' for new screenshots');
+}
+
+function stopWatching(msg) {
+  stopWatchTimer();
+  watch.active = false; watch.starting = false; watch.pending = new Map();
+  refreshWatchUi();
+  if (msg) toast(msg);
+}
+
+async function pollWatchFolder() {
+  if (!watch.active || watch.polling || !watch.handle) return;
+  watch.polling = true;
+  try {
+    const files = await listWatchImages(watch.handle);
+    const present = new Set();
+    const ready = [];
+    for (const x of files) {
+      present.add(x.name);
+      const sig = watchSig(x.name, x.file);
+      if (watch.seen.has(sig)) { watch.pending.delete(x.name); continue; }
+      // Skip empty or still-being-written files: accept only once size and time match on the next tick.
+      if (!(x.file.size > 0) || watch.pending.get(x.name) !== sig) { watch.pending.set(x.name, sig); continue; }
+      watch.pending.delete(x.name);
+      watch.seen.add(sig);
+      ready.push(x);
+    }
+    for (const name of [...watch.pending.keys()]) if (!present.has(name)) watch.pending.delete(name);
+    if (ready.length) {
+      ready.sort((a, b) => a.file.lastModified - b.file.lastModified);
+      for (const x of ready) {
+        if (watch.arkOnly && !/ark/i.test(x.name)) continue;
+        let url = '';
+        try { url = URL.createObjectURL(x.file); } catch {}
+        watch.queue.push({ id: 'wq_' + (++watch.seq), name: x.name, file: x.file, url, lastModified: x.file.lastModified, detectedAt: Date.now() });
+      }
+      refreshWatchUi();
+      maybeAutoScanQueue();
+    }
+  } catch (e) {
+    console.warn(e);
+    stopWatching();
+    watch.error = 'Lost access to ' + (watch.folderName || 'the folder') + '. Click Resume Watching to reconnect.';
+    refreshWatchUi();
+  } finally { watch.polling = false; }
+}
+
+// Idle = nothing scanning, no unsaved draft, no loaded picture waiting, not editing an item.
+const scanIdle = () => !scan.scanning && !scan.draft && !scan.image && !scan.saving && !scan.editing;
+
+function removeQueued(id) {
+  const i = watch.queue.findIndex(q => q.id === id);
+  if (i < 0) return null;
+  const [q] = watch.queue.splice(i, 1);
+  if (q.url) { try { URL.revokeObjectURL(q.url); } catch {} }
+  return q;
+}
+
+async function scanQueued(id, { auto = false } = {}) {
+  const q = watch.queue.find(x => x.id === id);
+  if (!q) return;
+  if (scan.scanning || scan.saving) { if (!auto) toast('Wait for the current scan to finish'); return; }
+  if (!auto && scan.draft && !confirm('Replace the unsaved scan you are reviewing with ' + q.name + '?')) return;
+  removeQueued(id);
+  refreshWatchUi();
+  if (route.view !== 'scan') { location.hash = '#scan'; }
+  try {
+    const image = await compressImage(q.file);
+    scan = { ...freshScan(), hint: scan.hint === 'server_info' ? '' : scan.hint, image, imageName: q.name };
+    render();
+    await runScan();
+  } catch (e) { toast('Could not read ' + q.name); render(); }
+}
+
+function maybeAutoScanQueue() {
+  if (!watch.autoScan || !watch.queue.length || !authUser) return;
+  if (!scanIdle()) return;
+  scanQueued(watch.queue[0].id, { auto: true });
+}
+// Called after a scan finishes or a draft is saved/cleared so a waiting capture can auto-scan.
+function watchAfterScanChange() { setTimeout(maybeAutoScanQueue, 0); }
+
+async function pickWatchFolder() {
+  let handle;
+  try { handle = await window.showDirectoryPicker({ id: 'ark-manager-watch', mode: 'read', startIn: 'pictures' }); }
+  catch (e) { if (!e || e.name !== 'AbortError') toast('Could not open the folder picker'); return; }
+  stopWatchTimer(); watch.active = false;
+  watch.handle = handle; watch.folderName = handle.name || 'folder';
+  await saveWatchHandle(handle);
+  await beginWatching();
+}
+
+async function resumeWatchFolder() {
+  const h = watch.handle;
+  if (!h) return pickWatchFolder();
+  try {
+    let perm = h.queryPermission ? await h.queryPermission({ mode: 'read' }) : 'granted';
+    if (perm !== 'granted' && h.requestPermission) perm = await h.requestPermission({ mode: 'read' });
+    if (perm !== 'granted') { watch.error = 'Folder access was not allowed. Click Resume Watching and choose Allow.'; refreshWatchUi(); return; }
+  } catch (e) { console.warn(e); }
+  await beginWatching();
+}
+
+async function initWatchFolder() {
+  if (!watch.supported) return;
+  const h = await loadWatchHandle();
+  if (h && typeof h.entries === 'function') { watch.handle = h; watch.folderName = h.name || 'folder'; refreshWatchUi(); }
+}
+
+const watchTime = (ms) => { try { return new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' }); } catch { return ''; } };
+
+function watchQueueHtml() {
+  if (!watch.queue.length) return '';
+  const busy = scan.scanning || scan.saving;
+  return '<div class="watch-queue" id="watch-queue">' +
+    '<div class="watch-queue-head"><b>📥 New Captures Queue</b><span class="pill neutral">' + watch.queue.length + '</span><span class="spacer"></span>' +
+    '<button class="btn sm ghost" type="button" data-action="watch-clear">Clear queue</button></div>' +
+    (watch.autoScan && !scanIdle() ? '<p class="small muted watch-wait">Auto-scan is on. The next capture scans once you save or clear the current one.</p>' : '') +
+    '<ul class="watch-list">' + watch.queue.map(q => '<li class="watch-item" data-watch-id="' + esc(q.id) + '">' +
+      (q.url ? '<img class="watch-thumb" src="' + esc(q.url) + '" alt="">' : '<span class="watch-thumb"></span>') +
+      '<div class="watch-meta"><div class="watch-name" title="' + esc(q.name) + '">' + esc(q.name) + '</div><div class="small faint">' + esc(watchTime(q.lastModified)) + '</div></div>' +
+      '<div class="watch-actions"><button class="btn sm success" type="button" data-action="watch-scan" data-id="' + esc(q.id) + '"' + (busy ? ' disabled' : '') + '>✨ Scan</button>' +
+      '<button class="btn sm ghost" type="button" data-action="watch-dismiss" data-id="' + esc(q.id) + '" aria-label="Dismiss ' + esc(q.name) + '">Dismiss</button></div>' +
+    '</li>').join('') + '</ul></div>';
+}
+
+function watchFolderHtml() {
+  if (!watch.supported) {
+    return '<div class="watch-panel watch-unsupported" id="watch-root"><span class="small faint">📁 Watch Folder (auto-pick up new screenshots) is available on desktop in Brave, Edge and Chrome.</span></div>';
+  }
+  const name = esc(watch.folderName);
+  let controls = '';
+  let status = '';
+  if (watch.active || watch.starting) {
+    status = '<span class="watch-status on"><span class="watch-dot" aria-hidden="true"></span>' + (watch.starting ? 'Starting…' : 'Watching <b>' + name + '</b>') + '</span>';
+    controls = '<button class="btn sm" type="button" data-action="watch-stop">⏸ Stop watching</button>' +
+      '<button class="btn sm ghost" type="button" data-action="watch-change">Change Folder</button>';
+  } else if (watch.handle) {
+    status = '<span class="watch-status">Folder: <b>' + name + '</b> · not watching</span>';
+    controls = '<button class="btn sm primary" type="button" data-action="watch-resume">▶ Resume Watching ' + name + '</button>' +
+      '<button class="btn sm ghost" type="button" data-action="watch-change">Change Folder</button>';
+  } else {
+    status = '<span class="watch-status">Pick your screenshots folder once; new captures show up here.</span>';
+    controls = '<button class="btn sm primary" type="button" data-action="watch-pick">📁 Watch Folder</button>';
+  }
+  return '<div class="watch-panel" id="watch-root">' +
+    '<div class="watch-bar"><div class="watch-title"><span class="eyebrow">📁 Watch Folder <span class="faint" style="letter-spacing:0;text-transform:none">(PC)</span></span>' + status + '</div>' +
+    '<div class="row watch-controls">' + controls + '</div></div>' +
+    (watch.error ? '<div class="note" style="margin:8px 0 0">⚠️ <span>' + esc(watch.error) + '</span></div>' : '') +
+    '<div class="watch-opts">' +
+      '<label class="watch-opt" title="Matches filenames containing &quot;ARK&quot; (great for Xbox Game Bar Captures). Leave off for Steam screenshots, which are named by date."><input type="checkbox" data-watch-opt="arkOnly"' + (watch.arkOnly ? ' checked' : '') + '> <span>ARK filenames only</span><small>Matches filenames containing "ARK" (great for Xbox Game Bar Captures)</small></label>' +
+      '<label class="watch-opt" title="When off, new screenshots wait in the queue for a 1-click Scan, so nothing uses a scan until you choose."><input type="checkbox" data-watch-opt="autoScan"' + (watch.autoScan ? ' checked' : '') + '> <span>Auto-scan new images</span><small>' + (watch.autoScan ? 'New captures scan automatically when the Scan tab is idle' : 'Off: new captures wait in the queue for 1-click Scan') + '</small></label>' +
+    '</div>' +
+    ((watch.active || watch.starting) ? '<p class="small faint watch-hint">Screenshots already in the folder are ignored. Keep this Ark Manager tab or app window open while you play.</p>' : '') +
+    watchQueueHtml() +
+  '</div>';
+}
+
+function updateWatchBadge() {
+  const n = watch.queue.length;
+  document.querySelectorAll('[data-nav="scan"]').forEach(a => {
+    let b = a.querySelector('.watch-badge');
+    if (!b) { b = document.createElement('span'); b.className = 'watch-badge'; b.setAttribute('aria-hidden', 'true'); a.appendChild(b); }
+    const show = n > 0 || watch.active;
+    b.hidden = !show;
+    b.classList.toggle('count', n > 0);
+    b.classList.toggle('live', n === 0 && watch.active);
+    b.textContent = n > 0 ? String(n) : '';
+    a.classList.toggle('watch-live', watch.active);
+  });
+}
+
+function refreshWatchUi() {
+  updateWatchBadge();
+  const root = $('#watch-root');
+  if (!root || route.view !== 'scan') return;
+  const tmp = document.createElement('div');
+  tmp.innerHTML = watchFolderHtml();
+  if (tmp.firstElementChild) root.replaceWith(tmp.firstElementChild);
 }
 
 function renderScan() {
@@ -850,7 +1122,7 @@ function renderScan() {
     </div>`;
   }
   return `<div class="page-head"><div><div class="eyebrow">${scan.editing ? 'Edit Item' : 'Scan / Add Item'}</div><h1>${scan.editing ? 'Edit stats' : 'Scan a Dino, Blueprint, Chibi, Survivor Implant or Server Info'}</h1><p>Confirm &amp; edit before saving</p></div>${helpButton('start')}</div>
-  ${scan.editing || verifying ? '' : activeServerBar()}${body}`;
+  ${scan.editing || verifying ? '' : activeServerBar()}${scan.editing ? '' : watchFolderHtml()}${body}`;
 }
 
 function lowTag(field) {
@@ -1006,7 +1278,7 @@ async function runScan() {
       }
     }
   } catch (e) { toast(e.message); }
-  if (scan === current) { scan.scanning = false; if (route.view === 'scan') render(); }
+  if (scan === current) { scan.scanning = false; if (route.view === 'scan') render(); else refreshWatchUi(); watchAfterScanChange(); }
 }
 
 function compressImage(file) {
@@ -1095,6 +1367,7 @@ async function saveDraft() {
     scan = freshScan();
     toast('Saved · ' + VERIF[saved.verification]);
     go('vault');
+    watchAfterScanChange();
   } catch (e) { current.saving = false; toast(e.message); render(); }
 }
 function editItem(id) {
@@ -1420,6 +1693,7 @@ function render() {
   const views = { vault: renderVault, scan: renderScan, characters: renderCharacters, showcase: renderShowcase, leaderboards: renderLeaderboards, tribe: renderTribe, account: renderAccount };
   $('#app').innerHTML = data.loaded.has(route.view) || (route.view === 'scan' && scan.draft) ? views[route.view]() : '<div class="empty">Loading…</div>';
   renderChrome();
+  updateWatchBadge();
   refreshVersionPills();
 }
 
@@ -1442,6 +1716,13 @@ function setDraftField(path, value) {
 const filtersFor = (scope) => scope === 'vault' ? vaultFilters : scope === 'check' ? checkFilters : showcaseFilters;
 
 const actions = {
+  'watch-pick': () => pickWatchFolder(),
+  'watch-change': () => pickWatchFolder(),
+  'watch-resume': () => resumeWatchFolder(),
+  'watch-stop': () => stopWatching('Stopped watching ' + (watch.folderName || 'the folder')),
+  'watch-scan': (el, id) => scanQueued(id),
+  'watch-dismiss': (el, id) => { removeQueued(id); refreshWatchUi(); },
+  'watch-clear': () => { while (watch.queue.length) removeQueued(watch.queue[0].id); refreshWatchUi(); },
   'type-filter': (el) => { const f = filtersFor(el.dataset.scopeFilter); f.type = el.dataset.type; if (el.dataset.scopeFilter === 'vault') { f.tier = ''; f.rarity = ''; } render(); },
   'chibi-view': (el) => { chibiView = el.dataset.view; render(); },
   'check-status': (el) => { checkFilters.status = el.dataset.status; render(); },
@@ -1525,7 +1806,7 @@ const actions = {
   },
   'confirm-field': (el) => { scan.confirmed.add(el.dataset.field); render(); },
   'save-draft': () => saveDraft(),
-  'discard-draft': () => { scan = freshScan(); render(); },
+  'discard-draft': () => { scan = freshScan(); render(); watchAfterScanChange(); },
   'lb-tab': (el) => { prefs.lbTab = el.dataset.tab; savePrefs(); render(); refresh(); },
   'lb-type': (el) => { prefs.lbType = el.dataset.type; prefs.lbSubject = ''; prefs.lbStat = ''; savePrefs(); render(); refresh(); },
   'flag': (el, id) => run(async () => {
@@ -1613,6 +1894,7 @@ const actions = {
       ? await api('/api/characters/' + targetId, { method: 'PATCH', body: { ...charBody({ ...d, tekgrams: tek, implant_image_id: img || undefined }) } })
       : await api('/api/characters', { method: 'POST', body: { ...charBody({ ...d, tekgrams: tek, implant_image_id: img }) } });
     scan = freshScan(); toast((targetId ? 'Updated ' : 'Saved ') + r.character.name + ' · Max cap ' + r.character.max_level_cap); go('characters');
+    watchAfterScanChange();
   }),
   'implant-edit': () => { const d = scan.draft; if (!d) return; const target = d.update_char_id || null; charEdit = { ...blankCharacter(), ...clone(d), id: target, scanImage: scan.image, lowConf: scan.lowConf, warnings: scan.warnings, message: scan.message, scanning: false }; scan = freshScan(); go('characters/' + (target || 'new')); },
   'char-env': (el) => { charFilters.env = el.dataset.env; render(); },
@@ -1705,6 +1987,13 @@ document.addEventListener('input', (e) => {
 
 document.addEventListener('change', (e) => {
   const t = e.target;
+  if (t.dataset && t.dataset.watchOpt) {
+    if (t.dataset.watchOpt === 'arkOnly') { watch.arkOnly = t.checked; setWatchPref(WATCH_ARK_ONLY_KEY, t.checked); }
+    if (t.dataset.watchOpt === 'autoScan') { watch.autoScan = t.checked; setWatchPref(WATCH_AUTOSCAN_KEY, t.checked); }
+    refreshWatchUi();
+    if (watch.autoScan) maybeAutoScanQueue();
+    return;
+  }
   if (t.dataset.filter && t.tagName === 'SELECT') { const f = filtersFor(t.dataset.scopeFilter); f[t.dataset.filter] = t.value; if (t.dataset.filter === 'mode') f.cluster = ''; render(); return; }
   if (t.id === 'fav-mode') {
     const m = t.value;

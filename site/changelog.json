@@ -1,6 +1,18 @@
 {
   "releases": [
     {
+      "version": "20261225-10",
+      "date": "December 25, 2026",
+      "title": "Watch Folder",
+      "highlights": [
+        "New Watch Folder on the Scan tab (desktop Brave, Edge and Chrome): pick your Xbox Game Bar Captures, Steam screenshots or Windows Screenshots folder and new screenshots are picked up automatically while Ark Manager is open.",
+        "Screenshots already in the folder are ignored. New captures wait in a New Captures Queue with Scan and Dismiss, so nothing uses a scan until you choose.",
+        "Turn on Auto-scan new images to scan new captures right away; if you are mid-scan or reviewing a result, they wait and scan once you save or clear it.",
+        "ARK filenames only skips captures from other games (useful for Xbox Game Bar, which puts ARK in the file name). It is off by default because Steam screenshots are named by date.",
+        "Your folder is remembered, so coming back is one click on Resume Watching. A badge on the Scan button shows when watching is on or captures are waiting."
+      ]
+    },
+    {
       "version": "20261225-09",
       "date": "December 25, 2026",
       "title": "Server Info auto-detect",
