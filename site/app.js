@@ -40,7 +40,8 @@ const aiOff = () => aiPaused() ? ' disabled aria-disabled="true" title="AI scann
 
 /* ---------------- Discord auth ---------------- */
 let authUser = null;
-const APP_VERSION = '20261225-26';
+const APP_VERSION = '20261225-27';
+const REQUEST_SENT_MSG = 'Request sent — waiting for tribe owner approval';
 const DISCORD_INVITE_URL = 'https://discord.gg/AykRTQhrcF';
 const AUTH_ERRORS = {
   not_allowed: "This Discord account isn't on the beta allowlist. Public sign-ups are currently closed.",
@@ -786,6 +787,7 @@ async function processJoin() {
   if (!code) return;
   await run(async () => {
     const r = await api('/api/tribes/join', { method:'POST', body:{ code } });
+    if (r.pending_approval) { toast(REQUEST_SENT_MSG); await refresh(); return; }
     const joined = (r.tribes || []).find(t => t.id === r.joined_id); toast(r.alreadyMember ? 'You are already in this tribe' : 'Joined ' + (joined ? joined.name : 'tribe'));
     await offerTribeServers(r.joined_id);
   });
@@ -2924,7 +2926,7 @@ const actions = {
     const m = /(?:#join=|\/join\/)([A-Za-z0-9]{4,16})/i.exec(raw);
     const code = (m ? m[1] : raw).trim().toUpperCase();
     if (!code) { toast('Enter an invite code'); return; }
-    run(async () => { const r = await api('/api/tribes/join', { method:'POST', body:{ code } }); toast(r.alreadyMember ? 'You are already in this tribe' : 'Joined tribe'); await offerTribeServers(r.joined_id); await refresh(); });
+    run(async () => { const r = await api('/api/tribes/join', { method:'POST', body:{ code } }); if (r.pending_approval) { toast(REQUEST_SENT_MSG); await refresh(); return; } toast(r.alreadyMember ? 'You are already in this tribe' : 'Joined tribe'); await offerTribeServers(r.joined_id); await refresh(); });
   },
   'new-invite': (el) => {
     const tid = el.dataset.tribe;
@@ -2936,6 +2938,8 @@ const actions = {
       expires_days: daysEl ? Number(daysEl.value) : 14,
     }, 'Invite link created — ready to share in Discord');
   },
+  'jrq-approve': (el) => tribeCall('/api/tribes/join-requests', 'POST', { request_id: el.dataset.id, decision: 'approve' }, (el.dataset.name || 'Player') + ' joined your tribe'),
+  'jrq-deny': (el) => tribeCall('/api/tribes/join-requests', 'POST', { request_id: el.dataset.id, decision: 'deny' }, 'Join request from ' + (el.dataset.name || 'player') + ' denied'),
   'revoke-invite': (el) => tribeCall('/api/tribes/invite', 'DELETE', { code: el.dataset.code, tribe_id: el.dataset.tribe }, 'Invite revoked'),
   'copy-invite': (el) => copyText(el.dataset.link, 'Invite link copied — paste in Discord'),
   'dinv-copy': (el) => copyText(el.dataset.link, 'Invite link copied'),
@@ -3193,6 +3197,14 @@ document.addEventListener('input', (e) => {
 
 document.addEventListener('change', (e) => {
   const t = e.target;
+  if (t.dataset && t.dataset.inviteApproval !== undefined) {
+    const on = t.checked;
+    run(async () => {
+      try { await api('/api/tribes', { method: 'PATCH', body: { tribe_id: t.dataset.inviteApproval, require_invite_approval: on } }); toast(on ? 'Invite links now require your approval' : 'Invite links now auto-join'); }
+      finally { await refresh(); }
+    });
+    return;
+  }
   if (t.dataset && t.dataset.dinvDm !== undefined) { dinv.dm[t.dataset.dinvDm] = t.checked; return; }
   if (t.dataset && t.dataset.watchOpt) {
     if (t.dataset.watchOpt === 'arkOnly') {
@@ -3535,6 +3547,27 @@ async function dinvRunSearch(tid) {
   dinvRefreshResults(tid);
 }
 
+/* ---- v20261225-27: per-tribe invite approval mode ---- */
+function inviteApprovalHtml(t) {
+  const req = !!Number(t.require_invite_approval);
+  const mode = '<span class="pill ' + (req ? 'rank' : 'neutral') + ' invite-mode" data-invite-mode="' + esc(t.id) + '">' + (req ? '🔒 Owner approval required' : '✅ Auto-join') + '</span>';
+  if (t.my_role !== 'Owner') return '<div class="row invite-approval" style="margin-top:8px"><span class="small muted">Invite link mode:</span>' + mode + '</div>';
+  return '<div class="invite-approval" data-approval-tribe="' + esc(t.id) + '" style="margin-top:8px"><label class="switch-row"><span><b>Require approval for invite links</b><br><span class="small muted">' +
+    (req ? 'People who use a shareable invite link send a join request that you approve or deny.' : 'People who use a shareable invite link join the tribe right away.') +
+    ' Direct Discord member invites always join right away when accepted.</span></span>' +
+    '<span class="switch"><input type="checkbox" data-invite-approval="' + esc(t.id) + '" aria-label="Require approval for invite links"' + (req ? ' checked' : '') + '><i></i></span></label>' +
+    '<div class="row" style="margin-top:4px"><span class="small muted">Invite link mode:</span>' + mode + '</div></div>';
+}
+function joinRequestsHtml(t) {
+  const list = t.my_role === 'Owner' ? (t.join_requests || []) : [];
+  if (!list.length) return '';
+  return '<div class="jrq-section" data-join-requests="' + esc(t.id) + '"><div class="section-title">🙋 Pending Join Requests (' + list.length + ')</div>' + list.map(q =>
+    '<div class="member jrq-member" data-join-request="' + esc(q.id) + '">' + (q.avatar_url ? '<img class="avatar" src="' + esc(q.avatar_url) + '" alt="" referrerpolicy="no-referrer">' : '<span class="avatar">' + esc((q.name || '?').charAt(0)) + '</span>') +
+    '<div><b>' + esc(q.name) + '</b> <span class="muted small">' + esc(q.handle) + '</span><div class="small faint">Asked to join via invite link</div></div><span class="spacer"></span>' +
+    '<button class="btn sm primary" type="button" data-action="jrq-approve" data-id="' + esc(q.id) + '" data-name="' + esc(q.name) + '">✓ Approve</button>' +
+    '<button class="btn sm ghost" type="button" data-action="jrq-deny" data-id="' + esc(q.id) + '" data-name="' + esc(q.name) + '">✕ Deny</button></div>').join('') + '</div>';
+}
+
 /* ---------------- tribes view ---------------- */
 let openTribeId = null;
 function tribeCard(t) {
@@ -3543,13 +3576,15 @@ function tribeCard(t) {
   const on = tribeServers(t);
   const shared = data.tribeItems.filter(i => i.tribe_id === t.id && i.visibility !== 'private');
   const head = '<div class="row"><div><b style="font-size:17px">🛡️ ' + esc(t.name) + '</b><div class="row" style="margin-top:4px">' + modePill(t.environment) + (t.cluster_name ? '<span class="pill cluster">🔗 ' + esc(t.cluster_name) + '</span>' : '') +
-    '<span class="pill ' + (t.my_role === 'Owner' ? 'rank' : 'neutral') + '">' + esc(t.my_role) + '</span><span class="small muted">' + t.members.length + ' member' + (t.members.length === 1 ? '' : 's') + ' · ' + shared.length + ' shared</span></div>' +
+    '<span class="pill ' + (t.my_role === 'Owner' ? 'rank' : 'neutral') + '">' + esc(t.my_role) + '</span>' + (t.my_role === 'Owner' && (t.join_requests || []).length ? '<span class="pill rank jrq-pill">🙋 ' + t.join_requests.length + ' pending join request' + (t.join_requests.length === 1 ? '' : 's') + '</span>' : '') + '<span class="small muted">' + t.members.length + ' member' + (t.members.length === 1 ? '' : 's') + ' · ' + shared.length + ' shared</span></div>' +
     '<div class="row tribe-servers" style="margin-top:6px">' + (on.length ? '<span class="small muted">On:</span>' + on.map(s => '<span class="pill neutral">🖥️ ' + esc(s.server_name) + '</span>').join('') : '<span class="small muted">Not on any of your servers yet</span>') + '</div></div><span class="spacer"></span>' +
     '<button class="btn sm" type="button" data-action="tribe-add-server" data-id="' + esc(t.id) + '">＋ Use on a server</button>' +
     '<button class="btn sm" type="button" data-action="tribe-open" data-id="' + esc(t.id) + '">' + (open ? 'Hide' : 'Manage') + '</button>' +
     '<button class="btn sm" type="button" data-action="workspace" data-tribe="' + esc(t.id) + '">Open vault</button></div>';
-  if (!open) return '<div class="tribe-card" id="tribe-' + esc(t.id) + '">' + head + '</div>';
+  // Pending link-join requests stay visible on the collapsed card so the owner can approve or deny in one click.
+  if (!open) return '<div class="tribe-card" id="tribe-' + esc(t.id) + '">' + head + joinRequestsHtml(t) + '</div>';
   return '<div class="tribe-card open" id="tribe-' + esc(t.id) + '">' + head + '<hr class="sep">' +
+    joinRequestsHtml(t) +
     (manager ? discordInviteSection(t) + '<div class="section-title">Discord invite links</div>' +
       t.invites.map(v => {
         const exp = v.expires_at ? new Date(v.expires_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : 'never';
@@ -3559,6 +3594,7 @@ function tribeCard(t) {
       '<div class="row" style="margin-top:8px"><select id="inv-uses-' + esc(t.id) + '" style="width:auto">' + opt(1,'1 use (1 friend)',1) + opt(5,'5 uses',1) + opt(25,'25 uses',1) + '</select>' +
       '<select id="inv-days-' + esc(t.id) + '" style="width:auto">' + opt(1,'Expires in 1 day',7) + opt(7,'Expires in 7 days',7) + opt(14,'Expires in 14 days',7) + opt(30,'Expires in 30 days',7) + '</select>' +
       '<button class="btn sm primary" type="button" data-action="new-invite" data-tribe="' + esc(t.id) + '">+ Create invite link</button></div>' +
+      inviteApprovalHtml(t) +
       '<p class="small muted">Drop the link into a Discord DM or tribe channel — Discord shows a tribe invite preview card, and signing in drops your friend straight into the tribe.</p>' : '') +
     '<div class="section-title">Members</div><div class="members">' + t.members.map(m => '<div class="member">' + (m.avatarUrl ? '<img class="avatar" src="' + esc(m.avatarUrl) + '" alt="" referrerpolicy="no-referrer">' : '<span class="avatar">' + esc(m.name.charAt(0)) + '</span>') +
       '<div><b>' + esc(m.name) + '</b> <span class="muted small">' + esc(m.handle) + '</span></div><span class="spacer"></span>' +
@@ -3613,6 +3649,7 @@ function renderServers() {
 const leaveNote = (s) => 'Your items on <b>' + esc(s.server_name) + '</b> that are shared with <b>' + esc(s.tribe.name) + '</b> become Private (public ones leave Showcase too). Nothing is deleted, other servers are not touched, and you stay a member of the tribe.';
 const serverTribe = (s, body, msg) => run(async () => {
   const r = await api('/api/servers/tribe', { method:'POST', body:{ ...body, server_mode: s.server_mode, cluster_name: s.cluster_name, server_name: s.server_name, map: s.map } });
+  if (r.pending_approval) { closeModal(); toast(REQUEST_SENT_MSG); await refresh(); return; }
   closeModal(); toast(msg + (r.reverted ? ' · ' + plural(r.reverted, 'item') + ' now Private' : '')); await refresh();
 });
 const stHidden = (s) => '<p class="small muted" style="margin-top:0">🖥️ <b>' + esc(s.server_name) + '</b> · ' + esc(MODES[s.server_mode]) + (s.cluster_name ? ' · ' + esc(s.cluster_name) : '') + '</p>' + (s.tribe ? '<div class="note" style="margin-bottom:10px">⚠️ <span>' + leaveNote(s) + '</span></div>' : '');

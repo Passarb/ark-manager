@@ -2,7 +2,7 @@
 // { action: 'create' | 'attach' | 'join' | 'leave', server_mode, cluster_name, server_name, map, name?, tribe_id?, code? }
 import { requireAuth, json, fail, readJson, now, newId } from '../_helpers.js';
 import { str, serverNameFor, clusterFor } from '../_items.js';
-import { TRIBE_ENVS, ENV_LABEL, tribeState, tribeFits, membershipOf, activeLink, revertOnServer, linkStatement, findInvite, joinByInvite } from '../tribes/_tribes.js';
+import { TRIBE_ENVS, ENV_LABEL, tribeState, tribeFits, membershipOf, defaultInviteApproval, activeLink, revertOnServer, linkStatement, findInvite, redeemInviteLink } from '../tribes/_tribes.js';
 import { findDirect, acceptDirect } from '../tribes/_direct.js';
 import { listUserServers, trackServer } from '../_servers.js';
 
@@ -41,8 +41,10 @@ export async function onRequestPost({ request, env }) {
     const invite = direct || await findInvite(env, code);
     if (!invite) return fail(404, 'That invite link is invalid or has expired');
     if (!tribeFits(invite, mode, server.cluster_name)) return fail(400, mismatch(invite.name));
-    const joined = direct ? await acceptDirect(env, user.id, direct) : await joinByInvite(env, user.id, invite);
+    const joined = direct ? await acceptDirect(env, user.id, direct) : await redeemInviteLink(env, user.id, invite);
     if (joined.error) return fail(joined.status, joined.error);
+    // Approval required: a pending request was filed, so nothing on this server changes yet.
+    if (joined.pending) return json({ ok: true, pending_approval: true, request_id: joined.request_id, tribe_id: joined.tribe_id, tribe_name: joined.tribe_name, reverted: 0, servers: await listUserServers(env, user.id), ...(await tribeState(request, env, user)) });
     tribeId = joined.tribe_id;
   }
 
@@ -57,7 +59,7 @@ export async function onRequestPost({ request, env }) {
   if (create) {
     const t = now();
     statements.push(
-      env.DB.prepare('INSERT INTO tribes (id, name, owner_id, created_at, environment, cluster_name) VALUES (?,?,?,?,?,?)').bind(tribeId, create.name, user.id, t, mode, server.cluster_name || null),
+      env.DB.prepare('INSERT INTO tribes (id, name, owner_id, created_at, environment, cluster_name, require_invite_approval) VALUES (?,?,?,?,?,?,?)').bind(tribeId, create.name, user.id, t, mode, server.cluster_name || null, defaultInviteApproval(mode)),
       env.DB.prepare("INSERT INTO tribe_memberships (tribe_id, user_id, role, joined_at) VALUES (?,?,'Owner',?)").bind(tribeId, user.id, t),
     );
   }

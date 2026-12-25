@@ -1,6 +1,17 @@
 {
   "releases": [
     {
+      "version": "20261225-27",
+      "date": "December 25, 2026",
+      "title": "Per-tribe invite approval mode",
+      "highlights": [
+        "Tribe owners can now turn on \"Require approval for invite links\" for each tribe from the tribe card. New PvE tribes start on Auto-join and new PvP tribes start on Owner approval required, and existing tribes were set the same way.",
+        "When approval is required, someone who opens a shareable invite link sends a join request instead of joining right away, and sees \"Request sent — waiting for tribe owner approval\". Clicking the link again does not create a duplicate request.",
+        "Pending join requests show on the owner's tribe card with the requester's name and handle, with one-click ✓ Approve and ✕ Deny buttons. Approving adds them to the tribe.",
+        "Direct Discord member invites still join right away when the invited member clicks Accept, even if the tribe requires approval for invite links."
+      ]
+    },
+    {
       "version": "20261225-26",
       "date": "December 25, 2026",
       "title": "Import your whole DinoExports folder on Windows",

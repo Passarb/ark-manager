@@ -1,6 +1,6 @@
 import { requireAuth, json, fail, readJson } from '../_helpers.js';
 import { str } from '../_items.js';
-import { tribeState, findInvite, joinByInvite } from './_tribes.js';
+import { tribeState, findInvite, redeemInviteLink } from './_tribes.js';
 import { findDirect, acceptDirect } from './_direct.js';
 
 // Joins the tribe roster. Pick the servers you play it on with /api/servers/tribe.
@@ -18,7 +18,8 @@ export async function onRequestPost({ request, env }) {
   }
   const invite = await findInvite(env, code);
   if (!invite) return fail(404, 'That invite link is invalid or has expired');
-  const joined = await joinByInvite(env, user.id, invite);
+  const joined = await redeemInviteLink(env, user.id, invite);
   if (joined.error) return fail(joined.status, joined.error);
+  if (joined.pending) return json({ ...(await tribeState(request, env, user)), pending_approval: true, request_id: joined.request_id, tribe_id: joined.tribe_id, tribe_name: joined.tribe_name });
   return json({ ...(await tribeState(request, env, user)), alreadyMember: joined.already, joined_id: joined.tribe_id });
 }

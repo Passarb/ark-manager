@@ -1,6 +1,6 @@
 import { requireAuth, json, fail, readJson, newId, now } from '../_helpers.js';
 import { str } from '../_items.js';
-import { tribeState, TRIBE_ENVS, cleanCluster, membershipOf } from './_tribes.js';
+import { tribeState, TRIBE_ENVS, cleanCluster, membershipOf, defaultInviteApproval } from './_tribes.js';
 
 export async function onRequestGet({ request, env }) {
   const { user, response } = await requireAuth(request, env);
@@ -21,7 +21,7 @@ export async function onRequestPost({ request, env }) {
   const id = newId('trb');
   const t = now();
   await env.DB.batch([
-    env.DB.prepare('INSERT INTO tribes (id, name, owner_id, created_at, environment, cluster_name) VALUES (?,?,?,?,?,?)').bind(id, name, user.id, t, environment, cleanCluster(environment, b.cluster_name)),
+    env.DB.prepare('INSERT INTO tribes (id, name, owner_id, created_at, environment, cluster_name, require_invite_approval) VALUES (?,?,?,?,?,?,?)').bind(id, name, user.id, t, environment, cleanCluster(environment, b.cluster_name), defaultInviteApproval(environment)),
     env.DB.prepare("INSERT INTO tribe_memberships (tribe_id, user_id, role, joined_at) VALUES (?,?,'Owner',?)").bind(id, user.id, t),
   ]);
   return json({ ...(await tribeState(request, env, user)), created_id: id }, 201);
@@ -34,6 +34,14 @@ export async function onRequestPatch({ request, env }) {
   const b = await readJson(request, 2000);
   const m = await membershipOf(env, user.id, str(b && b.tribe_id, 60));
   if (!m) return fail(404, 'Tribe not found');
+  // Owner-only invite approval toggle: { tribe_id, require_invite_approval: true|false|1|0 }.
+  if (b.require_invite_approval !== undefined && b.name === undefined) {
+    if (m.role !== 'Owner') return fail(403, 'Only the tribe Owner can change invite approval');
+    const v = b.require_invite_approval;
+    if (![true, false, 1, 0, '1', '0'].includes(v)) return fail(400, 'require_invite_approval must be true or false');
+    await env.DB.prepare('UPDATE tribes SET require_invite_approval = ? WHERE id = ?').bind(v === true || v === 1 || v === '1' ? 1 : 0, m.tribe_id).run();
+    return json(await tribeState(request, env, user));
+  }
   if (m.role !== 'Owner') return fail(403, 'Only the tribe Owner can rename the tribe');
   const name = str(b.name, 40);
   if (name.length < 2) return fail(400, 'Tribe name must be at least 2 characters');

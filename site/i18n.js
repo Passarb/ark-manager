@@ -1,4 +1,4 @@
-/* Ark Manager translation data (v20261225-26). English is the source language. */
+/* Ark Manager translation data (v20261225-27). English is the source language. */
 window.ARK_I18N_DATA = 
 {
 "strings": {
@@ -660,7 +660,19 @@ window.ARK_I18N_DATA =
 "Windows browsers (Brave, Chrome, Edge) block live folder-watch access to .ini files. Use Import DinoExports Folder to bring them in; dinos already in your Vault or queue are skipped.": "Los navegadores de Windows (Brave, Chrome, Edge) bloquean el acceso de la vigilancia de carpetas en vivo a los archivos .ini. Usa Importar carpeta DinoExports para traerlos; los dinos que ya están en tu bóveda o en la cola se omiten.",
 "Pick your DinoExports folder to import every .ini export in it (works in Windows Brave, Chrome and Edge)": "Elige tu carpeta DinoExports para importar todas las exportaciones .ini que contiene (funciona en Brave, Chrome y Edge de Windows)",
 "Steam PC: pick ShooterGame\\Saved\\DinoExports to import every .ini export in it at once": "Steam PC: elige ShooterGame\\Saved\\DinoExports para importar de una vez todas las exportaciones .ini que contiene",
-"Could not read the selected .ini files. Try again.": "No se pudieron leer los archivos .ini seleccionados. Inténtalo de nuevo."
+"Could not read the selected .ini files. Try again.": "No se pudieron leer los archivos .ini seleccionados. Inténtalo de nuevo.",
+"Require approval for invite links": "Requerir aprobación para los enlaces de invitación",
+"People who use a shareable invite link send a join request that you approve or deny. Direct Discord member invites always join right away when accepted.": "Quienes usen un enlace de invitación compartible envían una solicitud para unirse que tú apruebas o deniegas. Las invitaciones directas a miembros de Discord siempre se unen al momento al aceptarlas.",
+"People who use a shareable invite link join the tribe right away. Direct Discord member invites always join right away when accepted.": "Quienes usen un enlace de invitación compartible se unen a la tribu al momento. Las invitaciones directas a miembros de Discord siempre se unen al momento al aceptarlas.",
+"Invite link mode:": "Modo del enlace de invitación:",
+"🔒 Owner approval required": "🔒 Requiere aprobación del propietario",
+"✅ Auto-join": "✅ Unión automática",
+"Asked to join via invite link": "Pidió unirse mediante un enlace de invitación",
+"✓ Approve": "✓ Aprobar",
+"✕ Deny": "✕ Denegar",
+"Request sent — waiting for tribe owner approval": "Solicitud enviada: esperando la aprobación del propietario de la tribu",
+"Invite links now require your approval": "Los enlaces de invitación ahora requieren tu aprobación",
+"Invite links now auto-join": "Los enlaces de invitación ahora unen automáticamente"
 },
 "pt-BR": {
 "(PC)": "(PC)",
@@ -1320,7 +1332,19 @@ window.ARK_I18N_DATA =
 "Windows browsers (Brave, Chrome, Edge) block live folder-watch access to .ini files. Use Import DinoExports Folder to bring them in; dinos already in your Vault or queue are skipped.": "Os navegadores do Windows (Brave, Chrome, Edge) bloqueiam o acesso do monitoramento de pastas ao vivo aos arquivos .ini. Use Importar pasta DinoExports para trazê-los; dinos que já estão no seu cofre ou na fila são ignorados.",
 "Pick your DinoExports folder to import every .ini export in it (works in Windows Brave, Chrome and Edge)": "Escolha sua pasta DinoExports para importar todas as exportações .ini dela (funciona no Brave, Chrome e Edge do Windows)",
 "Steam PC: pick ShooterGame\\Saved\\DinoExports to import every .ini export in it at once": "Steam PC: escolha ShooterGame\\Saved\\DinoExports para importar de uma vez todas as exportações .ini dela",
-"Could not read the selected .ini files. Try again.": "Não foi possível ler os arquivos .ini selecionados. Tente de novo."
+"Could not read the selected .ini files. Try again.": "Não foi possível ler os arquivos .ini selecionados. Tente de novo.",
+"Require approval for invite links": "Exigir aprovação para links de convite",
+"People who use a shareable invite link send a join request that you approve or deny. Direct Discord member invites always join right away when accepted.": "Quem usar um link de convite compartilhável envia uma solicitação de entrada que você aprova ou nega. Convites diretos para membros do Discord sempre entram na hora ao serem aceitos.",
+"People who use a shareable invite link join the tribe right away. Direct Discord member invites always join right away when accepted.": "Quem usar um link de convite compartilhável entra na tribo na hora. Convites diretos para membros do Discord sempre entram na hora ao serem aceitos.",
+"Invite link mode:": "Modo do link de convite:",
+"🔒 Owner approval required": "🔒 Aprovação do dono necessária",
+"✅ Auto-join": "✅ Entrada automática",
+"Asked to join via invite link": "Pediu para entrar por um link de convite",
+"✓ Approve": "✓ Aprovar",
+"✕ Deny": "✕ Negar",
+"Request sent — waiting for tribe owner approval": "Solicitação enviada — aguardando aprovação do dono da tribo",
+"Invite links now require your approval": "Os links de convite agora exigem sua aprovação",
+"Invite links now auto-join": "Os links de convite agora entram automaticamente"
 },
 "fr": {
 "(PC)": "(PC)",
@@ -1980,7 +2004,19 @@ window.ARK_I18N_DATA =
 "Windows browsers (Brave, Chrome, Edge) block live folder-watch access to .ini files. Use Import DinoExports Folder to bring them in; dinos already in your Vault or queue are skipped.": "Les navigateurs Windows (Brave, Chrome, Edge) bloquent l'accès de la surveillance de dossier en direct aux fichiers .ini. Utilisez Importer le dossier DinoExports pour les récupérer ; les dinos déjà présents dans votre coffre ou la file sont ignorés.",
 "Pick your DinoExports folder to import every .ini export in it (works in Windows Brave, Chrome and Edge)": "Choisissez votre dossier DinoExports pour importer tous les exports .ini qu'il contient (fonctionne dans Brave, Chrome et Edge sous Windows)",
 "Steam PC: pick ShooterGame\\Saved\\DinoExports to import every .ini export in it at once": "Steam PC : choisissez ShooterGame\\Saved\\DinoExports pour importer d'un coup tous les exports .ini qu'il contient",
-"Could not read the selected .ini files. Try again.": "Impossible de lire les fichiers .ini sélectionnés. Réessayez."
+"Could not read the selected .ini files. Try again.": "Impossible de lire les fichiers .ini sélectionnés. Réessayez.",
+"Require approval for invite links": "Exiger une approbation pour les liens d'invitation",
+"People who use a shareable invite link send a join request that you approve or deny. Direct Discord member invites always join right away when accepted.": "Les personnes qui utilisent un lien d'invitation partageable envoient une demande d'adhésion que vous approuvez ou refusez. Les invitations directes à un membre Discord rejoignent toujours la tribu dès leur acceptation.",
+"People who use a shareable invite link join the tribe right away. Direct Discord member invites always join right away when accepted.": "Les personnes qui utilisent un lien d'invitation partageable rejoignent la tribu immédiatement. Les invitations directes à un membre Discord rejoignent toujours la tribu dès leur acceptation.",
+"Invite link mode:": "Mode du lien d'invitation :",
+"🔒 Owner approval required": "🔒 Approbation du propriétaire requise",
+"✅ Auto-join": "✅ Adhésion automatique",
+"Asked to join via invite link": "A demandé à rejoindre via un lien d'invitation",
+"✓ Approve": "✓ Approuver",
+"✕ Deny": "✕ Refuser",
+"Request sent — waiting for tribe owner approval": "Demande envoyée — en attente de l'approbation du propriétaire de la tribu",
+"Invite links now require your approval": "Les liens d'invitation nécessitent désormais votre approbation",
+"Invite links now auto-join": "Les liens d'invitation permettent désormais de rejoindre automatiquement"
 },
 "de": {
 "(PC)": "(PC)",
@@ -2640,7 +2676,19 @@ window.ARK_I18N_DATA =
 "Windows browsers (Brave, Chrome, Edge) block live folder-watch access to .ini files. Use Import DinoExports Folder to bring them in; dinos already in your Vault or queue are skipped.": "Windows-Browser (Brave, Chrome, Edge) blockieren den Live-Ordnerzugriff auf .ini-Dateien. Nutze „DinoExports-Ordner importieren“, um sie zu holen; Dinos, die schon in deinem Tresor oder der Warteschlange sind, werden übersprungen.",
 "Pick your DinoExports folder to import every .ini export in it (works in Windows Brave, Chrome and Edge)": "Wähle deinen DinoExports-Ordner, um alle .ini-Exporte darin zu importieren (funktioniert in Brave, Chrome und Edge unter Windows)",
 "Steam PC: pick ShooterGame\\Saved\\DinoExports to import every .ini export in it at once": "Steam PC: Wähle ShooterGame\\Saved\\DinoExports, um alle .ini-Exporte darin auf einmal zu importieren",
-"Could not read the selected .ini files. Try again.": "Die ausgewählten .ini-Dateien konnten nicht gelesen werden. Versuche es erneut."
+"Could not read the selected .ini files. Try again.": "Die ausgewählten .ini-Dateien konnten nicht gelesen werden. Versuche es erneut.",
+"Require approval for invite links": "Genehmigung für Einladungslinks erforderlich",
+"People who use a shareable invite link send a join request that you approve or deny. Direct Discord member invites always join right away when accepted.": "Wer einen teilbaren Einladungslink nutzt, sendet eine Beitrittsanfrage, die du genehmigst oder ablehnst. Direkte Einladungen an Discord-Mitglieder treten beim Annehmen immer sofort bei.",
+"People who use a shareable invite link join the tribe right away. Direct Discord member invites always join right away when accepted.": "Wer einen teilbaren Einladungslink nutzt, tritt dem Stamm sofort bei. Direkte Einladungen an Discord-Mitglieder treten beim Annehmen immer sofort bei.",
+"Invite link mode:": "Einladungslink-Modus:",
+"🔒 Owner approval required": "🔒 Genehmigung des Besitzers erforderlich",
+"✅ Auto-join": "✅ Automatischer Beitritt",
+"Asked to join via invite link": "Hat über einen Einladungslink um Beitritt gebeten",
+"✓ Approve": "✓ Genehmigen",
+"✕ Deny": "✕ Ablehnen",
+"Request sent — waiting for tribe owner approval": "Anfrage gesendet – warte auf die Genehmigung des Stammbesitzers",
+"Invite links now require your approval": "Einladungslinks erfordern jetzt deine Genehmigung",
+"Invite links now auto-join": "Einladungslinks führen jetzt zum automatischen Beitritt"
 },
 "ru": {
 "(PC)": "(ПК)",
@@ -3300,7 +3348,19 @@ window.ARK_I18N_DATA =
 "Windows browsers (Brave, Chrome, Edge) block live folder-watch access to .ini files. Use Import DinoExports Folder to bring them in; dinos already in your Vault or queue are skipped.": "Браузеры в Windows (Brave, Chrome, Edge) блокируют доступ к файлам .ini при отслеживании папки. Используйте «Импорт папки DinoExports», чтобы добавить их; дино, уже имеющиеся в вашем хранилище или очереди, пропускаются.",
 "Pick your DinoExports folder to import every .ini export in it (works in Windows Brave, Chrome and Edge)": "Выберите папку DinoExports, чтобы импортировать все .ini-экспорты в ней (работает в Brave, Chrome и Edge в Windows)",
 "Steam PC: pick ShooterGame\\Saved\\DinoExports to import every .ini export in it at once": "Steam PC: выберите ShooterGame\\Saved\\DinoExports, чтобы импортировать сразу все .ini-экспорты в ней",
-"Could not read the selected .ini files. Try again.": "Не удалось прочитать выбранные файлы .ini. Попробуйте ещё раз."
+"Could not read the selected .ini files. Try again.": "Не удалось прочитать выбранные файлы .ini. Попробуйте ещё раз.",
+"Require approval for invite links": "Требовать одобрения для ссылок-приглашений",
+"People who use a shareable invite link send a join request that you approve or deny. Direct Discord member invites always join right away when accepted.": "Те, кто переходит по общедоступной ссылке-приглашению, отправляют запрос на вступление, который вы одобряете или отклоняете. Прямые приглашения участникам Discord всегда добавляют их сразу после принятия.",
+"People who use a shareable invite link join the tribe right away. Direct Discord member invites always join right away when accepted.": "Те, кто переходит по общедоступной ссылке-приглашению, сразу вступают в племя. Прямые приглашения участникам Discord всегда добавляют их сразу после принятия.",
+"Invite link mode:": "Режим ссылки-приглашения:",
+"🔒 Owner approval required": "🔒 Требуется одобрение владельца",
+"✅ Auto-join": "✅ Автовступление",
+"Asked to join via invite link": "Запросил вступление по ссылке-приглашению",
+"✓ Approve": "✓ Одобрить",
+"✕ Deny": "✕ Отклонить",
+"Request sent — waiting for tribe owner approval": "Запрос отправлен — ожидается одобрение владельца племени",
+"Invite links now require your approval": "Ссылки-приглашения теперь требуют вашего одобрения",
+"Invite links now auto-join": "Ссылки-приглашения теперь добавляют автоматически"
 },
 "ja": {
 "(PC)": "(PC)",
@@ -3960,7 +4020,19 @@ window.ARK_I18N_DATA =
 "Windows browsers (Brave, Chrome, Edge) block live folder-watch access to .ini files. Use Import DinoExports Folder to bring them in; dinos already in your Vault or queue are skipped.": "Windows のブラウザ（Brave、Chrome、Edge）は、フォルダ監視から .ini ファイルへのアクセスをブロックします。「DinoExports フォルダをインポート」を使って取り込んでください。すでに保管庫またはキューにある恐竜はスキップされます。",
 "Pick your DinoExports folder to import every .ini export in it (works in Windows Brave, Chrome and Edge)": "DinoExports フォルダを選ぶと、その中の .ini エクスポートをすべてインポートします（Windows の Brave、Chrome、Edge で動作します）",
 "Steam PC: pick ShooterGame\\Saved\\DinoExports to import every .ini export in it at once": "Steam PC: ShooterGame\\Saved\\DinoExports を選ぶと、その中の .ini エクスポートをまとめてインポートします",
-"Could not read the selected .ini files. Try again.": "選択した .ini ファイルを読み込めませんでした。もう一度お試しください。"
+"Could not read the selected .ini files. Try again.": "選択した .ini ファイルを読み込めませんでした。もう一度お試しください。",
+"Require approval for invite links": "招待リンクに承認を必要にする",
+"People who use a shareable invite link send a join request that you approve or deny. Direct Discord member invites always join right away when accepted.": "共有招待リンクを使った人は参加リクエストを送り、あなたが承認または拒否します。Discordメンバーへの直接招待は、承認されると常にすぐに参加します。",
+"People who use a shareable invite link join the tribe right away. Direct Discord member invites always join right away when accepted.": "共有招待リンクを使った人はすぐに部族に参加します。Discordメンバーへの直接招待は、承認されると常にすぐに参加します。",
+"Invite link mode:": "招待リンクのモード:",
+"🔒 Owner approval required": "🔒 オーナーの承認が必要",
+"✅ Auto-join": "✅ 自動参加",
+"Asked to join via invite link": "招待リンクから参加をリクエストしました",
+"✓ Approve": "✓ 承認",
+"✕ Deny": "✕ 拒否",
+"Request sent — waiting for tribe owner approval": "リクエストを送信しました — 部族オーナーの承認待ちです",
+"Invite links now require your approval": "招待リンクはあなたの承認が必要になりました",
+"Invite links now auto-join": "招待リンクは自動参加になりました"
 },
 "ko": {
 "(PC)": "(PC)",
@@ -4620,7 +4692,19 @@ window.ARK_I18N_DATA =
 "Windows browsers (Brave, Chrome, Edge) block live folder-watch access to .ini files. Use Import DinoExports Folder to bring them in; dinos already in your Vault or queue are skipped.": "Windows 브라우저(Brave, Chrome, Edge)는 폴더 감시에서 .ini 파일에 접근하는 것을 차단합니다. DinoExports 폴더 가져오기를 사용해 가져오세요. 이미 보관함이나 대기열에 있는 공룡은 건너뜁니다.",
 "Pick your DinoExports folder to import every .ini export in it (works in Windows Brave, Chrome and Edge)": "DinoExports 폴더를 선택하면 그 안의 모든 .ini 내보내기를 가져옵니다(Windows의 Brave, Chrome, Edge에서 작동).",
 "Steam PC: pick ShooterGame\\Saved\\DinoExports to import every .ini export in it at once": "Steam PC: ShooterGame\\Saved\\DinoExports를 선택하면 그 안의 모든 .ini 내보내기를 한 번에 가져옵니다",
-"Could not read the selected .ini files. Try again.": "선택한 .ini 파일을 읽을 수 없습니다. 다시 시도하세요."
+"Could not read the selected .ini files. Try again.": "선택한 .ini 파일을 읽을 수 없습니다. 다시 시도하세요.",
+"Require approval for invite links": "초대 링크에 승인 필요",
+"People who use a shareable invite link send a join request that you approve or deny. Direct Discord member invites always join right away when accepted.": "공유 초대 링크를 사용한 사람은 가입 요청을 보내며, 이를 승인하거나 거부할 수 있습니다. Discord 멤버에게 보낸 직접 초대는 수락하면 항상 바로 가입됩니다.",
+"People who use a shareable invite link join the tribe right away. Direct Discord member invites always join right away when accepted.": "공유 초대 링크를 사용한 사람은 부족에 바로 가입합니다. Discord 멤버에게 보낸 직접 초대는 수락하면 항상 바로 가입됩니다.",
+"Invite link mode:": "초대 링크 모드:",
+"🔒 Owner approval required": "🔒 소유자 승인 필요",
+"✅ Auto-join": "✅ 자동 가입",
+"Asked to join via invite link": "초대 링크로 가입을 요청함",
+"✓ Approve": "✓ 승인",
+"✕ Deny": "✕ 거부",
+"Request sent — waiting for tribe owner approval": "요청을 보냈습니다 — 부족 소유자의 승인을 기다리는 중",
+"Invite links now require your approval": "이제 초대 링크에 회원님의 승인이 필요합니다",
+"Invite links now auto-join": "이제 초대 링크로 자동 가입됩니다"
 },
 "zh-CN": {
 "(PC)": "(PC)",
@@ -5280,11 +5364,39 @@ window.ARK_I18N_DATA =
 "Windows browsers (Brave, Chrome, Edge) block live folder-watch access to .ini files. Use Import DinoExports Folder to bring them in; dinos already in your Vault or queue are skipped.": "Windows 浏览器（Brave、Chrome、Edge）会阻止文件夹监视读取 .ini 文件。请使用“导入 DinoExports 文件夹”导入它们；已在你的保管库或队列中的恐龙会被跳过。",
 "Pick your DinoExports folder to import every .ini export in it (works in Windows Brave, Chrome and Edge)": "选择你的 DinoExports 文件夹，导入其中的所有 .ini 导出（适用于 Windows 上的 Brave、Chrome 和 Edge）",
 "Steam PC: pick ShooterGame\\Saved\\DinoExports to import every .ini export in it at once": "Steam PC：选择 ShooterGame\\Saved\\DinoExports，一次导入其中的所有 .ini 导出",
-"Could not read the selected .ini files. Try again.": "无法读取所选的 .ini 文件。请重试。"
+"Could not read the selected .ini files. Try again.": "无法读取所选的 .ini 文件。请重试。",
+"Require approval for invite links": "邀请链接需要审批",
+"People who use a shareable invite link send a join request that you approve or deny. Direct Discord member invites always join right away when accepted.": "使用可分享邀请链接的人会发送加入请求，由你批准或拒绝。直接邀请 Discord 成员时，对方接受后总是立即加入。",
+"People who use a shareable invite link join the tribe right away. Direct Discord member invites always join right away when accepted.": "使用可分享邀请链接的人会立即加入部落。直接邀请 Discord 成员时，对方接受后总是立即加入。",
+"Invite link mode:": "邀请链接模式：",
+"🔒 Owner approval required": "🔒 需要所有者批准",
+"✅ Auto-join": "✅ 自动加入",
+"Asked to join via invite link": "通过邀请链接请求加入",
+"✓ Approve": "✓ 批准",
+"✕ Deny": "✕ 拒绝",
+"Request sent — waiting for tribe owner approval": "请求已发送 — 等待部落所有者批准",
+"Invite links now require your approval": "邀请链接现在需要你的批准",
+"Invite links now auto-join": "邀请链接现在会自动加入"
 }
 },
 "patterns": {
 "es": [
+[
+"^Join request from (.+?) denied$",
+"Solicitud para unirse de $1 denegada"
+],
+[
+"^(.+?) joined your tribe$",
+"$1 se unió a tu tribu"
+],
+[
+"^🙋 Pending Join Requests \\((\\d[\\d,.]*)\\)$",
+"🙋 Solicitudes para unirse pendientes ($1)"
+],
+[
+"^🙋 (\\d[\\d,.]*) pending join requests?$",
+"🙋 $1 solicitud(es) para unirse pendiente(s)"
+],
 [
 "^Update \"(.+?)\" on (.+?)Single Player from this Dino Export\\? Its stats are updated and it gets the Export checkmark\\. Proof photo, server, sharing and notes stay as they are\\.$",
 "¿Actualizar \"$1\" en $2Un jugador con este Dino Export? Se actualizan sus estadísticas y recibe la marca de Exportación. La foto de prueba, el servidor, el uso compartido y las notas se quedan como están."
@@ -5664,6 +5776,22 @@ window.ARK_I18N_DATA =
 ],
 "pt-BR": [
 [
+"^Join request from (.+?) denied$",
+"Solicitação de entrada de $1 negada"
+],
+[
+"^(.+?) joined your tribe$",
+"$1 entrou na sua tribo"
+],
+[
+"^🙋 Pending Join Requests \\((\\d[\\d,.]*)\\)$",
+"🙋 Solicitações de entrada pendentes ($1)"
+],
+[
+"^🙋 (\\d[\\d,.]*) pending join requests?$",
+"🙋 $1 solicitação(ões) de entrada pendente(s)"
+],
+[
 "^Update \"(.+?)\" on (.+?)Single Player from this Dino Export\\? Its stats are updated and it gets the Export checkmark\\. Proof photo, server, sharing and notes stay as they are\\.$",
 "Atualizar \"$1\" em $2Um jogador com este Dino Export? Os status dele são atualizados e ele recebe a marca de Exportação. Foto de prova, servidor, compartilhamento e notas continuam como estão."
 ],
@@ -6041,6 +6169,22 @@ window.ARK_I18N_DATA =
 ]
 ],
 "fr": [
+[
+"^Join request from (.+?) denied$",
+"Demande d'adhésion de $1 refusée"
+],
+[
+"^(.+?) joined your tribe$",
+"$1 a rejoint votre tribu"
+],
+[
+"^🙋 Pending Join Requests \\((\\d[\\d,.]*)\\)$",
+"🙋 Demandes d'adhésion en attente ($1)"
+],
+[
+"^🙋 (\\d[\\d,.]*) pending join requests?$",
+"🙋 $1 demande(s) d'adhésion en attente"
+],
 [
 "^Update \"(.+?)\" on (.+?)Single Player from this Dino Export\\? Its stats are updated and it gets the Export checkmark\\. Proof photo, server, sharing and notes stay as they are\\.$",
 "Mettre à jour « $1 » sur $2Solo depuis ce Dino Export ? Ses stats sont mises à jour et il reçoit la coche Export. La photo de preuve, le serveur, le partage et les notes restent inchangés."
@@ -6420,6 +6564,22 @@ window.ARK_I18N_DATA =
 ],
 "de": [
 [
+"^Join request from (.+?) denied$",
+"Beitrittsanfrage von $1 abgelehnt"
+],
+[
+"^(.+?) joined your tribe$",
+"$1 ist deinem Stamm beigetreten"
+],
+[
+"^🙋 Pending Join Requests \\((\\d[\\d,.]*)\\)$",
+"🙋 Ausstehende Beitrittsanfragen ($1)"
+],
+[
+"^🙋 (\\d[\\d,.]*) pending join requests?$",
+"🙋 $1 ausstehende Beitrittsanfrage(n)"
+],
+[
 "^Update \"(.+?)\" on (.+?)Single Player from this Dino Export\\? Its stats are updated and it gets the Export checkmark\\. Proof photo, server, sharing and notes stay as they are\\.$",
 "„$1“ auf $2Einzelspieler mit diesem Dino Export aktualisieren? Seine Werte werden aktualisiert und er erhält das Export-Häkchen. Nachweisfoto, Server, Freigabe und Notizen bleiben unverändert."
 ],
@@ -6797,6 +6957,22 @@ window.ARK_I18N_DATA =
 ]
 ],
 "ru": [
+[
+"^Join request from (.+?) denied$",
+"Запрос на вступление от $1 отклонён"
+],
+[
+"^(.+?) joined your tribe$",
+"$1 вступил(а) в ваше племя"
+],
+[
+"^🙋 Pending Join Requests \\((\\d[\\d,.]*)\\)$",
+"🙋 Ожидающие запросы на вступление ($1)"
+],
+[
+"^🙋 (\\d[\\d,.]*) pending join requests?$",
+"🙋 Ожидающих запросов на вступление: $1"
+],
 [
 "^Update \"(.+?)\" on (.+?)Single Player from this Dino Export\\? Its stats are updated and it gets the Export checkmark\\. Proof photo, server, sharing and notes stay as they are\\.$",
 "Обновить «$1» на $2Одиночная игра из этого Dino Export? Характеристики обновятся, и он получит отметку экспорта. Фото-подтверждение, сервер, доступ и заметки останутся как есть."
@@ -7176,6 +7352,22 @@ window.ARK_I18N_DATA =
 ],
 "ja": [
 [
+"^Join request from (.+?) denied$",
+"$1 からの参加リクエストを拒否しました"
+],
+[
+"^(.+?) joined your tribe$",
+"$1 があなたの部族に参加しました"
+],
+[
+"^🙋 Pending Join Requests \\((\\d[\\d,.]*)\\)$",
+"🙋 保留中の参加リクエスト ($1)"
+],
+[
+"^🙋 (\\d[\\d,.]*) pending join requests?$",
+"🙋 保留中の参加リクエスト $1 件"
+],
+[
 "^Update \"(.+?)\" on (.+?)Single Player from this Dino Export\\? Its stats are updated and it gets the Export checkmark\\. Proof photo, server, sharing and notes stay as they are\\.$",
 "$1シングルプレイ の「$2」をこの Dino Export で更新しますか？ステータスが更新され、エクスポートのチェックマークが付きます。証明写真、サーバー、共有、メモはそのままです。"
 ],
@@ -7553,6 +7745,22 @@ window.ARK_I18N_DATA =
 ]
 ],
 "ko": [
+[
+"^Join request from (.+?) denied$",
+"$1 님의 가입 요청을 거부했습니다"
+],
+[
+"^(.+?) joined your tribe$",
+"$1 님이 부족에 가입했습니다"
+],
+[
+"^🙋 Pending Join Requests \\((\\d[\\d,.]*)\\)$",
+"🙋 대기 중인 가입 요청 ($1)"
+],
+[
+"^🙋 (\\d[\\d,.]*) pending join requests?$",
+"🙋 대기 중인 가입 요청 $1건"
+],
 [
 "^Update \"(.+?)\" on (.+?)Single Player from this Dino Export\\? Its stats are updated and it gets the Export checkmark\\. Proof photo, server, sharing and notes stay as they are\\.$",
 "$1싱글 플레이의 \"$2\"을(를) 이 Dino Export로 업데이트할까요? 스탯이 업데이트되고 내보내기 체크 표시가 붙습니다. 증명 사진, 서버, 공유, 메모는 그대로 유지됩니다."
@@ -7932,6 +8140,22 @@ window.ARK_I18N_DATA =
 ],
 "zh-CN": [
 [
+"^Join request from (.+?) denied$",
+"已拒绝 $1 的加入请求"
+],
+[
+"^(.+?) joined your tribe$",
+"$1 加入了你的部落"
+],
+[
+"^🙋 Pending Join Requests \\((\\d[\\d,.]*)\\)$",
+"🙋 待处理的加入请求 ($1)"
+],
+[
+"^🙋 (\\d[\\d,.]*) pending join requests?$",
+"🙋 $1 个待处理的加入请求"
+],
+[
 "^Update \"(.+?)\" on (.+?)Single Player from this Dino Export\\? Its stats are updated and it gets the Export checkmark\\. Proof photo, server, sharing and notes stay as they are\\.$",
 "用此 Dino Export 更新 $1单人游戏 上的“$2”？其属性会更新并获得导出标记。凭证照片、服务器、共享和备注保持不变。"
 ],
@@ -8310,7 +8534,7 @@ window.ARK_I18N_DATA =
 ]
 }
 };
-/* Ark Manager i18n (v20261225-26): zero-build UI translations for 9 languages.
+/* Ark Manager i18n (v20261225-27): zero-build UI translations for 9 languages.
    English is the source language: the app keeps rendering English, and this module translates the
    rendered DOM (text nodes + placeholder/title/aria-label/alt attributes) into the active language.
    Switching languages restores the English originals and re-translates, with no page reload. */

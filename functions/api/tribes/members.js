@@ -61,6 +61,7 @@ export async function onRequestDelete({ request, env }) {
         env.DB.prepare('UPDATE items SET tribe_id = NULL, tribe_name = NULL WHERE tribe_id = ?').bind(m.tribe_id),
         env.DB.prepare('UPDATE characters SET tribe_id = NULL WHERE tribe_id = ?').bind(m.tribe_id),
         env.DB.prepare('DELETE FROM server_tribe_memberships WHERE tribe_id = ?').bind(m.tribe_id),
+        env.DB.prepare('DELETE FROM tribe_join_requests WHERE tribe_id = ?').bind(m.tribe_id),
         env.DB.prepare('DELETE FROM tribes WHERE id = ?').bind(m.tribe_id),
       );
     }

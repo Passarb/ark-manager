@@ -90,6 +90,8 @@ export async function acceptDirect(env, userId, inv) {
     env.DB.prepare("INSERT OR IGNORE INTO tribe_memberships (tribe_id, user_id, role, joined_at) VALUES (?,?,'Member',?)").bind(inv.tribe_id, userId, t),
     env.DB.prepare("UPDATE tribe_direct_invites SET status = 'accepted', responded_at = ?, updated_at = ? WHERE id = ? AND status = 'pending'").bind(t, t, inv.id),
   ]);
+  // A direct invite is the owner's explicit invite, so any link join request they had waiting is settled.
+  try { await env.DB.prepare("UPDATE tribe_join_requests SET status = 'approved', decided_at = ?, decided_by = ? WHERE tribe_id = ? AND user_id = ? AND status = 'pending'").bind(t, inv.invited_by, inv.tribe_id, userId).run(); } catch (e) { if (!/no such table/i.test(String(e && e.message))) throw e; }
   if (inv.server_name && inv.server_mode) {
     try {
       await trackServer(env, userId, { server_mode: inv.server_mode, cluster_name: inv.cluster_name_s || '', server_name: inv.server_name, map: inv.server_map || 'The Island' });

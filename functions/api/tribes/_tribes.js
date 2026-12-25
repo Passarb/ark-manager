@@ -1,4 +1,4 @@
-import { now } from '../_helpers.js';
+import { now, newId } from '../_helpers.js';
 import { UNOFFICIAL, sameCluster, sameServer, serverKeyFor, str } from '../_items.js';
 
 export const INVITE_DAYS = 14;
@@ -11,14 +11,14 @@ export const inviteLink = (request, code) => `${new URL(request.url).origin}/joi
 // Every tribe the user belongs to.
 export async function memberships(env, userId) {
   return (await env.DB.prepare(
-    `SELECT m.tribe_id, m.role, m.joined_at, t.name, t.owner_id, t.environment, t.cluster_name
+    `SELECT m.tribe_id, m.role, m.joined_at, t.name, t.owner_id, t.environment, t.cluster_name, t.require_invite_approval
      FROM tribe_memberships m JOIN tribes t ON t.id = m.tribe_id WHERE m.user_id = ? ORDER BY m.joined_at`
   ).bind(userId).all()).results;
 }
 export async function membershipOf(env, userId, tribeId) {
   if (!tribeId) return null;
   return env.DB.prepare(
-    `SELECT m.tribe_id, m.role, t.name, t.owner_id, t.environment, t.cluster_name
+    `SELECT m.tribe_id, m.role, t.name, t.owner_id, t.environment, t.cluster_name, t.require_invite_approval
      FROM tribe_memberships m JOIN tribes t ON t.id = m.tribe_id WHERE m.user_id = ? AND m.tribe_id = ?`
   ).bind(userId, tribeId).first();
 }
@@ -45,7 +45,8 @@ async function tribeDetail(request, env, m) {
     ).bind(m.tribe_id, now()).all()).results.map((i) => ({ ...i, link: inviteLink(request, i.code) }));
   }
   return {
-    tribe: { id: m.tribe_id, name: m.name, owner_id: m.owner_id, my_role: m.role, environment: m.environment, cluster_name: m.cluster_name || null },
+    tribe: { id: m.tribe_id, name: m.name, owner_id: m.owner_id, my_role: m.role, environment: m.environment, cluster_name: m.cluster_name || null,
+      require_invite_approval: Number(m.require_invite_approval) ? 1 : 0, join_requests: m.role === 'Owner' ? await pendingJoinRequests(env, m.tribe_id) : [] },
     id: m.tribe_id, name: m.name, environment: m.environment, cluster_name: m.cluster_name || null, my_role: m.role,
     members, invites,
   };
@@ -115,6 +116,67 @@ export async function joinByInvite(env, userId, invite) {
   if (!claimed) return { error: 'That invite link has reached its limit', status: 404 };
   await env.DB.prepare("INSERT OR IGNORE INTO tribe_memberships (tribe_id, user_id, role, joined_at) VALUES (?,?,'Member',?)").bind(invite.tribe_id, userId, now()).run();
   return { tribe_id: invite.tribe_id, already: false };
+}
+
+/* ---------- per-tribe invite approval mode (v20261225-27) ---------- */
+// Shareable invite links: auto-join when the tribe's require_invite_approval is 0, otherwise a pending join request
+// that the tribe Owner approves or denies. Direct 1:1 invites never go through here.
+export const defaultInviteApproval = (environment) => (String(environment || '').endsWith('_pvp') ? 1 : 0);
+
+const missingApprovalSchema = (e) => /no such (column|table)/i.test(String(e && e.message));
+
+export async function pendingJoinRequests(env, tribeId) {
+  try {
+    return (await env.DB.prepare(
+      `SELECT r.id, r.user_id, r.invite_code, r.created_at, u.username, u.display_name, u.avatar_url
+       FROM tribe_join_requests r LEFT JOIN users u ON u.id = r.user_id
+       WHERE r.tribe_id = ? AND r.status = 'pending' ORDER BY r.created_at LIMIT 100`
+    ).bind(tribeId).all()).results.map((r) => ({
+      id: r.id, user_id: r.user_id, invite_code: r.invite_code, created_at: r.created_at,
+      handle: '@' + (r.username || r.user_id), name: r.display_name || r.username || 'Player', avatar_url: r.avatar_url || null,
+    }));
+  } catch (e) {
+    if (missingApprovalSchema(e)) return [];
+    throw e;
+  }
+}
+
+async function approvalRequired(env, tribeId) {
+  try {
+    const t = await env.DB.prepare('SELECT require_invite_approval FROM tribes WHERE id = ?').bind(tribeId).first();
+    return !!(t && Number(t.require_invite_approval));
+  } catch (e) {
+    if (missingApprovalSchema(e)) return false;
+    throw e;
+  }
+}
+
+// Redeems a shareable invite link: joins right away, or files (or reuses) a pending join request.
+// Returns { tribe_id, already } | { tribe_id, pending: true, request_id, tribe_name } | { error, status }.
+export async function redeemInviteLink(env, userId, invite) {
+  if (await membershipOf(env, userId, invite.tribe_id)) return { tribe_id: invite.tribe_id, already: true };
+  if (!(await approvalRequired(env, invite.tribe_id))) {
+    const joined = await joinByInvite(env, userId, invite);
+    // Approval was switched off: close any request this user still had waiting.
+    if (!joined.error) {
+      try { await env.DB.prepare("UPDATE tribe_join_requests SET status = 'approved', decided_at = ? WHERE tribe_id = ? AND user_id = ? AND status = 'pending'").bind(now(), invite.tribe_id, userId).run(); } catch (e) { if (!missingApprovalSchema(e)) throw e; }
+    }
+    return joined;
+  }
+  const findPending = () => env.DB.prepare("SELECT id FROM tribe_join_requests WHERE tribe_id = ? AND user_id = ? AND status = 'pending'").bind(invite.tribe_id, userId).first();
+  let existing = await findPending();
+  if (!existing) {
+    const id = newId('jrq');
+    try {
+      await env.DB.prepare("INSERT INTO tribe_join_requests (id, tribe_id, user_id, invite_code, status, created_at) VALUES (?,?,?,?,'pending',?)")
+        .bind(id, invite.tribe_id, userId, invite.code, now()).run();
+      existing = { id };
+    } catch (e) {
+      existing = await findPending();
+      if (!existing) throw e;
+    }
+  }
+  return { tribe_id: invite.tribe_id, pending: true, request_id: existing.id, tribe_name: invite.name };
 }
 
 // Leaving a tribe entirely: its shared items go back to private on every server.
