@@ -114,6 +114,14 @@ export function normaliseImplant(raw) {
   return { draft: { ...draft, ...levelCap(draft) }, low_confidence: allowed.filter((k) => low.has(k)), warnings };
 }
 
+// Auto-detect must also recognise the pause / Esc menu. Its SERVER INFO panel sits on the right of a full-screen
+// shot and is small, so say plainly that this screen is "server_info" and never an implant, dino or "unknown".
+const AUTO_SERVER_NOTE = `\nIt may also be the ARK: Survival Ascended pause menu (the Esc menu: RESUME, SETTINGS, MOD BROWSER, EXIT TO MAIN MENU, with a SERVER INFO panel on the right) or a crop of that SERVER INFO panel. The panel lists "ARK Server Name:", settings such as "PvE" or "PvP", "Server Ping:" and a "<Map>_WP Version" line. If the picture is that pause menu or Server Info panel, reply exactly ` + JSON.stringify({ type: 'server_info', is_server_info: true, server_name: '', server_version: '', mode: 'PvE|PvP', map_line: '' }) + ` and fill it in with these rules: server_name is the exact text after "ARK Server Name:" without the trailing " - (v...)" version; server_version is the version in that "(v...)" suffix, else the version near the bottom of the panel; mode comes from the settings line that says PvE or PvP; map_line is the word ending in "_WP" (for example "TheIsland_WP"), else "". A pause menu is never an implant, dino, blueprint or Chibi-Pet.`
+  + `\nIf the picture is none of these screens, reply {"type":"unknown"}.`;
+
+const looksLikeServer = (raw) => raw.type === 'server_info' || raw.is_server_info === true || String(raw.is_server_info).toLowerCase() === 'true'
+  || /^\s*ARK\s+Server\s+Name\s*:/i.test(String(raw.server_name || '')) || /_WP\b/i.test(String(raw.map_line || ''));
+
 function extractJson(text) {
   if (text && typeof text === 'object') return text;
   const s = String(text || '');
@@ -254,7 +262,8 @@ export async function onRequestPost({ request, env }) {
 
   const hint = ['dino', 'blueprint', 'chibi', 'implant', 'server_info'].includes(img.hint) ? img.hint : null;
   const prompt = hint === 'server_info' ? SERVER_PROMPT : (hint === 'implant' ? IMPLANT_PROMPT : PROMPT + (hint ? '' : '\nIt may also be a Survivor Implant screen: then reply ' + JSON.stringify({ type: 'implant', survivor_name: '', level: 0, bosses: {}, low_confidence: [], warnings: [] }) + ' using the boss ids ' + BOSSES.map((b) => b.id).join(', ') + '.'))
-    + (hint && hint !== 'implant' ? `\nThe user says this is a ${hint}.` : '');
+    + (hint && hint !== 'implant' ? `\nThe user says this is a ${hint}.` : '')
+    + (hint ? '' : AUTO_SERVER_NOTE);
   let out;
   try {
     out = await p.run(env, prompt, toDataUrl(img.bytes, img.contentType));
@@ -263,6 +272,22 @@ export async function onRequestPost({ request, env }) {
     return manual(`${p.label} could not read that picture — try a sharper shot or enter the stats by hand.`, { configured: true, provider: p.name });
   }
   const raw = out.data && typeof out.data === 'object' ? out.data : {};
+  const dataUrl = toDataUrl(img.bytes, img.contentType);
+  const serverReply = async (server) => {
+    await env.DB.prepare('UPDATE scans SET result_json = ? WHERE id = ?').bind(JSON.stringify({ type: 'server_info', ...server }), scanId).run();
+    return json({ ok: true, mode: 'ai', configured: true, provider: p.name, provider_label: p.label, model: out.model, scan_id: scanId,
+      item_type: 'server_info', draft: server, low_confidence: [], warnings: [] });
+  };
+  // Auto-detect: a pause-menu / Server Info reply is a server scan, even if the model left out is_server_info.
+  if (!hint && looksLikeServer(raw) && !['dino', 'blueprint', 'chibi', 'implant'].includes(raw.type)) {
+    let server = normaliseServerInfo({ ...raw, is_server_info: true });
+    if (!server) {
+      // Recognised as Server Info but not read cleanly (small text on a full-screen shot): re-read with the Server Info prompt.
+      try { server = normaliseServerInfo((await p.run(env, SERVER_PROMPT, dataUrl)).data); } catch (e) { console.error('server re-read failed', String((e && e.message) || e)); }
+    }
+    if (server) return serverReply(server);
+    return manual('That looks like the pause-menu Server Info panel, but the server name could not be read. Try a sharper full-screen screenshot, or crop to the SERVER INFO box.', { configured: true, provider: p.name, detected: 'server_info' });
+  }
   if (hint === 'server_info') {
     const server = normaliseServerInfo(raw);
     if (!server) return manual('No Server Info panel was recognised. Open the pause menu in game and capture the panel showing "ARK Server Name".', { configured: true, provider: p.name });
@@ -274,17 +299,31 @@ export async function onRequestPost({ request, env }) {
   if (isImplant) {
     if (raw.type === 'dino' || raw.type === 'blueprint' || raw.type === 'chibi') return manual('That looks like a ' + raw.type + ' screen, not a Survivor Implant — switch the scan type or enter progress by hand.', { configured: true, provider: p.name });
     const imp = normaliseImplant(raw);
-    if (!imp.draft.survivor_name && !imp.draft.level && !Object.keys(imp.draft.bosses).length) return manual('No Survivor Implant was recognised — try a sharper shot or enter progress by hand.', { configured: true, provider: p.name });
+    if (!imp.draft.survivor_name && !imp.draft.level && !Object.keys(imp.draft.bosses).length) {
+      // The general prompt used to label pause-menu shots as an empty implant; double-check with the Server Info reader.
+      if (!hint) { const server = await serverFallback(p, env, dataUrl); if (server) return serverReply(server); }
+      return manual(hint === 'implant' ? 'No Survivor Implant was recognised — try a sharper shot or enter progress by hand.' : NOT_RECOGNISED, { configured: true, provider: p.name });
+    }
     await env.DB.prepare('UPDATE scans SET result_json = ? WHERE id = ?').bind(JSON.stringify(imp.draft), scanId).run();
     return json({ ok: true, mode: 'ai', configured: true, provider: p.name, provider_label: p.label, model: out.model, scan_id: scanId,
       item_type: 'implant', draft: imp.draft, low_confidence: imp.low_confidence, warnings: imp.warnings });
   }
   const r = normalise(raw, hint);
   const found = r.type === 'dino' ? r.data.species || r.data.level : r.type === 'chibi' ? r.data.chibi_name : r.data.item_name;
-  if (!found) return manual('No Ark stat screen was recognised — try a sharper shot or enter the stats by hand.', { configured: true, provider: p.name });
+  if (!found) {
+    if (!hint) { const server = await serverFallback(p, env, dataUrl); if (server) return serverReply(server); }
+    return manual(!hint ? NOT_RECOGNISED : 'No Ark stat screen was recognised — try a sharper shot or enter the stats by hand.', { configured: true, provider: p.name });
+  }
   await env.DB.prepare('UPDATE scans SET result_json = ? WHERE id = ?').bind(JSON.stringify({ type: r.type, ...r.data }), scanId).run();
   return json({ ok: true, mode: 'ai', configured: true, provider: p.name, provider_label: p.label, model: out.model, scan_id: scanId,
     item_type: r.type, draft: r.data, low_confidence: r.low_confidence, warnings: r.warnings });
+}
+
+const NOT_RECOGNISED = 'Nothing was recognised in that picture. Auto-detect reads Dino, Blueprint, Chibi-Pet, Survivor Implant and pause-menu Server Info screens. Try a sharper screenshot, pick the scan type from the list, or enter the stats by hand.';
+
+async function serverFallback(p, env, dataUrl) {
+  try { return normaliseServerInfo((await p.run(env, SERVER_PROMPT, dataUrl)).data); }
+  catch (e) { console.error('server fallback failed', String((e && e.message) || e)); return null; }
 }
 
 export async function onRequestGet({ request, env }) {

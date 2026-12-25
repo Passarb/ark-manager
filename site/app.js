@@ -6,7 +6,7 @@ const ME = { owner_id:null, owner_handle:'', name:'', username:'', role:'Member'
 
 /* ---------------- Discord auth ---------------- */
 let authUser = null;
-const APP_VERSION = '20261225-08';
+const APP_VERSION = '20261225-09';
 const DISCORD_INVITE_URL = 'https://discord.gg/AykRTQhrcF';
 const AUTH_ERRORS = {
   not_allowed: "This Discord account isn't on the beta allowlist. Public sign-ups are currently closed.",
@@ -674,7 +674,7 @@ function renderVault() {
 }
 
 /* ---------------- scan / edit ---------------- */
-const freshScan = () => ({ image:null, imageName:'', imageId:null, scanId:null, hint:'', manual:true, draft:null, original:null, lowConf:[], confirmed:new Set(), warnings:[], message:'', scanning:false, saving:false, editing:null });
+const freshScan = () => ({ failed:false, image:null, imageName:'', imageId:null, scanId:null, hint:'', manual:true, draft:null, original:null, lowConf:[], confirmed:new Set(), warnings:[], message:'', scanning:false, saving:false, editing:null });
 let scan = freshScan();
 
 function activeServerBar() {
@@ -818,7 +818,7 @@ function renderScan() {
         <div class="section-title" style="margin-top:0">1 · Capture</div>
         <div class="drop" id="dropzone">
           <div class="big">📸</div>
-          <p style="margin:6px 0 12px"><b>${verifying ? 'Snap the in-game Server Info box' : 'Snap the ASA stat screen'}</b><br><span class="small muted">${verifying ? 'Press Esc in game, then drop, upload or paste (Ctrl+V) the screenshot' : 'or drop or paste (Ctrl+V) a screenshot here'}</span></p>
+          <p style="margin:6px 0 12px"><b>${verifying ? 'Snap the in-game Server Info box' : 'Snap the ASA stat screen or pause-menu Server Info'}</b><br><span class="small muted">${verifying ? 'Press Esc in game, then drop, upload or paste (Ctrl+V) the screenshot' : 'or drop or paste (Ctrl+V) a screenshot here'}</span></p>
           <div class="row" style="justify-content:center">
             <button class="btn primary" type="button" data-action="camera">📷 Take Photo</button>
             <button class="btn" type="button" data-action="upload">🖼️ Upload Screenshot</button>
@@ -829,7 +829,8 @@ function renderScan() {
           <select data-scan-hint style="width:auto">${opt('','Auto-detect',scan.hint)}${opt('dino','Dino',scan.hint)}${opt('blueprint','Blueprint',scan.hint)}${opt('chibi','Chibi-Pet',scan.hint)}${opt('implant','Survivor Implant (character)',scan.hint)}${opt('server_info','Server Info (verify server)',scan.hint)}</select>
           <button class="btn success" type="button" data-action="run-scan" ${(!scan.image || scan.scanning) ? 'disabled' : ''}>✨ Scan with AI</button>
         </div>
-        ${scan.message ? `<div class="note" style="margin-top:10px">${esc(scan.message)}</div>` : ''}
+        ${scan.message ? `<div class="note ${scan.failed ? 'scan-failed' : ''}" style="margin-top:10px">${scan.failed ? '⚠️ ' : ''}<span>${esc(scan.message)}</span></div>` : ''}
+        ${scan.failed && scan.image && scan.hint !== 'server_info' ? `<div class="row" style="margin-top:8px"><button class="btn sm" type="button" data-action="retry-server-info" ${scan.scanning ? 'disabled' : ''}>🛡️ Try as Server Info</button><span class="small muted">Reads the pause-menu (Esc) SERVER INFO panel</span></div>` : ''}
         ${verifying ? '' : '<div class="row" style="margin-top:10px"><button class="btn sm" type="button" data-action="start-verify">🛡️ Verify Server</button><span class="small muted">Unlock its private Discord channel</span></div>'}
         <hr class="sep">
         <div class="row"><span class="small muted">Or enter stats by hand:</span><span class="spacer"></span>
@@ -848,7 +849,7 @@ function renderScan() {
       </div>
     </div>`;
   }
-  return `<div class="page-head"><div><div class="eyebrow">${scan.editing ? 'Edit Item' : 'Scan / Add Item'}</div><h1>${scan.editing ? 'Edit stats' : 'Scan a Dino, Blueprint, Chibi or Survivor Implant'}</h1><p>Confirm &amp; edit before saving</p></div>${helpButton('start')}</div>
+  return `<div class="page-head"><div><div class="eyebrow">${scan.editing ? 'Edit Item' : 'Scan / Add Item'}</div><h1>${scan.editing ? 'Edit stats' : 'Scan a Dino, Blueprint, Chibi, Survivor Implant or Server Info'}</h1><p>Confirm &amp; edit before saving</p></div>${helpButton('start')}</div>
   ${scan.editing || verifying ? '' : activeServerBar()}${body}`;
 }
 
@@ -969,9 +970,9 @@ async function runScan() {
     const r = await api('/api/scan', { method:'POST', body:{ dataUrl: current.image, hintType: current.hint || undefined } });
     if (scan !== current) return;
     scan.confirmed = new Set();
-    if (current.hint === 'server_info') {
-      if (r.ok) { scan.draft = { ...r.draft, type:'server_info' }; scan.scanId = r.scan_id; scan.result = null; scan.message = ''; }
-      else scan.message = r.message;
+    if (current.hint === 'server_info' || (r.ok && r.item_type === 'server_info')) {
+      if (r.ok) { scan.draft = { ...r.draft, type:'server_info' }; scan.scanId = r.scan_id; scan.result = null; scan.message = ''; scan.failed = false; }
+      else { scan.message = r.message || 'No Server Info panel was recognised.'; scan.failed = true; }
     } else if (r.ok && r.item_type === 'implant' && !r.draft.sample_id) {
       scan.message = NO_SAMPLE_ID; toast(NO_SAMPLE_ID);
     } else if (r.ok && r.item_type === 'implant') {
@@ -993,8 +994,16 @@ async function runScan() {
         scan.lowConf = r.low_confidence || []; scan.warnings = r.warnings || []; scan.message = '';
       }
     } else {
-      scan.draft = current.hint === 'implant' ? implantDraftFrom(null) : blankDraft(current.hint || 'dino'); scan.original = null; scan.scanId = null; scan.manual = true;
-      scan.lowConf = []; scan.warnings = []; scan.message = r.message;
+      scan.lowConf = []; scan.warnings = []; scan.failed = true;
+      scan.message = r.message || 'The AI could not read that picture. Try a sharper screenshot, pick the scan type, or enter the stats by hand.';
+      if (current.hint === 'implant') {
+        scan.draft = implantDraftFrom(null); scan.original = null; scan.scanId = null; scan.manual = true;
+      } else if (!current.editing) {
+        // Stay on the capture step and explain what happened instead of opening a blank manual Dino form.
+        scan.draft = null; scan.original = null; scan.scanId = null;
+      } else {
+        scan.draft = current.draft; scan.manual = true;
+      }
     }
   } catch (e) { toast(e.message); }
   if (scan === current) { scan.scanning = false; if (route.view === 'scan') render(); }
@@ -1502,6 +1511,7 @@ const actions = {
   'camera': () => $('#file-camera').click(),
   'upload': () => $('#file-upload').click(),
   'run-scan': () => runScan(),
+  'retry-server-info': () => { scan.hint = 'server_info'; scan.failed = false; scan.message = ''; runScan(); },
   'start-verify': () => { scan = { ...freshScan(), hint:'server_info' }; closeModal(); go('scan'); },
   'verify-server': () => verifyServer(),
   'discord-sync': () => syncDiscord(),
