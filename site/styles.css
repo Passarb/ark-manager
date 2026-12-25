@@ -542,3 +542,4 @@ body.signed-out .status-row,body.auth-pending .status-row{display:none!important
 .help-body ol{margin:6px 0 0;padding-left:18px;line-height:1.55;font-size:13.5px;color:#dbe4ee}
 .help-body kbd{border:1px solid var(--border2);border-radius:6px;padding:0 5px;font-size:12px;background:var(--surface3)}
 @media (min-width:960px) and (max-width:1199px){.topbar .topbar-user .handle{display:none}.topbar .topbar-user{margin-left:auto}}
+@media (min-width:960px) and (max-width:1099px){.topbar .version-pill .vn-label{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}}
