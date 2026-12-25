@@ -42,5 +42,9 @@ Release notes for every version are in [`site/changelog.json`](site/changelog.js
 
 ## Discord Expansion (Post-Beta)
 
-11. **Discord slash commands** (`/whois`, `/roster`) and auto-updated pinned server roster embeds, with an optional Gateway bot later.
+11. **Discord slash commands & live server rosters** (serverless Discord HTTP Interactions on Cloudflare Pages — zero always-on server cost):
+    - **`/whois <@member | character>`:** Look up a Discord member's verified Ark Manager characters, tribes, active servers, and platform badges (respecting privacy settings).
+    - **`/roster [server]`:** List verified players and tribes currently on a server right inside Discord.
+    - **Auto-updated pinned server roster embeds:** Keep a single pinned roster embed refreshed inside each verified server channel (such as `#na-pve-dragontopia6575`) whenever players verify or join/leave a tribe.
+    - **Optional Gateway bot later:** Only if real-time presence or chat event listeners are ever needed.
 12. **"Add to your Discord"** for external tribe and cluster servers, using scoped multi-guild commands kept separate from the main Ark Manager Discord.
