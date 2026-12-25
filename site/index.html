@@ -17,7 +17,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=20261225-07">
+<link rel="stylesheet" href="styles.css?v=20261225-08">
 </head>
 <body class="auth-pending">
 <div id="auth-loading" class="auth-loading" role="status" aria-live="polite"><span class="brand-mark" aria-hidden="true"></span><span class="spinner" aria-hidden="true"></span><span class="small muted">Loading Ark Manager…</span></div>
@@ -28,8 +28,8 @@
   </a>
   <button class="btn sm install-btn" id="install-btn" type="button" data-action="install" hidden>📲 Install App</button>
   <nav class="topnav" aria-label="Primary">
+    <a href="#scan" data-nav="scan" class="nav-scan"><span aria-hidden="true">📷</span> Scan</a>
     <a href="#vault" data-nav="vault">My Vault</a>
-    <a href="#scan" data-nav="scan">Scan</a>
     <a href="#characters" data-nav="characters">Characters <span class="nav-count" data-count="characters" hidden></span></a>
     <a href="#showcase" data-nav="showcase">Showcase</a>
     <a href="#leaderboards" data-nav="leaderboards">Leaderboards</a>
@@ -39,7 +39,7 @@
   <div class="toolbar" role="toolbar" aria-label="Help and updates">
     <button class="btn sm ghost tool-btn help-btn" id="help-btn" type="button" data-action="open-help" data-tab="start" title="Help Guide" aria-label="Help"><span aria-hidden="true">❓</span><span class="tb-label">Help</span></button>
     <button class="btn sm ghost tool-btn feedback-btn" id="feedback-btn" type="button" data-action="open-feedback" title="Suggest a feature or report a bug" aria-label="Feedback"><span aria-hidden="true">💬</span><span class="tb-label">Feedback</span></button>
-    <button class="btn sm ghost tool-btn whatsnew-btn" id="version-pill" type="button" data-action="open-whats-new" aria-haspopup="dialog" title="What's New · v20261225-07" aria-label="What's New"><span aria-hidden="true">✨</span><span class="tb-label">What's New</span><span class="vn-new" hidden></span></button>
+    <button class="btn sm ghost tool-btn whatsnew-btn" id="version-pill" type="button" data-action="open-whats-new" aria-haspopup="dialog" title="What's New · v20261225-08" aria-label="What's New"><span aria-hidden="true">✨</span><span class="tb-label">What's New</span><span class="vn-new" hidden></span></button>
   </div>
   <div class="topbar-user" role="link" tabindex="0" title="Account" aria-label="Account">
     <span class="avatar">?</span>
@@ -54,9 +54,9 @@
 <main id="app" tabindex="-1"></main>
 
 <nav class="bottomnav" aria-label="Primary mobile">
+  <a href="#scan" data-nav="scan" class="scan-fab"><span class="ico">📷</span><span>Scan</span></a>
   <a href="#vault" data-nav="vault"><span class="ico">🗄️</span><span>Vault</span></a>
   <a href="#showcase" data-nav="showcase"><span class="ico">🌐</span><span>Showcase</span></a>
-  <a href="#scan" data-nav="scan" class="scan-fab"><span class="ico">📷</span><span>Scan</span></a>
   <a href="#leaderboards" data-nav="leaderboards"><span class="ico">🏆</span><span>Ranks</span></a>
   <a href="#characters" data-nav="characters"><span class="ico">🧬</span><span>Chars<span class="nav-count" data-count="characters" hidden></span></span></a>
   <a href="#tribe" data-nav="tribe"><span class="ico">🛡️</span><span>Tribes</span></a>
@@ -68,6 +68,6 @@
 <input type="file" id="file-camera" accept="image/*" capture="environment" hidden>
 <input type="file" id="file-upload" accept="image/*" hidden>
 
-<script src="app.js?v=20261225-07"></script>
+<script src="app.js?v=20261225-08"></script>
 </body>
 </html>

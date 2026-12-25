@@ -1,6 +1,14 @@
 {
   "releases": [
     {
+      "version": "20261225-08",
+      "date": "December 25, 2026",
+      "title": "Scan up front",
+      "highlights": [
+        "Scan now comes first in the navigation, ahead of My Vault, with its own highlighted accent so it is easy to find."
+      ]
+    },
+    {
       "version": "20261225-07",
       "date": "December 25, 2026",
       "title": "Locked Survivor ID",
