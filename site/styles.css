@@ -798,3 +798,14 @@ select[data-bp-sort],select[data-bp-material]{min-width:0;max-width:100%}
 .dino-import-status{margin:10px 0 0;color:#a5f3fc;overflow-wrap:anywhere;text-align:center}
 .watch-folder-ini-fallback{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:4px 0 0;color:#fde68a}
 .watch-folder-ini-fallback .btn{white-space:nowrap}
+
+.pending-discord{margin:0 0 8px}
+.pending-discord-note{margin:0 0 8px;color:#cbd5e1}
+.admin-card .member{flex-wrap:wrap}
+.approval-notify{flex-basis:100%;margin-top:6px;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.discord-banner{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:8px auto 0;max-width:1200px;padding:10px 14px;border:1px solid #5865f2;border-radius:12px;background:rgba(88,101,242,.12)}
+.discord-banner[hidden]{display:none}
+.discord-banner-text{flex:1 1 260px;font-size:14px;color:#e2e8f0}
+.discord-banner-x{background:none;border:0;color:#94a3b8;font-size:22px;line-height:1;cursor:pointer;padding:2px 6px}
+.discord-banner-x:hover{color:#e2e8f0}
+body.signed-out #discord-banner,body.auth-pending #discord-banner{display:none!important}

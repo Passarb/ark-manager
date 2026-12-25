@@ -1,7 +1,7 @@
 import { getSessionUser, getPendingUser, OWNER_ID } from './_session.js';
 import { readJson, fail } from '../_helpers.js';
 import { getAiQuotaStatus } from '../_ai_quota.js';
-import { guildMembershipCached } from '../_discord.js';
+import { guildMembershipCached, guildMembershipOnly } from '../_discord.js';
 
 export async function onRequestGet({ request, env }) {
   const headers = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' };
@@ -24,7 +24,10 @@ export async function onRequestGet({ request, env }) {
   const p = await getPendingUser(request, env);
   if (p) {
     const pendingUser = { id: p.id, username: p.username, displayName: p.displayName, avatarUrl: p.avatarUrl };
-    return new Response(JSON.stringify({ authenticated: false, pendingApproval: true, pendingUser }), { status: 200, headers });
+    // v20261225-29: lets the Pending Approval screen hide its Join Discord prompt when already in the server. No role side effect.
+    let in_discord_guild = null;
+    try { in_discord_guild = await guildMembershipOnly(env, request, p.id); } catch { in_discord_guild = null; }
+    return new Response(JSON.stringify({ authenticated: false, pendingApproval: true, pendingUser, in_discord_guild }), { status: 200, headers });
   }
   return new Response(JSON.stringify({ authenticated: false }), { status: 200, headers });
 }

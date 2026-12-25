@@ -1,0 +1,38 @@
+# Ark Manager Roadmap
+
+Live app: [arkmanager.app](https://arkmanager.app) · Info: [myarkmanager.com](https://myarkmanager.com) · Discord: [discord.gg/AykRTQhrcF](https://discord.gg/AykRTQhrcF)
+
+Release notes for every version are in [`site/changelog.json`](site/changelog.json) and in the app under **✨ What's New**.
+
+## Recently Shipped
+
+| Version | Milestone |
+| --- | --- |
+| `v20261225-29` | **Beta approval notifications & Discord onboarding.** Approving someone in Admin now grants the **Beta Tester** role right away and sends them a Discord DM from Ark Manager with a link to arkmanager.app. If their DMs are closed, the bot pings them in `#general`. If they aren't in the server, nothing is posted publicly, and Admin shows "Not in Discord (couldn't DM)" with a **Copy invite message** button. The Pending Approval screen shows a Join Discord prompt (hidden if already in the server). Approved users who aren't in the Discord yet see a dismissible **Join Discord** banner in the app. `?invite=CODE` tribe invite links are kept across sign-in and pending approval. |
+| `v20261225-28` | **Windows screenshot-only Watch Folder**, 1920px screenshot resize, **Dino ID** read from inventory screenshots for duplicate detection, and accurate AI provider error labels. |
+| `v20261225-27` | **Per-tribe invite approval mode**: shareable invite links can auto-join or require the tribe Owner's approval. |
+| `v20261225-26` | **Windows DinoExports folder import** and multi-file `.ini` dedupe. |
+| `v20261225-25` | **Multi-language support**: 9 languages (English, Español, Português (BR), Français, Deutsch, Русский, 日本語, 한국어, 简体中文). |
+| `v20261225-24` | **Google Gemini fallback** for AI scanning when Cloudflare Workers AI hits its daily cap. |
+| `v20261225-22` | **Automatic Beta Tester role** on the Ark Manager Discord for signed-in members. |
+
+## Vault & Scanning (Planned)
+
+1. **Unified Proofs / Scan Types across all Vault categories.** Each item can keep several proof attachments, and the scan type is recorded for each one.
+   - **Dinos:** Inventory, Cryopod, Tek Binoculars, Steam `.ini`. `✓✓` when a Final-Stats photo (Inventory or Cryopod) and Stat-Points proof (Tek Binoculars or `.ini`) both confirm the dino, so console players can earn `✓✓` with Tek Binoculars.
+   - **Characters:** Implant, Character Stats, Tribe Manager. `✓✓` for Implant + Character Stats.
+   - **Blueprints:** Blueprint Tooltip, plus an optional Crafted Result photo.
+   - **Weapons, Armor & Saddles:** Item Tooltip, plus an optional Equipped / Inventory photo.
+   - **Chibis:** Item Tooltip, plus an optional Equipped photo.
+2. **Gear Source tagging.** A `Blueprint` / `Crafted` / `Looted` badge and filter on Weapons, Armor, and Saddles, plus extraction of **Crafting Skill Bonus %** and **Crafted By** from the tooltip.
+3. **Dino Origin & Neutered tagging.** A `Tamed` / `Bred` / `Cloned` badge and filter, plus a `Neutered/Spayed` flag.
+
+## Imports & Platform Sync (Planned)
+
+4. **OneDrive cloud screenshot sync** (Microsoft Graph OAuth, `Files.Read`) and an **Android PWA Share Target** so screenshots can be shared straight into Ark Manager.
+5. **Steam account linking** (Steam OpenID) for a one-click DinoExports path and a verified Steam profile badge, plus an optional **Windows desktop tray watcher** for `DinoExports` and `Captures`.
+
+## Discord Expansion (Post-Beta)
+
+6. **Discord slash commands** (`/whois`, `/roster`) and auto-updated pinned server roster embeds, with an optional Gateway bot later.
+7. **"Add to your Discord"** for external tribe and cluster servers, using scoped multi-guild commands kept separate from the main Ark Manager Discord.

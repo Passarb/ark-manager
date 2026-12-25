@@ -40,7 +40,7 @@ const aiOff = () => aiPaused() ? ' disabled aria-disabled="true" title="AI scann
 
 /* ---------------- Discord auth ---------------- */
 let authUser = null;
-const APP_VERSION = '20261225-28';
+const APP_VERSION = '20261225-29';
 const REQUEST_SENT_MSG = 'Request sent — waiting for tribe owner approval';
 const DISCORD_INVITE_URL = 'https://discord.gg/AykRTQhrcF';
 const AUTH_ERRORS = {
@@ -74,7 +74,7 @@ function signInBrand() {
       <div class="signin-title">ARK <em>MANAGER</em></div>
       <div class="signin-sub">ASA Dino &amp; Blueprint Tracker</div>`;
 }
-function renderPendingCard(u) {
+function renderPendingCard(u, inGuild) {
   const name = u.displayName || u.username || 'Discord user';
   const avatar = u.avatarUrl
     ? `<img class="avatar pending-avatar" src="${esc(u.avatarUrl)}" alt="" referrerpolicy="no-referrer">`
@@ -92,18 +92,18 @@ function renderPendingCard(u) {
       <p class="small pending-help"><b>✓ Access request sent to Brian automatically.</b> Once approved, tap <b>Try Signing In Again</b> below.</p>
       <div class="pending-actions">
         <a class="btn discord block" href="/api/auth/login">${DISCORD_ICON}<span>Try Signing In Again</span></a>
-        <a class="btn block ghost" href="${DISCORD_INVITE_URL}" target="_blank" rel="noopener">💬 Join Ark Manager Discord</a>
+        ${inGuild === true ? '' : `<div class="pending-discord"><p class="small pending-discord-note">Join our Discord so our bot can ping you the moment you're approved.</p><a class="btn block ghost" href="${DISCORD_INVITE_URL}" target="_blank" rel="noopener">💬 Join Discord</a></div>`}
         <button class="btn block ghost" type="button" data-action="switch-account">Switch Account</button>
       </div>
     </div>
   </div>`;
 }
-function showPending(u) {
+function showPending(u, inGuild) {
   setDiscordMembership(null);
   authUser = null;
   closeModal();
   setChromeVisible(false);
-  $('#app').innerHTML = renderPendingCard(u);
+  $('#app').innerHTML = renderPendingCard(u, inGuild);
   hideLoading();
 }
 async function copyPendingId(btn) {
@@ -177,7 +177,7 @@ async function boot() {
   if (errKey) { params.delete('auth_error'); const q = params.toString(); history.replaceState(null, '', location.pathname + (q ? '?' + q : '') + location.hash); }
   const me = await fetchMe();
   if (me && me.authenticated && me.user && me.user.id) { setAiQuota(me.ai_quota); adoptUser(me.user); setDiscordMembership(me.in_discord_guild); showApp(); }
-  else if (me && !me.authenticated && me.pendingApproval && me.pendingUser && me.pendingUser.id) showPending(me.pendingUser);
+  else if (me && !me.authenticated && me.pendingApproval && me.pendingUser && me.pendingUser.id) showPending(me.pendingUser, me.in_discord_guild);
   else showSignIn(errKey);
 }
 async function signOut() {
@@ -772,12 +772,17 @@ function parseHash() {
 }
 function go(v) { if (location.hash === '#' + v) { render(); refresh(); } else location.hash = '#' + v; }
 function captureJoin() {
-  const m = /^#(?:join|invite)=([A-Za-z0-9]{4,16})/.exec(location.hash) || /^\/join\/([A-Za-z0-9]{4,16})\/?$/.exec(location.pathname);
+  // v20261225-29: also accept ?invite=CODE (or ?join=CODE) links.
+  const params = new URLSearchParams(location.search);
+  const q = params.get('invite') || params.get('join') || '';
+  const m = /^#(?:join|invite)=([A-Za-z0-9]{4,16})/.exec(location.hash) || /^\/join\/([A-Za-z0-9]{4,16})\/?$/.exec(location.pathname) || (/^[A-Za-z0-9]{4,16}$/.test(q) ? [null, q] : null);
   if (!m) return false;
   const code = m[1].toUpperCase();
   try { sessionStorage.setItem(JOIN_KEY, code); } catch {}
   try { localStorage.setItem(JOIN_KEY, code); } catch {}
-  history.replaceState(null, '', '/#servers');
+  if (q) { params.delete('invite'); params.delete('join'); }
+  const qs = q ? (params.toString() ? '?' + params.toString() : '') : location.search;
+  history.replaceState(null, '', '/' + qs + '#servers');
   return true;
 }
 async function processJoin() {
@@ -2407,6 +2412,22 @@ function fmtShortDate(iso) {
   if (!iso) return '';
   try { return new Date(iso).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }); } catch { return ''; }
 }
+/* ---- v20261225-29: beta approval notification status ---- */
+const approvalNotify = {}; // discord_id -> notify result from the last approval in this session
+const APPROVAL_INVITE_MSG = "You're approved for the Ark Manager beta! Open https://arkmanager.app and sign in with Discord to get started.";
+function approvalNotifyText(n) {
+  if (!n) return '';
+  if (n.status === 'dm_sent') return 'Approved — Discord DM sent' + (n.role_assigned ? ' · Beta Tester role granted' : '');
+  if (n.status === 'channel_pinged') return 'Approved — DMs closed, pinged in #' + (n.channel_name || 'general') + (n.role_assigned ? ' · Beta Tester role granted' : '');
+  if (n.status === 'not_in_discord') return "Approved — Not in Discord (couldn't DM)";
+  if (n.status === 'skipped' && n.detail === 'Already on the allowlist') return 'Already on the allowlist';
+  return "Approved — Discord notification couldn't be sent";
+}
+function approvalNotifyHtml(id) {
+  const n = approvalNotify[id]; if (!n) return '';
+  const bad = n.status === 'not_in_discord' || n.status === 'failed' || n.status === 'skipped';
+  return `<div class="approval-notify small" data-notify-status="${esc(n.status)}" data-id="${esc(id)}"><span class="pill ${bad ? 'ver-edited_scan' : 'ver-verified_scan'}">${esc(approvalNotifyText(n))}</span>${bad && n.detail !== 'Already on the allowlist' ? ` <button class="btn sm" type="button" data-action="copy-approval-msg">📋 Copy invite message</button>` : ''}</div>`;
+}
 function adminCard() {
   const a = data.admin; if (!a) return '';
   const open = a.open_signup || a.env_open_signup;
@@ -2433,7 +2454,7 @@ function adminCard() {
     <label class="f">Discord User ID<input type="text" id="allow-id" inputmode="numeric" maxlength="20" placeholder="17–20 digits"></label>
     <label class="f">Label<input type="text" id="allow-note" maxlength="80" placeholder="Jake (Tribemate)"></label>
     <button class="btn primary block" type="button" data-action="allow-add" style="margin-top:8px">Add to Allowlist</button>
-    <div class="members" style="margin-top:12px">${a.entries.map(e => `<div class="member"><div><b>${esc(e.note || e.display_name || e.username || 'Unnamed')}</b><div class="small faint"><code>${esc(e.discord_id)}</code>${e.username ? ' · @' + esc(e.username) : ' · not signed in yet'}</div></div><span class="spacer"></span>${e.discord_id === a.owner_id ? '<span class="pill rank">Owner</span>' : `<button class="btn sm danger" type="button" data-action="allow-remove" data-id="${esc(e.discord_id)}">Remove</button>`}</div>`).join('')}
+    <div class="members" style="margin-top:12px">${a.entries.map(e => `<div class="member"><div><b>${esc(e.note || e.display_name || e.username || 'Unnamed')}</b><div class="small faint"><code>${esc(e.discord_id)}</code>${e.username ? ' · @' + esc(e.username) : ' · not signed in yet'}</div></div><span class="spacer"></span>${e.discord_id === a.owner_id ? '<span class="pill rank">Owner</span>' : `<button class="btn sm danger" type="button" data-action="allow-remove" data-id="${esc(e.discord_id)}">Remove</button>`}</div>${approvalNotifyHtml(e.discord_id)}`).join('')}
     ${extra.map(id => `<div class="member"><div><b>Server setting</b><div class="small faint"><code>${esc(id)}</code> · ALLOWED_DISCORD_IDS</div></div></div>`).join('')}</div>
   </div>`;
 }
@@ -2827,6 +2848,17 @@ const moveItem = (id, srv) => {
 };
 const tribeCall = (path, method, body, msg) => run(async () => { await api(path, { method, body }); toast(msg); await refresh(); });
 const adminCall = (method, body, msg) => run(async () => { data.admin = await api('/api/admin/allowlist', { method, body }); toast(msg); render(); });
+async function approveBetaUser(id, name) {
+  await run(async () => {
+    const r = await api('/api/admin/allowlist', { method: 'POST', body: { discord_id: id, note: name || '' } });
+    const n = r && r.notify;
+    if (r) delete r.notify;
+    data.admin = r;
+    if (n) approvalNotify[id] = n;
+    toast(n ? approvalNotifyText(n) : 'Approved ' + (name || id));
+    render();
+  });
+}
 
 /* ---------------- events ---------------- */
 function setDraftField(path, value) {
@@ -3042,9 +3074,11 @@ const actions = {
   },
   'remove-member': (el, id) => { if (confirm('Remove this member from the tribe?')) tribeCall('/api/tribes/members', 'DELETE', { user_id:id, tribe_id: el.dataset.tribe }, 'Member removed'); },
   'leave-tribe': (el) => { if (confirm('Leave this tribe on every server? Items you shared with it become Private. Nothing is deleted.')) { openTribeId = null; tribeCall('/api/tribes/members', 'DELETE', { tribe_id: el.dataset.tribe }, 'You left the tribe'); } },
-  'allow-add': () => { const discord_id = $('#allow-id').value.trim(); if (!/^\d{17,20}$/.test(discord_id)) { toast('A Discord User ID is 17–20 digits'); return; } adminCall('POST', { discord_id, note: $('#allow-note').value.trim() }, 'Added to allowlist'); },
+  'allow-add': () => { const discord_id = $('#allow-id').value.trim(); if (!/^\d{17,20}$/.test(discord_id)) { toast('A Discord User ID is 17–20 digits'); return; } approveBetaUser(discord_id, $('#allow-note').value.trim()); },
   'allow-remove': (el, id) => { if (confirm('Remove this person from the allowlist?')) adminCall('DELETE', { discord_id:id }, 'Removed'); },
-  'allow-approve': (el, id) => adminCall('POST', { discord_id: id, note: el.dataset.name || '' }, 'Approved ' + (el.dataset.name || id)),
+  'allow-approve': (el, id) => approveBetaUser(id, el.dataset.name || ''),
+  'copy-approval-msg': () => copyText(APPROVAL_INVITE_MSG, 'Approval message copied'),
+  'discord-banner-dismiss': () => { try { localStorage.setItem(DISCORD_BANNER_KEY, '1'); } catch {} const el = document.getElementById('discord-banner'); if (el) { el.hidden = true; el.innerHTML = ''; delete el.dataset.filled; } },
   'allow-deny': (el, id) => { if (confirm('Deny this access request?')) adminCall('PATCH', { action: 'deny', discord_id: id }, 'Request denied'); },
   'notify-save': () => run(async () => {
     const url = ($('#notify-url') && $('#notify-url').value.trim()) || '';
@@ -3476,7 +3510,22 @@ let discordRecheckAt = 0;
 function setDiscordMembership(v) {
   discordMembership = v === true ? true : v === false ? false : null;
   const b = document.getElementById('discord-join-btn');
-  if (b) b.hidden = discordMembership === true;
+  if (b) b.hidden = discordMembership === true;  renderDiscordBanner();
+}
+/* ---- v20261225-29: dismissible Join Discord banner for approved users not in the Discord server ---- */
+const DISCORD_BANNER_KEY = 'am_discord_banner_dismissed';
+function discordBannerDismissed() { try { return localStorage.getItem(DISCORD_BANNER_KEY) === '1'; } catch { return false; } }
+function renderDiscordBanner() {
+  const el = document.getElementById('discord-banner');
+  if (!el) return;
+  const show = !!authUser && discordMembership === false && !discordBannerDismissed();
+  el.hidden = !show;
+  if (!show) { el.innerHTML = ''; return; }
+  if (el.dataset.filled === '1') return;
+  el.dataset.filled = '1';
+  el.innerHTML = `<span class="discord-banner-text">💬 <b>Join the Ark Manager Discord</b> for beta updates, tribe invites and support. You'll get the <b>Beta Tester</b> role automatically.</span>` +
+    `<a class="btn sm discord" href="${DISCORD_INVITE_URL}" target="_blank" rel="noopener noreferrer" data-discord-banner-join>Join Discord &nearr;</a>` +
+    `<button class="discord-banner-x" type="button" data-action="discord-banner-dismiss" aria-label="Dismiss" title="Dismiss">&times;</button>`;
 }
 async function recheckDiscordMembership() {
   // Only after the user clicked Join Discord, and at most once every 15 seconds.

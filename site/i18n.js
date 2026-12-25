@@ -1,5 +1,5 @@
-/* Ark Manager translation data (v20261225-28). English is the source language. */
-window.ARK_I18N_DATA = 
+/* Ark Manager translation data (v20261225-29). English is the source language. */
+window.ARK_I18N_DATA =
 {
 "strings": {
 "es": {
@@ -675,7 +675,22 @@ window.ARK_I18N_DATA =
 "✕ Deny": "✕ Denegar",
 "Request sent — waiting for tribe owner approval": "Solicitud enviada: esperando la aprobación del propietario de la tribu",
 "Invite links now require your approval": "Los enlaces de invitación ahora requieren tu aprobación",
-"Invite links now auto-join": "Los enlaces de invitación ahora unen automáticamente"
+"Invite links now auto-join": "Los enlaces de invitación ahora unen automáticamente",
+"Join our Discord so our bot can ping you the moment you're approved.": "Únete a nuestro Discord para que nuestro bot pueda avisarte en cuanto te aprueben.",
+"💬 Join Discord": "💬 Unirse a Discord",
+"Join the Ark Manager Discord": "Únete al Discord de Ark Manager",
+"for beta updates, tribe invites and support. You'll get the": "para recibir novedades de la beta, invitaciones de tribu y soporte. Obtendrás el rol",
+"Beta Tester": "Beta Tester",
+"role automatically.": "automáticamente.",
+"Dismiss": "Cerrar",
+"Join the Ark Manager Discord for beta updates, tribe invites and support. You'll get the Beta Tester role automatically.": "Únete al Discord de Ark Manager para recibir novedades de la beta, invitaciones de tribu y soporte. Obtendrás el rol Beta Tester automáticamente.",
+"Approved — Discord DM sent": "Aprobado: mensaje directo de Discord enviado",
+"· Beta Tester role granted": "· rol Beta Tester asignado",
+"Approved — Not in Discord (couldn't DM)": "Aprobado: no está en Discord (no se pudo enviar DM)",
+"Approved — Discord notification couldn't be sent": "Aprobado: no se pudo enviar la notificación de Discord",
+"Already on the allowlist": "Ya está en la lista de acceso",
+"📋 Copy invite message": "📋 Copiar mensaje de invitación",
+"Approval message copied": "Mensaje de aprobación copiado"
 },
 "pt-BR": {
 "(PC)": "(PC)",
@@ -1350,7 +1365,22 @@ window.ARK_I18N_DATA =
 "✕ Deny": "✕ Negar",
 "Request sent — waiting for tribe owner approval": "Solicitação enviada — aguardando aprovação do dono da tribo",
 "Invite links now require your approval": "Os links de convite agora exigem sua aprovação",
-"Invite links now auto-join": "Os links de convite agora entram automaticamente"
+"Invite links now auto-join": "Os links de convite agora entram automaticamente",
+"Join our Discord so our bot can ping you the moment you're approved.": "Entre no nosso Discord para que nosso bot possa avisar você assim que for aprovado.",
+"💬 Join Discord": "💬 Entrar no Discord",
+"Join the Ark Manager Discord": "Entre no Discord do Ark Manager",
+"for beta updates, tribe invites and support. You'll get the": "para receber novidades da beta, convites de tribo e suporte. Você receberá o cargo",
+"Beta Tester": "Beta Tester",
+"role automatically.": "automaticamente.",
+"Dismiss": "Dispensar",
+"Join the Ark Manager Discord for beta updates, tribe invites and support. You'll get the Beta Tester role automatically.": "Entre no Discord do Ark Manager para receber novidades da beta, convites de tribo e suporte. Você receberá o cargo Beta Tester automaticamente.",
+"Approved — Discord DM sent": "Aprovado: mensagem direta do Discord enviada",
+"· Beta Tester role granted": "· cargo Beta Tester concedido",
+"Approved — Not in Discord (couldn't DM)": "Aprovado: não está no Discord (não foi possível enviar DM)",
+"Approved — Discord notification couldn't be sent": "Aprovado: não foi possível enviar a notificação do Discord",
+"Already on the allowlist": "Já está na lista de acesso",
+"📋 Copy invite message": "📋 Copiar mensagem de convite",
+"Approval message copied": "Mensagem de aprovação copiada"
 },
 "fr": {
 "(PC)": "(PC)",
@@ -2025,7 +2055,22 @@ window.ARK_I18N_DATA =
 "✕ Deny": "✕ Refuser",
 "Request sent — waiting for tribe owner approval": "Demande envoyée — en attente de l'approbation du propriétaire de la tribu",
 "Invite links now require your approval": "Les liens d'invitation nécessitent désormais votre approbation",
-"Invite links now auto-join": "Les liens d'invitation permettent désormais de rejoindre automatiquement"
+"Invite links now auto-join": "Les liens d'invitation permettent désormais de rejoindre automatiquement",
+"Join our Discord so our bot can ping you the moment you're approved.": "Rejoignez notre Discord pour que notre bot puisse vous prévenir dès votre approbation.",
+"💬 Join Discord": "💬 Rejoindre Discord",
+"Join the Ark Manager Discord": "Rejoignez le Discord Ark Manager",
+"for beta updates, tribe invites and support. You'll get the": "pour les nouveautés de la bêta, les invitations de tribu et l'assistance. Vous recevrez le rôle",
+"Beta Tester": "Bêta-testeur",
+"role automatically.": "automatiquement.",
+"Dismiss": "Fermer",
+"Join the Ark Manager Discord for beta updates, tribe invites and support. You'll get the Beta Tester role automatically.": "Rejoignez le Discord Ark Manager pour les nouveautés de la bêta, les invitations de tribu et l'assistance. Vous recevrez le rôle Bêta-testeur automatiquement.",
+"Approved — Discord DM sent": "Approuvé : message privé Discord envoyé",
+"· Beta Tester role granted": "· rôle Bêta-testeur attribué",
+"Approved — Not in Discord (couldn't DM)": "Approuvé : absent de Discord (MP impossible)",
+"Approved — Discord notification couldn't be sent": "Approuvé : la notification Discord n'a pas pu être envoyée",
+"Already on the allowlist": "Déjà sur la liste d'accès",
+"📋 Copy invite message": "📋 Copier le message d'invitation",
+"Approval message copied": "Message d'approbation copié"
 },
 "de": {
 "(PC)": "(PC)",
@@ -2700,7 +2745,22 @@ window.ARK_I18N_DATA =
 "✕ Deny": "✕ Ablehnen",
 "Request sent — waiting for tribe owner approval": "Anfrage gesendet – warte auf die Genehmigung des Stammbesitzers",
 "Invite links now require your approval": "Einladungslinks erfordern jetzt deine Genehmigung",
-"Invite links now auto-join": "Einladungslinks führen jetzt zum automatischen Beitritt"
+"Invite links now auto-join": "Einladungslinks führen jetzt zum automatischen Beitritt",
+"Join our Discord so our bot can ping you the moment you're approved.": "Tritt unserem Discord bei, damit unser Bot dich benachrichtigen kann, sobald du freigeschaltet bist.",
+"💬 Join Discord": "💬 Discord beitreten",
+"Join the Ark Manager Discord": "Tritt dem Ark Manager Discord bei",
+"for beta updates, tribe invites and support. You'll get the": "für Beta-Neuigkeiten, Stammeseinladungen und Support. Du erhältst die Rolle",
+"Beta Tester": "Beta-Tester",
+"role automatically.": "automatisch.",
+"Dismiss": "Schließen",
+"Join the Ark Manager Discord for beta updates, tribe invites and support. You'll get the Beta Tester role automatically.": "Tritt dem Ark Manager Discord bei für Beta-Neuigkeiten, Stammeseinladungen und Support. Du erhältst automatisch die Rolle Beta-Tester.",
+"Approved — Discord DM sent": "Freigeschaltet – Discord-DM gesendet",
+"· Beta Tester role granted": "· Rolle Beta-Tester vergeben",
+"Approved — Not in Discord (couldn't DM)": "Freigeschaltet – nicht auf Discord (DM nicht möglich)",
+"Approved — Discord notification couldn't be sent": "Freigeschaltet – Discord-Benachrichtigung konnte nicht gesendet werden",
+"Already on the allowlist": "Bereits auf der Zulassungsliste",
+"📋 Copy invite message": "📋 Einladungsnachricht kopieren",
+"Approval message copied": "Freischaltungsnachricht kopiert"
 },
 "ru": {
 "(PC)": "(ПК)",
@@ -3375,7 +3435,22 @@ window.ARK_I18N_DATA =
 "✕ Deny": "✕ Отклонить",
 "Request sent — waiting for tribe owner approval": "Запрос отправлен — ожидается одобрение владельца племени",
 "Invite links now require your approval": "Ссылки-приглашения теперь требуют вашего одобрения",
-"Invite links now auto-join": "Ссылки-приглашения теперь добавляют автоматически"
+"Invite links now auto-join": "Ссылки-приглашения теперь добавляют автоматически",
+"Join our Discord so our bot can ping you the moment you're approved.": "Вступите в наш Discord, чтобы наш бот мог сообщить вам сразу после одобрения.",
+"💬 Join Discord": "💬 Вступить в Discord",
+"Join the Ark Manager Discord": "Вступите в Discord Ark Manager",
+"for beta updates, tribe invites and support. You'll get the": "чтобы получать новости беты, приглашения в племя и поддержку. Вы автоматически получите роль",
+"Beta Tester": "Beta Tester",
+"role automatically.": "автоматически.",
+"Dismiss": "Закрыть",
+"Join the Ark Manager Discord for beta updates, tribe invites and support. You'll get the Beta Tester role automatically.": "Вступите в Discord Ark Manager, чтобы получать новости беты, приглашения в племя и поддержку. Вы автоматически получите роль Beta Tester.",
+"Approved — Discord DM sent": "Одобрено — личное сообщение в Discord отправлено",
+"· Beta Tester role granted": "· роль Beta Tester выдана",
+"Approved — Not in Discord (couldn't DM)": "Одобрено — нет в Discord (не удалось отправить ЛС)",
+"Approved — Discord notification couldn't be sent": "Одобрено — не удалось отправить уведомление в Discord",
+"Already on the allowlist": "Уже в списке доступа",
+"📋 Copy invite message": "📋 Скопировать сообщение-приглашение",
+"Approval message copied": "Сообщение об одобрении скопировано"
 },
 "ja": {
 "(PC)": "(PC)",
@@ -4050,7 +4125,22 @@ window.ARK_I18N_DATA =
 "✕ Deny": "✕ 拒否",
 "Request sent — waiting for tribe owner approval": "リクエストを送信しました — 部族オーナーの承認待ちです",
 "Invite links now require your approval": "招待リンクはあなたの承認が必要になりました",
-"Invite links now auto-join": "招待リンクは自動参加になりました"
+"Invite links now auto-join": "招待リンクは自動参加になりました",
+"Join our Discord so our bot can ping you the moment you're approved.": "承認されたらすぐにボットがお知らせできるよう、Discordに参加してください。",
+"💬 Join Discord": "💬 Discordに参加",
+"Join the Ark Manager Discord": "Ark ManagerのDiscordに参加",
+"for beta updates, tribe invites and support. You'll get the": "ベータの最新情報、部族への招待、サポートを受け取れます。自動的に",
+"Beta Tester": "Beta Tester",
+"role automatically.": "Beta Testerロールが付与されます。",
+"Dismiss": "閉じる",
+"Join the Ark Manager Discord for beta updates, tribe invites and support. You'll get the Beta Tester role automatically.": "ベータの最新情報、部族への招待、サポートのためにArk ManagerのDiscordに参加しましょう。自動的にBeta Testerロールが付与されます。",
+"Approved — Discord DM sent": "承認済み — DiscordのDMを送信しました",
+"· Beta Tester role granted": "· Beta Testerロールを付与しました",
+"Approved — Not in Discord (couldn't DM)": "承認済み — Discordに未参加（DMを送信できませんでした）",
+"Approved — Discord notification couldn't be sent": "承認済み — Discord通知を送信できませんでした",
+"Already on the allowlist": "すでに許可リストに登録済み",
+"📋 Copy invite message": "📋 招待メッセージをコピー",
+"Approval message copied": "承認メッセージをコピーしました"
 },
 "ko": {
 "(PC)": "(PC)",
@@ -4725,7 +4815,22 @@ window.ARK_I18N_DATA =
 "✕ Deny": "✕ 거부",
 "Request sent — waiting for tribe owner approval": "요청을 보냈습니다 — 부족 소유자의 승인을 기다리는 중",
 "Invite links now require your approval": "이제 초대 링크에 회원님의 승인이 필요합니다",
-"Invite links now auto-join": "이제 초대 링크로 자동 가입됩니다"
+"Invite links now auto-join": "이제 초대 링크로 자동 가입됩니다",
+"Join our Discord so our bot can ping you the moment you're approved.": "승인되는 즉시 봇이 알려드릴 수 있도록 Discord에 참여하세요.",
+"💬 Join Discord": "💬 Discord 참여",
+"Join the Ark Manager Discord": "Ark Manager Discord에 참여하세요",
+"for beta updates, tribe invites and support. You'll get the": "베타 업데이트, 부족 초대 및 지원을 받을 수 있습니다. 자동으로",
+"Beta Tester": "Beta Tester",
+"role automatically.": "Beta Tester 역할이 부여됩니다.",
+"Dismiss": "닫기",
+"Join the Ark Manager Discord for beta updates, tribe invites and support. You'll get the Beta Tester role automatically.": "베타 업데이트, 부족 초대 및 지원을 위해 Ark Manager Discord에 참여하세요. 자동으로 Beta Tester 역할이 부여됩니다.",
+"Approved — Discord DM sent": "승인됨 — Discord DM 전송됨",
+"· Beta Tester role granted": "· Beta Tester 역할 부여됨",
+"Approved — Not in Discord (couldn't DM)": "승인됨 — Discord에 없음 (DM을 보낼 수 없음)",
+"Approved — Discord notification couldn't be sent": "승인됨 — Discord 알림을 보낼 수 없음",
+"Already on the allowlist": "이미 허용 목록에 있음",
+"📋 Copy invite message": "📋 초대 메시지 복사",
+"Approval message copied": "승인 메시지 복사됨"
 },
 "zh-CN": {
 "(PC)": "(PC)",
@@ -5400,11 +5505,34 @@ window.ARK_I18N_DATA =
 "✕ Deny": "✕ 拒绝",
 "Request sent — waiting for tribe owner approval": "请求已发送 — 等待部落所有者批准",
 "Invite links now require your approval": "邀请链接现在需要你的批准",
-"Invite links now auto-join": "邀请链接现在会自动加入"
+"Invite links now auto-join": "邀请链接现在会自动加入",
+"Join our Discord so our bot can ping you the moment you're approved.": "加入我们的 Discord，这样机器人就能在你获批的第一时间通知你。",
+"💬 Join Discord": "💬 加入 Discord",
+"Join the Ark Manager Discord": "加入 Ark Manager Discord",
+"for beta updates, tribe invites and support. You'll get the": "获取测试版更新、部落邀请和支持。你将自动获得",
+"Beta Tester": "Beta Tester",
+"role automatically.": "Beta Tester 身份组。",
+"Dismiss": "关闭",
+"Join the Ark Manager Discord for beta updates, tribe invites and support. You'll get the Beta Tester role automatically.": "加入 Ark Manager Discord，获取测试版更新、部落邀请和支持。你将自动获得 Beta Tester 身份组。",
+"Approved — Discord DM sent": "已批准 — 已发送 Discord 私信",
+"· Beta Tester role granted": "· 已授予 Beta Tester 身份组",
+"Approved — Not in Discord (couldn't DM)": "已批准 — 不在 Discord 中（无法发送私信）",
+"Approved — Discord notification couldn't be sent": "已批准 — 无法发送 Discord 通知",
+"Already on the allowlist": "已在允许列表中",
+"📋 Copy invite message": "📋 复制邀请消息",
+"Approval message copied": "批准消息已复制"
 }
 },
 "patterns": {
 "es": [
+[
+"^Approved — DMs closed, pinged in #(.+?) · Beta Tester role granted$",
+"Aprobado: MD cerrados, avisado en #$1 · rol Beta Tester asignado"
+],
+[
+"^Approved — DMs closed, pinged in #(.+)$",
+"Aprobado: MD cerrados, avisado en #$1"
+],
 [
 "^Join request from (.+?) denied$",
 "Solicitud para unirse de $1 denegada"
@@ -5800,6 +5928,14 @@ window.ARK_I18N_DATA =
 ],
 "pt-BR": [
 [
+"^Approved — DMs closed, pinged in #(.+?) · Beta Tester role granted$",
+"Aprovado: DMs fechadas, mencionado em #$1 · cargo Beta Tester concedido"
+],
+[
+"^Approved — DMs closed, pinged in #(.+)$",
+"Aprovado: DMs fechadas, mencionado em #$1"
+],
+[
 "^Join request from (.+?) denied$",
 "Solicitação de entrada de $1 negada"
 ],
@@ -6193,6 +6329,14 @@ window.ARK_I18N_DATA =
 ]
 ],
 "fr": [
+[
+"^Approved — DMs closed, pinged in #(.+?) · Beta Tester role granted$",
+"Approuvé : MP fermés, mentionné dans #$1 · rôle Bêta-testeur attribué"
+],
+[
+"^Approved — DMs closed, pinged in #(.+)$",
+"Approuvé : MP fermés, mentionné dans #$1"
+],
 [
 "^Join request from (.+?) denied$",
 "Demande d'adhésion de $1 refusée"
@@ -6588,6 +6732,14 @@ window.ARK_I18N_DATA =
 ],
 "de": [
 [
+"^Approved — DMs closed, pinged in #(.+?) · Beta Tester role granted$",
+"Freigeschaltet – DMs geschlossen, in #$1 erwähnt · Rolle Beta-Tester vergeben"
+],
+[
+"^Approved — DMs closed, pinged in #(.+)$",
+"Freigeschaltet – DMs geschlossen, in #$1 erwähnt"
+],
+[
 "^Join request from (.+?) denied$",
 "Beitrittsanfrage von $1 abgelehnt"
 ],
@@ -6981,6 +7133,14 @@ window.ARK_I18N_DATA =
 ]
 ],
 "ru": [
+[
+"^Approved — DMs closed, pinged in #(.+?) · Beta Tester role granted$",
+"Одобрено — ЛС закрыты, упомянуто в #$1 · роль Beta Tester выдана"
+],
+[
+"^Approved — DMs closed, pinged in #(.+)$",
+"Одобрено — ЛС закрыты, упомянуто в #$1"
+],
 [
 "^Join request from (.+?) denied$",
 "Запрос на вступление от $1 отклонён"
@@ -7376,6 +7536,14 @@ window.ARK_I18N_DATA =
 ],
 "ja": [
 [
+"^Approved — DMs closed, pinged in #(.+?) · Beta Tester role granted$",
+"承認済み — DMが閉じているため、#$1 でメンションしました · Beta Testerロールを付与しました"
+],
+[
+"^Approved — DMs closed, pinged in #(.+)$",
+"承認済み — DMが閉じているため、#$1 でメンションしました"
+],
+[
 "^Join request from (.+?) denied$",
 "$1 からの参加リクエストを拒否しました"
 ],
@@ -7769,6 +7937,14 @@ window.ARK_I18N_DATA =
 ]
 ],
 "ko": [
+[
+"^Approved — DMs closed, pinged in #(.+?) · Beta Tester role granted$",
+"승인됨 — DM이 닫혀 있어 #$1에 멘션함 · Beta Tester 역할 부여됨"
+],
+[
+"^Approved — DMs closed, pinged in #(.+)$",
+"승인됨 — DM이 닫혀 있어 #$1에 멘션함"
+],
 [
 "^Join request from (.+?) denied$",
 "$1 님의 가입 요청을 거부했습니다"
@@ -8164,6 +8340,14 @@ window.ARK_I18N_DATA =
 ],
 "zh-CN": [
 [
+"^Approved — DMs closed, pinged in #(.+?) · Beta Tester role granted$",
+"已批准 — 私信已关闭，已在 #$1 中提及 · 已授予 Beta Tester 身份组"
+],
+[
+"^Approved — DMs closed, pinged in #(.+)$",
+"已批准 — 私信已关闭，已在 #$1 中提及"
+],
+[
 "^Join request from (.+?) denied$",
 "已拒绝 $1 的加入请求"
 ],
@@ -8558,7 +8742,7 @@ window.ARK_I18N_DATA =
 ]
 }
 };
-/* Ark Manager i18n (v20261225-28): zero-build UI translations for 9 languages.
+/* Ark Manager i18n (v20261225-29): zero-build UI translations for 9 languages.
    English is the source language: the app keeps rendering English, and this module translates the
    rendered DOM (text nodes + placeholder/title/aria-label/alt attributes) into the active language.
    Switching languages restores the English originals and re-translates, with no page reload. */

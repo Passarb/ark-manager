@@ -1,6 +1,18 @@
 {
   "releases": [
     {
+      "version": "20261225-29",
+      "date": "December 25, 2026",
+      "title": "Automatic beta approval notifications on Discord",
+      "highlights": [
+        "When you approve someone in Admin, Ark Manager now gives them the Beta Tester role on the Ark Manager Discord right away and sends them a Discord DM from Ark Manager with a link to https://arkmanager.app. If their DMs are closed, the bot pings them in #general instead. If they are not in the Discord server, nothing is posted publicly.",
+        "After each approval, Admin shows what happened: \"Approved — Discord DM sent\", \"Approved — DMs closed, pinged in #general\", or \"Approved — Not in Discord (couldn't DM)\" with a one-click Copy invite message button so you can send the approval yourself.",
+        "The Pending Approval screen now explains that joining the Discord lets the bot ping them the moment they are approved, with a Join Discord button. The prompt is hidden for people already in the Ark Manager Discord.",
+        "Approved users who are not in the Ark Manager Discord yet now see a dismissible Join Discord banner in the app, covering beta updates, tribe invites, support and the automatic Beta Tester role. It disappears once they join, and stays hidden after they dismiss it.",
+        "Tribe invite links in the ?invite=CODE form are now remembered across Discord sign-in and the Pending Approval screen, just like /join/CODE links, so a friend who was invited lands back in the tribe join flow once approved."
+      ]
+    },
+    {
       "version": "20261225-28",
       "date": "December 25, 2026",
       "title": "Windows screenshot-only Watch Folder, Dino ID from inventory screenshots, accurate AI error labels",

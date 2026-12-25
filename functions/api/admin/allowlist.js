@@ -2,6 +2,7 @@ import { requireAuth, json, fail, readJson, now, OWNER_ID } from '../_helpers.js
 import { envAllowlist, isOpenSignup } from '../auth/_session.js';
 import { str } from '../_items.js';
 import { getNotifyStatus, sendNotification } from '../_notify.js';
+import { notifyBetaApproval } from '../_discord.js';
 
 async function owner(request, env) {
   const { user, response } = await requireAuth(request, env);
@@ -48,13 +49,20 @@ export async function onRequestPost({ request, env }) {
   const t = now();
   const reqRow = await env.DB.prepare('SELECT username, display_name FROM access_requests WHERE discord_id = ?').bind(id).first();
   const note = str(b.note, 80) || (reqRow ? (reqRow.display_name || reqRow.username) : null);
+  const wasAllowed = !!(await env.DB.prepare('SELECT 1 FROM allowlist WHERE discord_id = ?').bind(id).first());
   await env.DB.prepare(
     'INSERT INTO allowlist (discord_id, note, added_by, created_at) VALUES (?1,?2,?3,?4) ON CONFLICT(discord_id) DO UPDATE SET note = COALESCE(?2, note)'
   ).bind(id, note, user.id, t).run();
   await env.DB.prepare(
     "UPDATE access_requests SET status = 'approved', reviewed_at = ?1, reviewed_by = ?2 WHERE discord_id = ?3"
   ).bind(t, user.id, id).run();
-  return json(await state(env), 201);
+  // v20261225-29: newly approved users get the Beta Tester role right away plus a Discord DM (channel ping if DMs are closed).
+  // Discord problems never undo or fail the approval that is already saved above.
+  let notify = { status: 'skipped', role_assigned: false, detail: 'Already on the allowlist' };
+  if (!wasAllowed) {
+    try { notify = await notifyBetaApproval(env, request, id); } catch { notify = { status: 'failed', role_assigned: false, detail: 'Discord notification failed' }; }
+  }
+  return json({ ...(await state(env)), notify }, 201);
 }
 
 export async function onRequestDelete({ request, env }) {

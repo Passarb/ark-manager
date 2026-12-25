@@ -374,3 +374,115 @@ export async function guildMembershipCached(env, request, discordUserId, opts = 
     return null;
   }
 }
+
+/* ---------- Beta approval notifications (v20261225-29) ---------- */
+// Guild membership WITHOUT the Beta Tester role side effect, for the Pending Approval screen
+// (a not-yet-approved user should not get the role just by looking at that screen).
+export async function guildMembershipOnly(env, request, discordUserId) {
+  const id = String(discordUserId || '');
+  if (!/^\d{5,25}$/.test(id)) return null;
+  const mock = mockMembers(env, request);
+  try {
+    if (mock) {
+      if (env.DISCORD_MOCK_MEMBER_ERROR) return null;
+      return mock.some((m) => String(m.user?.id) === id);
+    }
+    const guildId = betaGuildId(env);
+    if (!env.DISCORD_BOT_TOKEN || !/^\d{5,25}$/.test(guildId)) return null;
+    const r = await fetch(`${discordApiBase(env, request)}/guilds/${guildId}/members/${id}`, {
+      headers: { Authorization: `Bot ${env.DISCORD_BOT_TOKEN}`, 'User-Agent': 'DiscordBot (https://arkmanager.app, 1.0)' },
+      signal: AbortSignal.timeout(4000),
+    });
+    if (r.ok) return true;
+    if (r.status === 404) return false;
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+// DMs-closed fallback channel: #general (1585886689359036489) in the Ark Manager Discord. Beta Testers can view it
+// and the bot can send there. Override with DISCORD_BETA_WELCOME_CHANNEL_ID.
+const DEFAULT_BETA_WELCOME_CHANNEL_ID = '1585886689359036489';
+const DEFAULT_BETA_WELCOME_CHANNEL_NAME = 'general';
+export const betaWelcomeChannelId = (env) => {
+  const v = String((env && env.DISCORD_BETA_WELCOME_CHANNEL_ID) || '').trim();
+  return /^\d{5,25}$/.test(v) ? v : DEFAULT_BETA_WELCOME_CHANNEL_ID;
+};
+
+export const BETA_APPROVED_DM = "🎉 You're approved for the Ark Manager beta! Open https://arkmanager.app and sign in with Discord to start scanning.";
+
+async function betaCall(env, request, method, path, body, reason) {
+  const res = await fetch(discordApiBase(env, request) + path, {
+    method,
+    headers: {
+      Authorization: `Bot ${env.DISCORD_BOT_TOKEN}`,
+      'User-Agent': 'DiscordBot (https://arkmanager.app, 1.0)',
+      ...(body ? { 'Content-Type': 'application/json' } : {}),
+      ...(reason ? { 'X-Audit-Log-Reason': reason } : {}),
+    },
+    body: body ? JSON.stringify(body) : undefined,
+    signal: AbortSignal.timeout(6000),
+  });
+  const text = await res.text();
+  let data = null;
+  try { data = text ? JSON.parse(text) : null; } catch {}
+  return { ok: res.ok, status: res.status, data };
+}
+
+// Called after an admin approves a beta user. Never throws. Returns
+// { status: 'dm_sent'|'channel_pinged'|'not_in_discord'|'failed'|'skipped', role_assigned, channel_name?, detail? }.
+export async function notifyBetaApproval(env, request, discordUserId) {
+  const id = String(discordUserId || '');
+  const result = { status: 'failed', role_assigned: false };
+  try {
+    if (!/^\d{5,25}$/.test(id)) return { ...result, detail: 'Invalid Discord user ID' };
+    if (!env.DISCORD_BOT_TOKEN) return { status: 'skipped', role_assigned: false, detail: 'Discord bot is not configured' };
+    const guildId = betaGuildId(env);
+    const mem = await betaCall(env, request, 'GET', `/guilds/${guildId}/members/${id}`);
+    if (mem.status === 404) return { status: 'not_in_discord', role_assigned: false };
+    if (!mem.ok) return { ...result, detail: `Guild membership check failed (Discord ${mem.status})` };
+
+    const roleId = betaRoleId(env);
+    if (roleId) {
+      const roles = mem.data && Array.isArray(mem.data.roles) ? mem.data.roles.map(String) : [];
+      if (roles.includes(roleId)) result.role_assigned = true;
+      else {
+        try {
+          const put = await betaCall(env, request, 'PUT', `/guilds/${guildId}/members/${id}/roles/${roleId}`, null, 'Ark%20Manager%20beta%20approval');
+          result.role_assigned = put.ok;
+        } catch { result.role_assigned = false; }
+      }
+      if (env.IMAGES) {
+        try { await env.IMAGES.put(`discord:member:${id}`, JSON.stringify({ in_guild: true, has_beta_role: result.role_assigned }), { expirationTtl: MEMBER_TTL_IN }); } catch {}
+      }
+    }
+
+    const dm = await betaCall(env, request, 'POST', '/users/@me/channels', { recipient_id: id });
+    let code = dm.data && dm.data.code;
+    if (dm.ok && dm.data && dm.data.id) {
+      const msg = await betaCall(env, request, 'POST', `/channels/${dm.data.id}/messages`, { content: BETA_APPROVED_DM, allowed_mentions: { parse: [] } });
+      if (msg.ok) return { ...result, status: 'dm_sent' };
+      code = msg.data && msg.data.code;
+      if (Number(code) !== 50007) return { ...result, detail: `Discord DM failed (${code ?? msg.status})` };
+    } else if (Number(code) !== 50007) {
+      return { ...result, detail: `Could not open a Discord DM (${code ?? dm.status})` };
+    }
+
+    // DMs closed (50007) and the user is in the guild: ping them in the welcome channel.
+    const ch = betaWelcomeChannelId(env);
+    let channelName = ch === DEFAULT_BETA_WELCOME_CHANNEL_ID ? DEFAULT_BETA_WELCOME_CHANNEL_NAME : '';
+    try {
+      const info = await betaCall(env, request, 'GET', `/channels/${ch}`);
+      if (info.ok && info.data && info.data.name) channelName = String(info.data.name);
+    } catch {}
+    const ping = await betaCall(env, request, 'POST', `/channels/${ch}/messages`, {
+      content: `🎉 <@${id}> you're approved for the Ark Manager beta! Open https://arkmanager.app and sign in with Discord to start scanning.`,
+      allowed_mentions: { parse: [], users: [id] },
+    });
+    if (ping.ok) return { ...result, status: 'channel_pinged', channel_name: channelName || 'general' };
+    return { ...result, detail: `DMs are closed and the channel ping failed (Discord ${ping.status})` };
+  } catch (e) {
+    return { ...result, detail: 'Discord notification failed' };
+  }
+}
