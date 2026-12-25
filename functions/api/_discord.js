@@ -246,8 +246,78 @@ export async function sendDirectMessage(env, request, discordUserId, content) {
 // Returns true (in the Ark Manager Discord), false (not in it) or null (unknown: Discord error, timeout, not configured).
 // Cached per user in KV IMAGES: 5 minutes when in the guild, 60 seconds when not, so the button disappears
 // soon after someone joins. Errors are never cached and never thrown.
+//
+// v20261225-22: the same guild-member lookup also auto-assigns the Beta Tester role to signed-in users who are
+// in the Ark Manager Discord. Cache entries are now JSON ({"in_guild":true,"has_beta_role":true}); older plain
+// '1' / '0' entries are still read. A legacy '1' entry is honoured until it expires (max 5 minutes). An entry with
+// has_beta_role false (an earlier role PUT failed) is re-checked once it expires so the assignment is retried.
+// ?refresh=1 always bypasses the cache.
 const MEMBER_TTL_IN = 300, MEMBER_TTL_OUT = 60;
-export async function guildMembershipCached(env, request, discordUserId) {
+const DEFAULT_GUILD_ID = '1585886687240921101';
+const DEFAULT_BETA_ROLE_ID = '1585888891997520002';
+
+// Optional DISCORD_API_BASE override, honoured ONLY for local requests (localhost / 127.0.0.1) that point at a
+// local mock server. Production requests always use the real Discord API.
+export function discordApiBase(env, request) {
+  const override = String((env && env.DISCORD_API_BASE) || '').trim().replace(/\/+$/, '');
+  if (!override || !request) return API;
+  try {
+    const host = new URL(request.url).hostname;
+    if (host !== 'localhost' && host !== '127.0.0.1') return API;
+    const u = new URL(override);
+    if ((u.protocol === 'http:' || u.protocol === 'https:') && (u.hostname === '127.0.0.1' || u.hostname === 'localhost')) return override;
+  } catch {}
+  return API;
+}
+
+// Base for the OAuth token / @me calls in the sign-in callback (normally https://discord.com/api).
+export function discordOAuthBase(env, request) {
+  const api = discordApiBase(env, request);
+  if (api === API) return 'https://discord.com/api';
+  return api.replace(/\/v\d+$/, '');
+}
+
+export const betaGuildId = (env) => String((env && env.DISCORD_GUILD_ID) || DEFAULT_GUILD_ID);
+// null when role assignment is switched off (DISCORD_BETA_ROLE_ID=off) or the bot token is missing.
+export function betaRoleId(env) {
+  const v = String((env && env.DISCORD_BETA_ROLE_ID) || DEFAULT_BETA_ROLE_ID).trim();
+  if (v.toLowerCase() === 'off' || !(env && env.DISCORD_BOT_TOKEN)) return null;
+  return /^\d{5,25}$/.test(v) ? v : DEFAULT_BETA_ROLE_ID;
+}
+
+function parseMemberCache(c) {
+  if (c === '1') return { in_guild: true };            // legacy (pre v20261225-22)
+  if (c === '0') return { in_guild: false };           // legacy
+  if (typeof c === 'string' && c.startsWith('{')) {
+    try { const v = JSON.parse(c); if (v && typeof v === 'object') return v; } catch {}
+  }
+  return null;
+}
+
+// Best-effort: gives the Beta Tester role to a guild member who does not have it yet.
+// Returns true when the member has (or now has) the role, false otherwise. Never throws.
+export async function ensureBetaTesterRole(env, request, discordUserId, member) {
+  const roleId = betaRoleId(env);
+  if (!roleId) return false;
+  const roles = member && Array.isArray(member.roles) ? member.roles.map(String) : [];
+  if (roles.includes(roleId)) return true;
+  try {
+    const r = await fetch(`${discordApiBase(env, request)}/guilds/${betaGuildId(env)}/members/${discordUserId}/roles/${roleId}`, {
+      method: 'PUT',
+      headers: {
+        Authorization: `Bot ${env.DISCORD_BOT_TOKEN}`,
+        'X-Audit-Log-Reason': 'Ark%20Manager%20beta%20sign-in',
+        'User-Agent': 'DiscordBot (https://arkmanager.app, 1.0)',
+      },
+      signal: AbortSignal.timeout(4000),
+    });
+    return r.status === 204 || r.status === 200;
+  } catch {
+    return false;
+  }
+}
+
+export async function guildMembershipCached(env, request, discordUserId, opts = {}) {
   const id = String(discordUserId || '');
   if (!/^\d{5,25}$/.test(id)) return null;
   const mock = mockMembers(env, request);
@@ -257,25 +327,47 @@ export async function guildMembershipCached(env, request, discordUserId) {
       if (env.DISCORD_MOCK_MEMBER_ERROR) return null;
       return mock.some((m) => String(m.user?.id) === id);
     }
-    if (!discordReady(env)) return null;
+    const guildId = betaGuildId(env);
+    if (!env.DISCORD_BOT_TOKEN || !/^\d{5,25}$/.test(guildId)) return null;
+    const refresh = !!(opts && opts.refresh);
     const key = `discord:member:${id}`;
-    if (env.IMAGES) {
+    const roleId = betaRoleId(env);
+    if (env.IMAGES && !refresh) {
       try {
-        const c = await env.IMAGES.get(key);
-        if (c === '1') return true;
-        if (c === '0') return false;
+        const c = parseMemberCache(await env.IMAGES.get(key));
+        if (c) {
+          if (c.in_guild === false) return false;
+          if (c.in_guild === true) {
+            // Role assignment off: any "in guild" entry is good. Confirmed role: cache hit.
+            if (!roleId || c.has_beta_role === true) return true;
+            // Legacy plain '1' (before v20261225-22), or has_beta_role false after a failed PUT: honour the
+            // cached membership until it expires (max 5 minutes); the lookup after expiry retries the role.
+            return true;
+          }
+        }
       } catch {}
     }
-    const r = await fetch(`${API}/guilds/${env.DISCORD_GUILD_ID}/members/${id}`, {
+    const r = await fetch(`${discordApiBase(env, request)}/guilds/${guildId}/members/${id}`, {
       headers: { Authorization: `Bot ${env.DISCORD_BOT_TOKEN}`, 'User-Agent': 'DiscordBot (https://arkmanager.app, 1.0)' },
       signal: AbortSignal.timeout(4000),
     });
-    let result;
-    if (r.ok) result = true;
-    else if (r.status === 404) result = false;
-    else return null;
+    let result, entry;
+    if (r.ok) {
+      result = true;
+      let member = null;
+      try { member = await r.json(); } catch { member = null; }
+      if (roleId) {
+        const has = await ensureBetaTesterRole(env, request, id, member);
+        entry = { in_guild: true, has_beta_role: has };
+      } else {
+        entry = { in_guild: true };
+      }
+    } else if (r.status === 404) {
+      result = false;
+      entry = { in_guild: false };
+    } else return null;
     if (env.IMAGES) {
-      try { await env.IMAGES.put(key, result ? '1' : '0', { expirationTtl: result ? MEMBER_TTL_IN : MEMBER_TTL_OUT }); } catch {}
+      try { await env.IMAGES.put(key, JSON.stringify(entry), { expirationTtl: result ? MEMBER_TTL_IN : MEMBER_TTL_OUT }); } catch {}
     }
     return result;
   } catch {

@@ -40,7 +40,7 @@ const aiOff = () => aiPaused() ? ' disabled aria-disabled="true" title="AI scann
 
 /* ---------------- Discord auth ---------------- */
 let authUser = null;
-const APP_VERSION = '20261225-21';
+const APP_VERSION = '20261225-22';
 const DISCORD_INVITE_URL = 'https://discord.gg/AykRTQhrcF';
 const AUTH_ERRORS = {
   not_allowed: "This Discord account isn't on the beta allowlist. Public sign-ups are currently closed.",
@@ -161,9 +161,9 @@ function showApp() {
   processJoin().then(refresh);
   initWatchFolder();
 }
-async function fetchMe() {
+async function fetchMe(refreshDiscord) {
   try {
-    const res = await fetch('/api/auth/me', { credentials: 'same-origin', cache: 'no-store', headers: { accept: 'application/json' } });
+    const res = await fetch('/api/auth/me' + (refreshDiscord === true ? '?refresh=1' : ''), { credentials: 'same-origin', cache: 'no-store', headers: { accept: 'application/json' } });
     if (!res.ok || !(res.headers.get('content-type') || '').includes('json')) return null;
     return await res.json();
   } catch { return null; }
@@ -3228,7 +3228,8 @@ async function recheckDiscordMembership() {
   if (!authUser || !discordJoinClickedAt || discordMembership === true) return;
   if (Date.now() - discordRecheckAt < 15000) return;
   discordRecheckAt = Date.now();
-  const me = await fetchMe();
+  // refresh=1 skips the server-side membership cache, so someone who just joined Discord is detected (and gets the Beta Tester role) right away.
+  const me = await fetchMe(true);
   if (me && me.authenticated && me.user && authUser && String(me.user.id) === String(authUser.id)) setDiscordMembership(me.in_discord_guild);
 }
 document.getElementById('discord-join-btn')?.addEventListener('click', () => { discordJoinClickedAt = Date.now(); discordRecheckAt = 0; });

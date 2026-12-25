@@ -16,7 +16,9 @@ export async function onRequestGet({ request, env }) {
     const ai_quota = await getAiQuotaStatus(env);
     // v20261225-19: true / false / null (unknown). Never fails the request.
     let in_discord_guild = null;
-    try { in_discord_guild = await guildMembershipCached(env, request, s.id); } catch { in_discord_guild = null; }
+    // v20261225-22: also auto-assigns the Beta Tester role to guild members (best-effort). ?refresh=1 bypasses the KV cache.
+    const refresh = new URL(request.url).searchParams.get('refresh') === '1';
+    try { in_discord_guild = await guildMembershipCached(env, request, s.id, { refresh }); } catch { in_discord_guild = null; }
     return new Response(JSON.stringify({ authenticated: true, user, ai_quota, in_discord_guild }), { status: 200, headers });
   }
   const p = await getPendingUser(request, env);

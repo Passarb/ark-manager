@@ -4,6 +4,7 @@ import {
 } from './_session.js';
 import { upsertUser, now as isoNow } from '../_helpers.js';
 import { sendNotification } from '../_notify.js';
+import { guildMembershipCached, discordOAuthBase } from '../_discord.js';
 
 function defaultAvatar(id) {
   let idx = 0;
@@ -26,7 +27,8 @@ export async function onRequestGet({ request, env, waitUntil }) {
 
   let user;
   try {
-    const tokenRes = await fetch('https://discord.com/api/oauth2/token', {
+    const oauthBase = discordOAuthBase(env, request);
+    const tokenRes = await fetch(`${oauthBase}/oauth2/token`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
       body: new URLSearchParams({
@@ -41,7 +43,7 @@ export async function onRequestGet({ request, env, waitUntil }) {
     const tok = await tokenRes.json();
     if (!tok || !tok.access_token) return fail('oauth_failed');
 
-    const meRes = await fetch('https://discord.com/api/users/@me', {
+    const meRes = await fetch(`${oauthBase}/users/@me`, {
       headers: { Authorization: `Bearer ${tok.access_token}`, Accept: 'application/json' },
     });
     if (!meRes.ok) return fail('oauth_failed');
@@ -127,6 +129,12 @@ export async function onRequestGet({ request, env, waitUntil }) {
   } catch (e) {
     console.error('user upsert failed', String((e && e.message) || e)); // requireAuth retries later
   }
+  // v20261225-22: best-effort Beta Tester role for new sign-ins already in the Ark Manager Discord. Never blocks sign-in.
+  try {
+    const roleCheck = guildMembershipCached(env, request, discordId, { refresh: true }).catch(() => null);
+    if (typeof waitUntil === 'function') waitUntil(roleCheck);
+    else await roleCheck;
+  } catch {}
   const token = await signSession(payload, env.SESSION_SECRET);
   return redirect('/', [sessionCookie(token), clearPendingCookie(), clearStateCookie()]);
 }
