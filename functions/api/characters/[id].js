@@ -1,5 +1,5 @@
 import { requireAuth, json, fail, readJson, now, deleteImageIfUnused } from '../_helpers.js';
-import { str, MAPS, cleanMap, MODES, clusterFor, sameCluster, serverNameFor, cleanBosses, cleanNotes, cleanTekgrams, cleanChibi, cleanSampleId, toCharacter, CHAR_SELECT, resolveCharacterTribe, checkImplantImage, CHAR_MOVE_ERROR, checkSampleId, isSampleIdConflict, sampleIdTakenMessage, cleanPlatform, PLATFORM_ERROR } from '../_characters.js';
+import { str, MAPS, cleanMap, MODES, clusterFor, sameCluster, serverNameFor, cleanBosses, cleanNotes, cleanTekgrams, cleanChibi, cleanSampleId, toCharacter, CHAR_SELECT, resolveCharacterTribe, checkImplantImage, CHAR_MOVE_ERROR, checkSampleId, isSampleIdConflict, sampleIdTakenMessage, cleanPlatform, PLATFORM_ERROR, activeLink, sameServer, presentCharacter } from '../_characters.js';
 import { membershipOf } from '../tribes/_tribes.js';
 
 async function load(env, user, id) {
@@ -15,7 +15,7 @@ export async function onRequestGet({ request, env, params }) {
   if (response) return response;
   const a = await load(env, user, params.id);
   if (!a) return fail(404, 'Character not found');
-  return json({ character: toCharacter(a.row, user.id) });
+  return json({ character: await presentCharacter(env, a.row, user.id) });
 }
 
 // PATCH { action: 'move', server_name, map } moves only within the same environment and cluster.
@@ -36,9 +36,15 @@ export async function onRequestPatch({ request, env, params }) {
     const server = b.server_name !== undefined ? serverNameFor(row.environment, b.server_name) : row.server_name;
     if (row.environment !== 'single_player' && !server) return fail(400, 'Server name is required');
     if (b.map !== undefined) { b.map = cleanMap(row.environment, b.map); if (!b.map) return fail(400, 'Unknown map'); }
-    await env.DB.prepare('UPDATE characters SET server_name = ?, map = ?, updated_at = ? WHERE id = ?').bind(server || '', b.map !== undefined ? b.map : row.map, now(), row.id).run();
+    // A shared character follows the destination server's tribe.
+    let tribeId = row.tribe_id;
+    if (tribeId && !sameServer({ server_mode: row.environment, cluster_name: row.cluster_name, server_name: row.server_name }, row.environment, row.cluster_name, server)) {
+      const link = await activeLink(env, user.id, row.environment, row.cluster_name, server);
+      tribeId = link ? link.tribe_id : null;
+    }
+    await env.DB.prepare('UPDATE characters SET server_name = ?, map = ?, tribe_id = ?, updated_at = ? WHERE id = ?').bind(server || '', b.map !== undefined ? b.map : row.map, tribeId, now(), row.id).run();
     const moved = await env.DB.prepare(CHAR_SELECT + ' WHERE c.id = ?').bind(row.id).first();
-    return json({ character: toCharacter(moved, user.id) });
+    return json({ character: await presentCharacter(env, moved, user.id) });
   }
 
   const next = {
@@ -95,7 +101,7 @@ export async function onRequestPatch({ request, env, params }) {
   }
   if (oldImage) await deleteImageIfUnused(env, oldImage);
   const updated = await env.DB.prepare(CHAR_SELECT + ' WHERE c.id = ?').bind(row.id).first();
-  return json({ character: toCharacter(updated, user.id) });
+  return json({ character: await presentCharacter(env, updated, user.id) });
 }
 
 export async function onRequestDelete({ request, env, params }) {

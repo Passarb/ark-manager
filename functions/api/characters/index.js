@@ -1,5 +1,5 @@
 import { requireAuth, json, fail, readJson, now, newId } from '../_helpers.js';
-import { str, MAPS, cleanMap, MODES, clusterFor, serverNameFor, cleanBosses, cleanNotes, cleanTekgrams, cleanChibi, cleanSampleId, toCharacter, CHAR_SELECT, resolveCharacterTribe, checkImplantImage, memberships, checkSampleId, isSampleIdConflict, sampleIdTakenMessage, cleanPlatform, PLATFORM_ERROR } from '../_characters.js';
+import { str, MAPS, cleanMap, MODES, clusterFor, serverNameFor, cleanBosses, cleanNotes, cleanTekgrams, cleanChibi, cleanSampleId, toCharacter, CHAR_SELECT, resolveCharacterTribe, checkImplantImage, memberships, checkSampleId, isSampleIdConflict, sampleIdTakenMessage, cleanPlatform, PLATFORM_ERROR, serverLinks, activeLink, withServerTribes, presentCharacter } from '../_characters.js';
 
 // GET /api/characters[?include_tribe=1][&tribe_id=...]: own characters, plus tribemates' tribe-tagged characters when asked.
 export async function onRequestGet({ request, env }) {
@@ -17,7 +17,9 @@ export async function onRequestGet({ request, env }) {
         .bind(user.id, ...ids).all()).results;
     }
   }
-  return json({ characters: mine.map((r) => toCharacter(r, user.id)), tribe_characters: tribe.map((r) => toCharacter(r, user.id)) });
+  const links = await serverLinks(env, user.id);
+  const present = (r) => withServerTribes(toCharacter(r, user.id), links);
+  return json({ characters: mine.map(present), tribe_characters: tribe.map(present) });
 }
 
 export async function onRequestPost({ request, env }) {
@@ -32,7 +34,9 @@ export async function onRequestPost({ request, env }) {
   b.map = cleanMap(b.environment, b.map);
   if (!b.map) return fail(400, 'Unknown map');
   const cluster = clusterFor(environment, b.cluster_name);
-  const tribe = await resolveCharacterTribe(env, user.id, b.tribe_id, environment, cluster);
+  // Unspecified: share with the tribe you play with on this server, if any.
+  const link = b.tribe_id === undefined ? await activeLink(env, user.id, environment, cluster, serverNameFor(environment, b.server_name)) : null;
+  const tribe = await resolveCharacterTribe(env, user.id, link ? link.tribe_id : b.tribe_id, environment, cluster);
   if (tribe.error) return fail(400, tribe.error);
   const img = await checkImplantImage(env, user.id, b.implant_image_id);
   if (img.error) return fail(400, img.error);
@@ -58,5 +62,5 @@ export async function onRequestPost({ request, env }) {
     throw e;
   }
   const row = await env.DB.prepare(CHAR_SELECT + ' WHERE c.id = ?').bind(id).first();
-  return json({ character: toCharacter(row, user.id) }, 201);
+  return json({ character: await presentCharacter(env, row, user.id) }, 201);
 }

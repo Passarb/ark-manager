@@ -1,6 +1,6 @@
 import { requireAuth, json, fail, readJson, now, newId } from '../_helpers.js';
 import { MAPS, cleanMap, MODES, VISIBILITY, str, cleanData, statSignature, toItem, clusterFor, serverNameFor } from '../_items.js';
-import { memberships, membershipOf, resolveItemTribe } from '../tribes/_tribes.js';
+import { memberships, resolveItemTribe, activeLink } from '../tribes/_tribes.js';
 
 export async function onRequestGet({ request, env }) {
   const { user, response } = await requireAuth(request, env);
@@ -70,9 +70,11 @@ export async function onRequestPost({ request, env }) {
     }
   }
 
-  const visibility = VISIBILITY.includes(b.visibility) ? b.visibility : 'private';
   const cluster = clusterFor(b.server_mode, b.cluster_name);
-  const bind = await resolveItemTribe(env, user.id, { visibility, mode: b.server_mode, cluster, requested: b.tribe_id });
+  // Unspecified access: share with the tribe you play with on this server, else keep it private.
+  const visibility = VISIBILITY.includes(b.visibility) ? b.visibility
+    : (await activeLink(env, user.id, b.server_mode, cluster, server)) ? 'tribe' : 'private';
+  const bind = await resolveItemTribe(env, user.id, { visibility, mode: b.server_mode, cluster, server, requested: b.tribe_id });
   if (bind.error) return fail(400, bind.error);
   if (visibility === 'tribe' && !bind.tribe) return fail(400, 'Tribe items can only be shared in Official or Unofficial environments where you have a tribe');
 

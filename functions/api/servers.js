@@ -1,57 +1,10 @@
 import { getSessionUser } from './auth/_session.js';
 import { json, fail, readJson, now, newId } from './_helpers.js';
+import { listUserServers } from './_servers.js';
 
 const VALID_MODES = new Set(['official_pve', 'official_pvp', 'unofficial_pve', 'unofficial_pvp', 'single_player']);
 const isUnofficial = (m) => m === 'unofficial_pve' || m === 'unofficial_pvp';
 const cleanText = (v, max = 80) => String(v || '').trim().slice(0, max);
-
-async function listUserServers(env, userId) {
-  const trackedRes = await env.DB.prepare(
-    'SELECT id, server_mode, cluster_name, server_name, map, is_favorite, last_used_at FROM user_servers WHERE user_id = ? ORDER BY is_favorite DESC, last_used_at DESC'
-  ).bind(userId).all();
-  const rows = (trackedRes.results || []).map((r) => ({
-    id: r.id,
-    server_mode: r.server_mode,
-    cluster_name: r.cluster_name || '',
-    server_name: r.server_name,
-    map: r.map || 'The Island',
-    is_favorite: !!r.is_favorite,
-    last_used_at: r.last_used_at,
-  }));
-
-  const seen = new Set(rows.map((r) => `${r.server_mode}|${r.cluster_name.toLowerCase()}|${r.server_name.toLowerCase()}`));
-
-  const [itemSrv, charSrv] = await Promise.all([
-    env.DB.prepare(
-      "SELECT server_mode, COALESCE(cluster_name, '') AS cluster_name, server_name, map, MAX(updated_at) AS last_used FROM items WHERE owner_user_id = ? AND server_name != '' GROUP BY server_mode, COALESCE(cluster_name, ''), server_name"
-    ).bind(userId).all().catch(() => ({ results: [] })),
-    env.DB.prepare(
-      "SELECT environment AS server_mode, COALESCE(cluster_name, '') AS cluster_name, server_name, map, MAX(updated_at) AS last_used FROM characters WHERE user_id = ? AND server_name != '' GROUP BY environment, COALESCE(cluster_name, ''), server_name"
-    ).bind(userId).all().catch(() => ({ results: [] })),
-  ]);
-
-  for (const r of [...(itemSrv.results || []), ...(charSrv.results || [])]) {
-    const mode = VALID_MODES.has(r.server_mode) ? r.server_mode : 'official_pve';
-    const cluster = isUnofficial(mode) ? cleanText(r.cluster_name, 60) : '';
-    const name = cleanText(r.server_name, 80);
-    if (!name) continue;
-    const key = `${mode}|${cluster.toLowerCase()}|${name.toLowerCase()}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    const id = newId('srv');
-    const ts = r.last_used || now();
-    const map = cleanText(r.map, 60) || 'The Island';
-    try {
-      await env.DB.prepare(
-        'INSERT OR IGNORE INTO user_servers (id, user_id, server_mode, cluster_name, server_name, map, is_favorite, last_used_at) VALUES (?, ?, ?, ?, ?, ?, 0, ?)'
-      ).bind(id, userId, mode, cluster, name, map, ts).run();
-    } catch {}
-    rows.push({ id, server_mode: mode, cluster_name: cluster, server_name: name, map, is_favorite: false, last_used_at: ts });
-  }
-
-  rows.sort((a, b) => (b.is_favorite - a.is_favorite) || String(b.last_used_at).localeCompare(String(a.last_used_at)));
-  return rows;
-}
 
 export async function onRequestGet({ request, env }) {
   const s = await getSessionUser(request, env);

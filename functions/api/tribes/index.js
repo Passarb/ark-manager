@@ -1,6 +1,6 @@
 import { requireAuth, json, fail, readJson, newId, now } from '../_helpers.js';
 import { str } from '../_items.js';
-import { tribeState, TRIBE_ENVS, ENV_LABEL, slotError, cleanCluster, membershipOf } from './_tribes.js';
+import { tribeState, TRIBE_ENVS, cleanCluster, membershipOf } from './_tribes.js';
 
 export async function onRequestGet({ request, env }) {
   const { user, response } = await requireAuth(request, env);
@@ -8,7 +8,7 @@ export async function onRequestGet({ request, env }) {
   return json(await tribeState(request, env, user));
 }
 
-// Creates a tribe in one environment (optional unofficial cluster).
+// Creates a tribe in one environment (optional unofficial cluster). Link it to servers with /api/servers/tribe.
 export async function onRequestPost({ request, env }) {
   const { user, response } = await requireAuth(request, env);
   if (response) return response;
@@ -18,19 +18,12 @@ export async function onRequestPost({ request, env }) {
   const environment = b.environment === undefined || b.environment === '' ? 'official_pve' : b.environment;
   if (environment === 'single_player') return fail(400, 'Single Player is solo-only; tribes live in Official or Unofficial environments');
   if (!TRIBE_ENVS.includes(environment)) return fail(400, 'Unknown tribe environment');
-  const slot = await slotError(env, user.id, environment);
-  if (slot) return fail(409, slot);
   const id = newId('trb');
   const t = now();
-  try {
-    await env.DB.batch([
-      env.DB.prepare('INSERT INTO tribes (id, name, owner_id, created_at, environment, cluster_name) VALUES (?,?,?,?,?,?)').bind(id, name, user.id, t, environment, cleanCluster(environment, b.cluster_name)),
-      env.DB.prepare("INSERT INTO tribe_memberships (tribe_id, user_id, role, joined_at) VALUES (?,?,'Owner',?)").bind(id, user.id, t),
-    ]);
-  } catch (e) {
-    if (/official environment|UNIQUE/i.test(String(e && e.message))) return fail(409, `You are already in a tribe on ${ENV_LABEL[environment]}.`);
-    throw e;
-  }
+  await env.DB.batch([
+    env.DB.prepare('INSERT INTO tribes (id, name, owner_id, created_at, environment, cluster_name) VALUES (?,?,?,?,?,?)').bind(id, name, user.id, t, environment, cleanCluster(environment, b.cluster_name)),
+    env.DB.prepare("INSERT INTO tribe_memberships (tribe_id, user_id, role, joined_at) VALUES (?,?,'Owner',?)").bind(id, user.id, t),
+  ]);
   return json({ ...(await tribeState(request, env, user)), created_id: id }, 201);
 }
 

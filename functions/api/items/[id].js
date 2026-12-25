@@ -1,6 +1,6 @@
 import { requireAuth, json, fail, readJson, now, deleteImageIfUnused } from '../_helpers.js';
 import { membershipOf, resolveItemTribe } from '../tribes/_tribes.js';
-import { MAPS, cleanMap, MODES, VISIBILITY, str, cleanData, statSignature, parseData, toItem, clusterFor, sameCluster, serverNameFor, TRANSFER_ERROR } from '../_items.js';
+import { MAPS, cleanMap, MODES, VISIBILITY, str, cleanData, statSignature, parseData, toItem, clusterFor, sameCluster, sameServer, serverNameFor, TRANSFER_ERROR } from '../_items.js';
 
 async function load(env, user, id) {
   const row = await env.DB.prepare('SELECT * FROM items WHERE id = ?').bind(id).first();
@@ -92,9 +92,13 @@ export async function onRequestPatch({ request, env, params }) {
 
   // Tribe binding: explicit tribe_id, or re-checked against the (possibly changed) visibility / environment / cluster.
   let tribeId = row.tribe_id, tribeName = row.tribe_name;
+  const moved = !sameServer(row, next.server_mode, next.cluster_name, next.server_name);
+  if (moved && !isOwner) return fail(403, 'Only the item owner can move it to another server');
+  // Moving to another server drops the old tribe tag; asking for the destination tribe shares it there.
+  if (moved && b.tribe_id && b.visibility === undefined && next.visibility === 'private') next.visibility = 'tribe';
   if (isOwner) {
     const bind = await resolveItemTribe(env, user.id, { visibility: next.visibility, mode: next.server_mode, cluster: next.cluster_name,
-      requested: b.tribe_id !== undefined ? b.tribe_id : undefined, current: row.tribe_id });
+      server: next.server_name, moved, requested: b.tribe_id !== undefined ? b.tribe_id : undefined, current: row.tribe_id });
     if (bind.error) {
       // An implicit re-check (environment edited, visibility changed) never fails the save: the item just becomes personal/private.
       if (b.tribe_id !== undefined) return fail(400, bind.error);

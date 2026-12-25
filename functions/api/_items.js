@@ -1,5 +1,6 @@
 // Item validation and shaping shared by the item, showcase, leaderboard and scan routes.
 import { CHIBI_RARITIES, findChibi, rarityName } from './_chibis.js';
+import { serverKey as slug } from './_serverinfo.js';
 
 export const MAPS = [
   'The Island', 'Scorched Earth', 'The Center', 'Aberration', 'Extinction',
@@ -67,6 +68,16 @@ export const UNOFFICIAL = ['unofficial_pve', 'unofficial_pvp'];
 // Clusters only exist on unofficial servers.
 export const clusterFor = (mode, v) => (UNOFFICIAL.includes(mode) ? str(v, 60) || null : null);
 export const sameCluster = (a, b) => str(a, 60).toLowerCase() === str(b, 60).toLowerCase();
+// One stable key per server. Official names are unique; unofficial names are only unique inside a cluster.
+// Matches discord_server_channels / user_verified_servers keys for every server without a cluster.
+export function serverKeyFor(mode, cluster, name) {
+  const raw = str(name).toLowerCase();
+  if (!raw) return '';
+  const base = slug(raw) || 'u-' + encodeURIComponent(raw).slice(0, 90);
+  const c = UNOFFICIAL.includes(mode) ? str(cluster, 60).toLowerCase() : '';
+  return c ? (slug(c) || 'u-' + encodeURIComponent(c).slice(0, 90)) + '~' + base : base;
+}
+export const sameServer = (a, mode, cluster, name) => a.server_mode === mode && serverKeyFor(a.server_mode, a.cluster_name, a.server_name) === serverKeyFor(mode, cluster, name);
 // A single player world needs no server name.
 export const serverNameFor = (mode, v) => str(v) || (mode === 'single_player' ? 'Single Player' : '');
 export const TRANSFER_ERROR = "Items can't transfer between environments or clusters. Move them only between servers or maps in the same one; to fix a data entry mistake, use Edit.";

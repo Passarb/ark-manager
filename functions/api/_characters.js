@@ -1,5 +1,5 @@
-import { str, MAPS, cleanMap, MODES, UNOFFICIAL, clusterFor, sameCluster, serverNameFor } from './_items.js';
-import { memberships, membershipOf, tribeFits } from './tribes/_tribes.js';
+import { str, MAPS, cleanMap, MODES, UNOFFICIAL, clusterFor, sameCluster, sameServer, serverNameFor } from './_items.js';
+import { memberships, membershipOf, tribeFits, serverLinks, linkFor, activeLink } from './tribes/_tribes.js';
 import { cleanBosses, cleanNotes, cleanTekgrams, cleanChibi, levelCap } from './_progression.js';
 
 export const CHAR_MOVE_ERROR = "Characters can't transfer between environments or clusters. Move them only between servers or maps in the same one.";
@@ -56,6 +56,21 @@ export function toCharacter(row, viewerId) {
 
 export const CHAR_SELECT = 'SELECT c.*, u.username AS owner_handle, t.name AS tribe_name FROM characters c LEFT JOIN users u ON u.id = c.owner_id LEFT JOIN tribes t ON t.id = c.tribe_id';
 
+// Tribe badges come from the server: the tribe you play with on the character's server, or (no server set)
+// every tribe you play with in its environment. The stored tag only controls sharing with tribemates.
+export function withServerTribes(c, links) {
+  const stored = c.tribe_id ? [{ id: c.tribe_id, name: c.tribe_name }] : [];
+  let found = [];
+  if (c.mine && c.environment !== 'single_player') {
+    found = c.server_name
+      ? [linkFor(links, c.environment, c.cluster_name, c.server_name)].filter(Boolean)
+      : links.filter((l) => l.server_mode === c.environment && (!UNOFFICIAL.includes(c.environment) || sameCluster(l.cluster_name, c.cluster_name)));
+  }
+  const derived = [...new Map(found.map((l) => [l.tribe_id, { id: l.tribe_id, name: l.tribe_name }])).values()];
+  return { ...c, tribes: derived.length ? derived : stored };
+}
+export const presentCharacter = async (env, row, userId) => withServerTribes(toCharacter(row, userId), await serverLinks(env, userId));
+
 // Validates the tribe a character is tagged with: one of the owner's tribes in the same environment/cluster.
 export async function resolveCharacterTribe(env, userId, tribeId, environment, cluster) {
   const id = str(tribeId, 60);
@@ -88,4 +103,4 @@ export async function checkSampleId(env, userId, sampleId, charId = '') {
 }
 export const isSampleIdConflict = (e) => /UNIQUE constraint failed: characters\.sample_id/i.test(String((e && e.message) || e));
 
-export { str, MAPS, cleanMap, MODES, UNOFFICIAL, clusterFor, sameCluster, serverNameFor, cleanBosses, cleanNotes, cleanTekgrams, cleanChibi, memberships };
+export { str, MAPS, cleanMap, MODES, UNOFFICIAL, clusterFor, sameCluster, serverNameFor, cleanBosses, cleanNotes, cleanTekgrams, cleanChibi, memberships, serverLinks, activeLink, sameServer };

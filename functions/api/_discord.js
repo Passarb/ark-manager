@@ -55,12 +55,39 @@ const privateOverwrites = (env) => [
   { id: botId(env), type: 1, allow: ALLOW_CHAT },
 ];
 
+const SERVER_CATEGORY = new RegExp(`^(${Object.values(CATEGORY_NAMES).join('|')})( \\d+)?$`, 'i');
+const ANCHOR_CATEGORY = 'product & beta';
+// Discord shows categories by position, then by id (snowflakes: shorter is older).
+const byPosition = (a, b) => (a.position - b.position) || String(a.id).length - String(b.id).length || String(a.id).localeCompare(String(b.id));
+
+// Keeps every "<Environment> Servers" category directly above "Product & Beta" (so between Community and it).
+// Returns the [{ id, position }] list to PATCH, or [] when nothing has to move or there is no anchor.
+export function planCategoryPositions(channels) {
+  const cats = channels.filter((c) => c.type === 4).sort(byPosition);
+  const rest = cats.filter((c) => !SERVER_CATEGORY.test(c.name));
+  const at = rest.findIndex((c) => c.name.trim().toLowerCase() === ANCHOR_CATEGORY);
+  if (at < 0) return [];
+  const order = [...rest.slice(0, at), ...cats.filter((c) => SERVER_CATEGORY.test(c.name)), ...rest.slice(at)];
+  if (order.every((c, i) => c === cats[i])) return [];
+  return order.map((c, i) => ({ id: c.id, position: i }));
+}
+
 // The first managed category with room (creating "<Name>", "<Name> 2", ... as needed).
 async function findOrCreateCategory(env, channels, base) {
   for (let n = 1; ; n++) {
     const name = n === 1 ? base : `${base} ${n}`;
     const cat = channels.find((c) => c.type === 4 && c.name.toLowerCase() === name.toLowerCase());
-    if (!cat) return call(env, 'POST', `/guilds/${env.DISCORD_GUILD_ID}/channels`, { name, type: 4, permission_overwrites: privateOverwrites(env) });
+    if (!cat) {
+      const made = await call(env, 'POST', `/guilds/${env.DISCORD_GUILD_ID}/channels`, { name, type: 4, permission_overwrites: privateOverwrites(env) });
+      // Best effort: a category in the wrong place must not stop the channel being created.
+      try {
+        const plan = planCategoryPositions([...channels, made]);
+        if (plan.length) await call(env, 'PATCH', `/guilds/${env.DISCORD_GUILD_ID}/channels`, plan);
+      } catch (e) {
+        console.error('discord category order failed', String((e && e.message) || e));
+      }
+      return made;
+    }
     if (channels.filter((c) => c.parent_id === cat.id).length < CATEGORY_LIMIT) return cat;
   }
 }

@@ -1,6 +1,19 @@
 {
   "releases": [
     {
+      "version": "20261225-13",
+      "date": "December 25, 2026",
+      "title": "Servers first: Tribes is now Servers",
+      "highlights": [
+        "The Tribes tab is now Servers: one card per server with its environment, map, favorite star, verification, Discord channel and your tribe there.",
+        "Be Solo on one server and in different tribes on others, including in the same environment. One tribe can also be used on several servers with Attach Existing Tribe.",
+        "Leaving or switching tribes on a server makes your shared items on that server Private. Nothing is deleted and other servers are not touched.",
+        "My Vault now filters by All servers, one server or Solo only, with My Items and Tribe Vault views, and its totals match what you are looking at.",
+        "Moving an item to another server lets you share it with your tribe there or keep it Private.",
+        "Character cards show the tribe you play with on that character's server."
+      ]
+    },
+    {
       "version": "20261225-12",
       "date": "December 25, 2026",
       "title": "Tek Binoculars scans and Scan tab fixes",

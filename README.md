@@ -30,13 +30,20 @@ Official PvE, Official PvP, Unofficial PvE, Unofficial PvP (optional cluster nam
 transfer between environments or clusters: Move Server only changes server and map. Edit can correct a mistaken
 environment, but that entry becomes **Edited Scan** and no longer ranks. Only the two Official environments have leaderboards.
 
+## Servers and tribes
+The server is the anchor. On each server a player is Solo or in one tribe (`server_tribe_memberships`, unique per user and
+`server_key`); one tribe can be linked to many servers and `tribe_memberships` remains the roster. Leaving or switching a
+tribe on a server makes the player's items shared with it there Private. Discord channel access depends only on server
+verification. `migrations/0012_servers_first.sql` is applied with `wrangler d1 execute ... --file`, not `migrations apply`
+(`d1_migrations` only tracks 0001–0003).
+
 ## Privacy
 Cluster names and server names are removed from showcase and leaderboard responses unless the owner opts in per item.
 A screenshot used as proof is shown as uploaded, so crop out anything you don't want public.
 
 ## Deploy
 ```sh
-npx wrangler d1 migrations apply ark-manager-db --remote   # each migration runs once
+npx wrangler d1 execute ark-manager-db --remote --file migrations/<new>.sql   # once per new migration
 CLOUDFLARE_ACCOUNT_ID=<account> npx wrangler pages deploy site --project-name ark-manager --branch main
 ```
 Secrets (`DISCORD_CLIENT_SECRET`, `SESSION_SECRET`, optional API keys) live only in the Pages project settings.

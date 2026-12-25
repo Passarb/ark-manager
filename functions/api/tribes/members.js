@@ -1,6 +1,6 @@
 import { requireAuth, json, fail, readJson } from '../_helpers.js';
 import { str } from '../_items.js';
-import { tribeState, detachItems, detachCharacters, membershipOf, memberships } from './_tribes.js';
+import { tribeState, detachItems, detachCharacters, detachServers, membershipOf, memberships } from './_tribes.js';
 
 async function context(request, env) {
   const { user, response } = await requireAuth(request, env);
@@ -42,6 +42,7 @@ export async function onRequestDelete({ request, env }) {
     env.DB.prepare('DELETE FROM tribe_memberships WHERE tribe_id = ? AND user_id = ?').bind(m.tribe_id, target.user_id),
     detachItems(env, target.user_id, m.tribe_id),
     detachCharacters(env, target.user_id, m.tribe_id),
+    detachServers(env, target.user_id, m.tribe_id),
     env.DB.prepare('DELETE FROM tribe_invites WHERE tribe_id = ? AND created_by = ?').bind(m.tribe_id, target.user_id),
   ];
   if (target.role === 'Owner') {
@@ -59,6 +60,7 @@ export async function onRequestDelete({ request, env }) {
         env.DB.prepare('DELETE FROM tribe_invites WHERE tribe_id = ?').bind(m.tribe_id),
         env.DB.prepare('UPDATE items SET tribe_id = NULL, tribe_name = NULL WHERE tribe_id = ?').bind(m.tribe_id),
         env.DB.prepare('UPDATE characters SET tribe_id = NULL WHERE tribe_id = ?').bind(m.tribe_id),
+        env.DB.prepare('DELETE FROM server_tribe_memberships WHERE tribe_id = ?').bind(m.tribe_id),
         env.DB.prepare('DELETE FROM tribes WHERE id = ?').bind(m.tribe_id),
       );
     }

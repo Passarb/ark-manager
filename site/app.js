@@ -6,7 +6,7 @@ const ME = { owner_id:null, owner_handle:'', name:'', username:'', role:'Member'
 
 /* ---------------- Discord auth ---------------- */
 let authUser = null;
-const APP_VERSION = '20261225-12';
+const APP_VERSION = '20261225-13';
 const DISCORD_INVITE_URL = 'https://discord.gg/AykRTQhrcF';
 const AUTH_ERRORS = {
   not_allowed: "This Discord account isn't on the beta allowlist. Public sign-ups are currently closed.",
@@ -192,14 +192,14 @@ async function copyText(text, okMsg='Copied') {
 /* ---------------- preferences (the only thing kept in the browser) ---------------- */
 const PREF_KEY = 'ark-manager:prefs:v2';
 const JOIN_KEY = 'ark_join';
-const prefs = Object.assign({ activeServer: { server_name:'', map:'The Island', server_mode:'official_pve' }, vaultScope:'solo', lbTab:'official_pve', lbType:'dino', lbSubject:'', lbStat:'melee', defaultPublic:false },
+const prefs = Object.assign({ activeServer: { server_name:'', map:'The Island', server_mode:'official_pve' }, vaultScope:'solo', vaultServer:'', lbTab:'official_pve', lbType:'dino', lbSubject:'', lbStat:'melee', defaultPublic:false },
   (() => { try { return JSON.parse(localStorage.getItem(PREF_KEY)) || {}; } catch { return {}; } })());
 prefs.activeServer = { cluster_name:'', ...prefs.activeServer };
 if (!MODES[prefs.activeServer.server_mode]) prefs.activeServer.server_mode = 'unofficial_pve';
 function savePrefs() { try { localStorage.setItem(PREF_KEY, JSON.stringify(prefs)); } catch {} }
 
 /* ---------------- server data ---------------- */
-const emptyData = () => ({ verified:[], chibi:null, mine:[], tribeItems:[], servers:[], userServers:[], officialServers:[], officialByName:new Map(), officialMaps:[], officialLoaded:false, showcase:[], lb:null, tribe:{ tribe:null, members:[], invites:[] }, tribes:[], characters:[], tribeCharacters:[], progression:null, admin:null, feedback:[], feedbackFilter:"all", scanInfo:null, loaded:new Set() });
+const emptyData = () => ({ verified:[], chibi:null, mine:[], tribeItems:[], servers:[], userServers:[], officialServers:[], officialByName:new Map(), officialMaps:[], officialLoaded:false, showcase:[], lb:null, tribes:[], characters:[], tribeCharacters:[], progression:null, admin:null, feedback:[], feedbackFilter:"all", scanInfo:null, loaded:new Set() });
 let data = emptyData();
 let pending = 0, loadSeq = 0;
 
@@ -273,9 +273,7 @@ const loadTribe = async () => {
   const t = await api('/api/tribes');
   data.tribes = (t.tribes || []).map(x => ({ ...x.tribe, members: x.members, invites: x.invites }));
   if (prefs.vaultTribe && !tribeById(prefs.vaultTribe)) prefs.vaultTribe = '';
-  const items = await api('/api/items?scope=tribe' + (prefs.vaultTribe ? '&tribe_id=' + encodeURIComponent(prefs.vaultTribe) : ''));
-  const first = data.tribes[0];
-  data.tribe = { tribe: first ? { id:first.id, name:first.name, my_role:first.my_role } : null, members: first ? first.members : [], invites: first ? first.invites : [] };
+  const items = await api('/api/items?scope=tribe');
   data.tribeItems = items.items;
   items.knownServers.forEach(s => { if (!data.servers.some(x => x.server_name === s.server_name)) data.servers.push(s); });
 };
@@ -288,7 +286,7 @@ const loaders = {
     const [r] = await Promise.all([api('/api/leaderboards?' + q), loadSolo()]);
     data.lb = r; prefs.lbSubject = r.subject; prefs.lbStat = r.stat; savePrefs();
   },
-  tribe: async () => { await loadSolo(); await loadTribe(); },
+  servers: async () => { await Promise.all([loadSolo(), loadTribe()]); },
   characters: async () => { await Promise.all([loadSolo(), loadTribe(), loadCharacters()]); },
   account: async () => {
     await loadSolo(); await loadTribe();
@@ -570,7 +568,9 @@ function shareText(i) {
 let route = { view: 'vault', arg: null };
 function parseHash() {
   const [view, arg] = (location.hash || '#vault').slice(1).split('/');
-  const views = ['vault','scan','showcase','leaderboards','tribe','account','characters'];
+  const views = ['vault','scan','showcase','leaderboards','servers','account','characters'];
+  // Old #tribe / #tribes bookmarks and links land on Servers.
+  if (view === 'tribe' || view === 'tribes') { history.replaceState(null, '', '/#servers'); route = { view: 'servers', arg: null }; return; }
   route = { view: views.includes(view) ? view : 'vault', arg: arg || null };
 }
 function go(v) { if (location.hash === '#' + v) { render(); refresh(); } else location.hash = '#' + v; }
@@ -580,7 +580,7 @@ function captureJoin() {
   const code = m[1].toUpperCase();
   try { sessionStorage.setItem(JOIN_KEY, code); } catch {}
   try { localStorage.setItem(JOIN_KEY, code); } catch {}
-  history.replaceState(null, '', '/#tribe');
+  history.replaceState(null, '', '/#servers');
   return true;
 }
 async function processJoin() {
@@ -591,6 +591,7 @@ async function processJoin() {
   await run(async () => {
     const r = await api('/api/tribes/join', { method:'POST', body:{ code } });
     const joined = (r.tribes || []).find(t => t.id === r.joined_id); toast(r.alreadyMember ? 'You are already in this tribe' : 'Joined ' + (joined ? joined.name : 'tribe'));
+    await offerTribeServers(r.joined_id);
   });
 }
 
@@ -623,37 +624,86 @@ function applyLocationChange(target, key, value) {
     if (k) { target.map = k.map; if (k.cluster_name) target.cluster_name = k.cluster_name; }
     else autoFillOfficialMap(target, value, 'server_mode');
   }
+  if (target === scan.draft) syncDraftSharing(target);
 }
+
+/* ---------------- servers: identity + the tribe you play with on each ---------------- */
+const slugKey = (v) => { const raw = String(v || '').trim().slice(0, 80).toLowerCase(); if (!raw) return ''; return raw.replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 100).replace(/-+$/, '') || 'u-' + encodeURIComponent(raw).slice(0, 90); };
+// Same key as serverKeyFor() on the API.
+const serverKeyFor = (mode, cluster, name) => { const base = slugKey(name); const c = base && isUnofficial(mode) ? slugKey(cluster) : ''; return c ? c + '~' + base : base; };
+const serverRef = (s) => s.server_mode + '|' + serverKeyFor(s.server_mode, s.cluster_name, s.server_name);
+const serverByRef = (ref) => (data.userServers || []).find(s => serverRef(s) === ref) || null;
+const linkFor = (mode, cluster, name) => { if (mode === 'single_player' || !name) return null; const s = serverByRef(serverRef({ server_mode: mode, cluster_name: cluster, server_name: name })); return (s && s.tribe) || null; };
+const sameServer = (a, b) => serverRef(a) === serverRef(b);
+// The tribe an item draft can be shared with: its current tag while it stays put, else the server's tribe.
+function shareTribeFor(d) {
+  const e = scan.editing;
+  if (e && e.tribe_id && sameServer(e, d) && tribeById(e.tribe_id)) return { id: e.tribe_id, name: tribeById(e.tribe_id).name };
+  return linkFor(d.server_mode, d.cluster_name, d.server_name);
+}
+// A draft that changed server picks up that server's access default: Tribe when you have one there, else Private.
+function syncDraftSharing(d) {
+  if (!d || d.type === 'server_info' || d.type === 'implant') return;
+  const ref = serverRef({ server_mode: d.server_mode, cluster_name: d.cluster_name, server_name: d.server_name });
+  if (d.share_ref === ref) return;
+  const t = shareTribeFor(d);
+  d.share_ref = ref; d.access = t ? 'tribe' : 'private'; d.tribe_id = t ? t.id : '';
+}
+
+const vaultServers = () => (data.userServers || []).slice().sort((a, b) => (b.is_favorite - a.is_favorite) || a.server_name.localeCompare(b.server_name));
+function vaultView() {
+  const tribes = myTribes();
+  if (prefs.vaultServer && prefs.vaultServer !== 'solo' && !serverByRef(prefs.vaultServer)) prefs.vaultServer = '';
+  const server = prefs.vaultServer && prefs.vaultServer !== 'solo' ? serverByRef(prefs.vaultServer) : null;
+  const link = server ? server.tribe : null;
+  const canTribe = server ? !!link : prefs.vaultServer !== 'solo' && tribes.length > 0;
+  const scope = canTribe && prefs.vaultScope === 'tribe' ? 'tribe' : 'solo';
+  const shared = data.tribeItems.filter(i => i.tribe_id && i.visibility !== 'private');
+  let base;
+  if (server) base = (scope === 'tribe' ? shared.filter(i => i.tribe_id === link.id) : data.mine).filter(i => serverRef(i) === prefs.vaultServer);
+  else if (prefs.vaultServer === 'solo') base = data.mine.filter(i => !i.tribe_id);
+  else base = scope === 'tribe' ? shared.filter(i => !prefs.vaultTribe || i.tribe_id === prefs.vaultTribe) : data.mine;
+  const tribeName = link ? link.name : (tribeById(prefs.vaultTribe) || {}).name;
+  const where = server ? server.server_name : prefs.vaultServer === 'solo' ? 'Solo Only' : 'All Servers';
+  const title = scope === 'tribe' ? 'Tribe Vault · ' + (tribeName || 'All my tribes') + (server ? ' · ' + where : '') : (server ? where : prefs.vaultServer === 'solo' ? 'Solo Vault' : 'My Vault');
+  return { tribes, server, link, scope, base, title };
+}
+const vaultCounts = (list) => ({
+  dino: list.filter(i => i.type === 'dino').length, deceased: list.filter(i => i.type === 'dino' && i.deceased).length,
+  bp: list.filter(i => i.type === 'blueprint').length, chibi: list.filter(i => i.type === 'chibi').length,
+  servers: new Set(list.filter(i => i.server_name).map(serverRef)).size,
+});
 
 /* ---------------- vault ---------------- */
 function renderVault() {
-  const tribes = myTribes(); const vt = tribeById(prefs.vaultTribe);
-  const t = tribes.length ? (vt || { name: tribes.length > 1 ? 'All my tribes' : tribes[0].name }) : null; const scope = prefs.vaultScope;
-  const switcher = tribes.length ? '<div class="workspace-bar"><button type="button" data-action="workspace" data-tribe="" class="' + (scope === 'solo' ? 'active' : '') + '">🗄️ Solo vault</button>' + tribes.map(x => '<button type="button" data-action="workspace" data-tribe="' + esc(x.id) + '" class="' + (scope === 'tribe' && (prefs.vaultTribe === x.id || (!prefs.vaultTribe && tribes.length === 1)) ? 'active' : '') + '">🛡️ ' + esc(x.name) + ' <span class="faint">· ' + esc(MODES[x.environment]) + (x.cluster_name ? ' · ' + esc(x.cluster_name) : '') + '</span></button>').join('') + '</div>' : '';
-  let list = scope === 'solo' ? data.mine : data.tribeItems;
+  const { tribes, server, link, scope, base, title } = vaultView();
+  const servers = vaultServers();
+  const switcher = '<div class="vault-switch"><label class="f">Server<select data-vault-server>' + opt('', 'All servers', prefs.vaultServer) + opt('solo', 'Solo only (not shared with a tribe)', prefs.vaultServer) +
+    servers.map(s => opt(serverRef(s), s.server_name + ' · ' + MODES[s.server_mode] + (s.tribe ? ' · 🛡️ ' + s.tribe.name : ''), prefs.vaultServer)).join('') + '</select></label>' +
+    ((server ? link : prefs.vaultServer !== 'solo' && tribes.length) ? '<div class="seg"><button type="button" data-action="scope" data-scope="solo" class="' + (scope === 'solo' ? 'active' : '') + '">My Items</button><button type="button" data-action="scope" data-scope="tribe" class="' + (scope === 'tribe' ? 'active' : '') + '">Tribe Vault</button></div>' : '') + '</div>' +
+    (scope === 'tribe' && !server && tribes.length > 1 ? '<div class="workspace-bar">' + [{ id:'', name:'All my tribes' }, ...tribes].map(x => '<button type="button" data-action="workspace" data-tribe="' + esc(x.id) + '" class="' + (prefs.vaultTribe === x.id ? 'active' : '') + '">🛡️ ' + esc(x.name) + '</button>').join('') + '</div>' : '');
+  let list = base.slice();
   const f = vaultFilters; const q = f.q.trim().toLowerCase();
   const scopeDeceased = list.filter(i => i.type === 'dino' && i.deceased).length;
   list = list.filter(i =>
     !(f.hideDeceased && i.type === 'dino' && i.deceased) &&
-    (f.type === 'all' || i.type === f.type) && (!f.server || i.server_name === f.server) && (!f.map || i.map === f.map) && envMatch(i.server_mode, f.mode) && (!f.cluster || clusterKey(i.cluster_name) === clusterKey(f.cluster)) &&
+    (f.type === 'all' || i.type === f.type) && (!f.map || i.map === f.map) && envMatch(i.server_mode, f.mode) && (!f.cluster || clusterKey(i.cluster_name) === clusterKey(f.cluster)) &&
     (!f.tier || i.quality_tier === f.tier) && (!f.rarity || i.rarity === f.rarity) && (!f.vis || (f.vis === 'public' ? i.visibility === 'public' : itemScope(i) === f.vis)) &&
     (!q || [itemTitle(i), i.nickname, i.notes, i.server_name, i.cluster_name, i.map, i.owner_handle, (i.traits || []).join(' '), i.quality_tier, i.rarity, i.event_source, i.colors].join(' ').toLowerCase().includes(q)));
   list.sort((a, b) => Number(!!(a.type === 'dino' && a.deceased)) - Number(!!(b.type === 'dino' && b.deceased)));
-  const clusters = !f.mode || f.mode === 'unofficial' ? clusterNames([scope === 'solo' ? data.mine : data.tribeItems]) : [];
-  const mine = data.mine;
-  const counts = { dino: mine.filter(i => i.type === 'dino').length, deceased: mine.filter(i => i.type === 'dino' && i.deceased).length, bp: mine.filter(i => i.type === 'blueprint').length, chibi: mine.filter(i => i.type === 'chibi').length, servers: new Set(mine.map(i => i.server_name)).size };
-  const total = (scope === 'solo' ? data.mine : data.tribeItems).length;
-  const empty = scope === 'tribe' && !t ? `<div class="empty">You're not in a tribe yet. <a class="btn sm" href="#tribe">Create or join one</a></div>`
-    : !total ? `<div class="empty"><p><b>Your vault is empty.</b> Scan your first dino, blueprint or Chibi.</p><a class="btn primary" href="#scan">📷 Scan / Add</a> <button class="btn ghost" type="button" data-action="seed">Load Sample Items</button></div>`
+  const clusters = !f.mode || f.mode === 'unofficial' ? clusterNames([base]) : [];
+  const counts = vaultCounts(base);
+  const empty = scope === 'tribe' && !base.length ? `<div class="empty">Nothing is shared with your tribe here yet.</div>`
+    : !base.length && prefs.vaultServer ? `<div class="empty">No items on this server yet. <a class="btn sm" href="#scan">📷 Scan / Add</a></div>`
+    : !base.length ? `<div class="empty"><p><b>Your vault is empty.</b> Scan your first dino, blueprint or Chibi.</p><a class="btn primary" href="#scan">📷 Scan / Add</a> <button class="btn ghost" type="button" data-action="seed">Load Sample Items</button></div>`
     : `<div class="empty">No items match these filters. <button class="btn sm" type="button" data-action="clear-filters">Clear filters</button></div>`;
   const chibiMode = f.type === 'chibi';
   const progress = chibiMode ? chibiProgress() : null;
   const chibiToggle = chibiMode ? `<div class="seg type-pills"><button type="button" data-action="chibi-view" data-view="mine" class="${chibiView === 'mine' ? 'active' : ''}">My Chibis</button><button type="button" data-action="chibi-view" data-view="checklist" class="${chibiView === 'checklist' ? 'active' : ''}">Collection Checklist (${progress.have} / ${progress.total})</button></div>` : '';
   const head = `
-  <div class="page-head"><div><div class="eyebrow">My Vault</div><h1>${scope === 'solo' ? 'Solo Vault' : 'Tribe Vault' + (t ? ' · ' + esc(t.name) : '')}</h1>
-    <p>${counts.dino} dinos${counts.deceased ? ` (${counts.deceased} deceased)` : ''} · ${counts.bp} blueprints · ${counts.chibi} chibis · across ${counts.servers} servers</p></div>
-    <div class="row"><div class="seg"><button type="button" data-action="scope" data-scope="solo" class="${scope === 'solo' ? 'active' : ''}">Solo</button><button type="button" data-action="scope" data-scope="tribe" class="${scope === 'tribe' ? 'active' : ''}">Tribe</button></div>
-    <a class="btn primary" href="#scan">📷 Scan / Add</a></div></div>
+  <div class="page-head"><div><div class="eyebrow">My Vault</div><h1>${esc(title)}</h1>
+    <p class="vault-counts">${counts.dino} dino${counts.dino === 1 ? '' : 's'}${counts.deceased ? ` (${counts.deceased} deceased)` : ''} · ${counts.bp} blueprint${counts.bp === 1 ? '' : 's'} · ${counts.chibi} chibi${counts.chibi === 1 ? '' : 's'} · across ${counts.servers} server${counts.servers === 1 ? '' : 's'}</p></div>
+    <div class="row"><a class="btn ghost" href="#servers">🖥️ Servers</a><a class="btn primary" href="#scan">📷 Scan / Add</a></div></div>
   ${switcher}
   ${typePills('vault', f.type)}
   ${chibiToggle}`;
@@ -661,7 +711,6 @@ function renderVault() {
   return head + `
   <div class="filters">
     <div class="search"><input type="text" placeholder="Search species, nickname, notes, server, trait…"value="${esc(f.q)}" data-filter="q" data-scope-filter="vault"></div>
-    <select data-filter="server" data-scope-filter="vault">${opt('','All servers',f.server)}${[...new Set(knownServers().map(s => s.server_name))].map(n => opt(n, n, f.server)).join('')}</select>
     <select data-filter="map" data-scope-filter="vault">${opt('','All maps',f.map)}${allMaps(f.map).map(m => opt(m, m, f.map)).join('')}</select>
     <select data-filter="mode" data-scope-filter="vault">${ENV_FILTERS.map(([k, v]) => opt(k, v, f.mode)).join('')}</select>
     ${clusters.length ? `<select data-filter="cluster" data-scope-filter="vault">${opt('','All clusters',f.cluster)}${clusters.map(c => opt(c, 'Cluster: ' + c, f.cluster)).join('')}</select>` : ''}
@@ -670,7 +719,7 @@ function renderVault() {
     ${scopeDeceased ? `<button type="button" class="btn sm ${f.hideDeceased ? 'primary' : 'ghost'}" data-action="toggle-hide-deceased">${f.hideDeceased ? `👁️ Show Deceased (${scopeDeceased})` : `💀 Hide Deceased (${scopeDeceased})`}</button>` : ''}
   </div>
   <div class="legend">${chibiMode ? CHIBI_RARITIES.map(x => `<span style="color:var(--r-${rarityKey(x)})">${x}</span>`).join('') : TIERS.map(x => `<span style="color:var(--t-${tierKey(x)})">${x}</span>`).join('')}</div>
-  <div class="row small muted" style="margin-bottom:10px">${list.length} item${list.length === 1 ? '' : 's'} shown ${scope === 'tribe' ? '· tribe view shows tribe/public items plus your own' : ''}</div>
+  <div class="row small muted" style="margin-bottom:10px">${list.length} item${list.length === 1 ? '' : 's'} shown ${scope === 'tribe' ? '· items shared with your tribe' : ''}</div>
   ${list.length ? `<div class="cards">${list.map(itemCard).join('')}</div>` : empty}`;
 }
 
@@ -765,7 +814,7 @@ function verifiedServersCard() {
 }
 
 /* ---------------- help guide ---------------- */
-const HELP_TABS = [['start','Quick Start'],['scanning','Scanning'],['discord','Discord'],['vault','Vault & Tribes'],['characters','Characters & Badges']];
+const HELP_TABS = [['start','Quick Start'],['scanning','Scanning'],['discord','Discord'],['vault','Servers, Tribes & Vault'],['characters','Characters & Badges']];
 const helpList = (items, tag = 'ul') => `<${tag}>${items.map(i => `<li>${i}</li>`).join('')}</${tag}>`;
 const helpCard = (title, html) => `<section class="whatsnew-release"><h3>${title}</h3>${html}</section>`;
 const HELP = {
@@ -789,13 +838,19 @@ const HELP = {
     `Joined Discord after verifying? Open <b>Account</b> and click <b>Sync Discord Channels</b>. ${inviteLink}`,
     'Removing a verified server takes away your access to its channel. Scan again to get it back.',
   ])),
-  vault: () => helpCard('Who can see your items', helpList([
-    'A new item is shared with your <b>Tribe</b> when you have one for that server type, otherwise it is <b>Private</b>. You can switch any time.',
+  vault: () => helpCard('Servers first', helpList([
+    'The <b>Servers</b> tab lists every server you play on: favorite it, verify it with a Server Info scan and open its Discord channel.',
+    'On each server you are <b>Solo</b> or in one <b>Tribe</b>. You can be in different tribes on different servers, and one tribe can be on several servers (<b>Attach Existing Tribe</b>).',
+    '<b>Leave / Switch Tribe</b> on a server makes your items there that were shared with that tribe <b>Private</b>. Nothing is deleted and other servers are not touched.',
+    'In <b>My Vault</b>, pick All servers, one server or Solo only, then switch between <b>My Items</b> and the <b>Tribe Vault</b>.',
+    'Discord channel access comes from verifying the server, not from your tribe.',
+  ])) + helpCard('Who can see your items', helpList([
+    'A new item is shared with your <b>Tribe</b> when you have one on that server, otherwise it is <b>Private</b>. You can switch any time.',
     'Turn on <b>Public</b> to show an item in <b>Showcase</b>. Set your default under <b>Account → Item Preferences</b>.',
     '<b>Leaderboards</b> rank public Official PvE and PvP dinos and blueprints that were scanned and still have their proof picture. Manual entries are not ranked.',
   ])) + helpCard('Keeping it tidy', helpList([
     'Mark a dino <b>Deceased</b> to keep it, greyed out, in your Vault. A ranked dino stays on the leaderboard with a Deceased tag.',
-    '<b>Move Server</b> moves an item within the same environment (and cluster, for Unofficial).',
+    '<b>Move Server</b> moves an item within the same environment (and cluster, for Unofficial). Its old tribe is removed; share it with your tribe on the new server or keep it Private.',
   ])),
   characters: () => helpCard('Level bar', '<p class="small" style="margin:6px 0 0">Shows three levels: your <b>current</b> level, your <b>unlocked cap</b>, and the <b>game max</b> (260).</p>' + helpList([
     '<b>Re-scan Current Photo</b> reads the saved implant picture again.',
@@ -1256,9 +1311,9 @@ function scanEdited() {
 }
 
 function blankDraft(type) {
-  const fit = prefs.activeServer.server_mode !== 'single_player' ? fittingTribes(prefs.activeServer.server_mode, prefs.activeServer.cluster_name) : [];
-  const defaultTribe = fit.length === 1 ? fit[0].id : (prefs.vaultTribe && fit.some(t => t.id === prefs.vaultTribe) ? prefs.vaultTribe : '');
-  const base = { type, ...prefs.activeServer, access: fit.length ? 'tribe' : 'private', is_public: !!prefs.defaultPublic, tribe_id: defaultTribe, show_server_publicly: false, notes: '' };
+  const p = prefs.activeServer;
+  const link = linkFor(p.server_mode, p.cluster_name, p.server_name);
+  const base = { type, ...p, access: link ? 'tribe' : 'private', is_public: !!prefs.defaultPublic, tribe_id: link ? link.id : '', share_ref: serverRef(p), show_server_publicly: false, notes: '' };
   if (type === 'chibi') return { ...base, chibi_name:'', rarity:'Common', level:1, xp:'', quantity:1, event_source:'', colors:'' };
   return type === 'dino'
     ? { ...base, species:'', nickname:'', level:'', sex:'F', imprint_pct:0, capture_source:'inventory', final_stats:{hp:'',stamina:'',oxygen:'',food:'',weight:'',melee:''}, traits:[], deceased:false }
@@ -1289,7 +1344,7 @@ async function runScan() {
       scan.lowConf = r.low_confidence || []; scan.warnings = r.warnings || []; scan.message = '';
     } else if (r.ok) {
       if (scan.editing && scan.draft) {
-        const keep = { server_name: scan.draft.server_name, map: scan.draft.map, server_mode: scan.draft.server_mode, cluster_name: scan.draft.cluster_name, access: scan.draft.access, is_public: scan.draft.is_public, tribe_id: scan.draft.tribe_id, show_server_publicly: scan.draft.show_server_publicly, notes: scan.draft.notes || '', deceased: !!scan.draft.deceased };
+        const keep = { server_name: scan.draft.server_name, map: scan.draft.map, server_mode: scan.draft.server_mode, cluster_name: scan.draft.cluster_name, access: scan.draft.access, share_ref: scan.draft.share_ref, is_public: scan.draft.is_public, tribe_id: scan.draft.tribe_id, show_server_publicly: scan.draft.show_server_publicly, notes: scan.draft.notes || '', deceased: !!scan.draft.deceased };
         if (scan.editing.type === 'chibi') Object.assign(keep, { quantity: scan.draft.quantity, event_source: scan.draft.event_source, colors: r.draft.colors || scan.draft.colors, xp: r.draft.xp ?? scan.draft.xp });
         scan.draft = { ...scan.draft, ...r.draft, ...keep, type: scan.editing.type };
         scan.original = clone(scan.draft); scan.scanId = r.scan_id; scan.manual = false;
@@ -1393,14 +1448,9 @@ async function saveDraft() {
   if (!current.editing || isMine(current.editing)) {
     const wantTribe = d.access === 'tribe' && d.server_mode !== 'single_player';
     const isPublic = !!d.is_public;
-    const fit = wantTribe ? fittingTribes(d.server_mode, d.cluster_name) : [];
-    let tribeId = '';
-    if (wantTribe) {
-      if (d.tribe_id && fit.some(t => t.id === d.tribe_id)) tribeId = d.tribe_id;
-      else if (fit.length === 1) tribeId = fit[0].id;
-      else if (fit.length > 1) { toast('Pick which tribe to share this item with'); return; }
-      else { toast('No tribe in this environment — switching access to Private'); }
-    }
+    const share = wantTribe ? shareTribeFor(d) : null;
+    const tribeId = share ? share.id : '';
+    if (wantTribe && !share) toast('You are Solo on this server, so access is Private');
     const visibility = isPublic ? 'public' : (tribeId ? 'tribe' : 'private');
     Object.assign(body, { visibility, tribe_id: tribeId, show_server_publicly: isPublic && !!d.show_server_publicly });
   }
@@ -1426,7 +1476,7 @@ async function saveDraft() {
 }
 function editItem(id) {
   const i = findItem(id); if (!i || !canEdit(i)) return;
-  const dr = { ...clone(i), access: itemScope(i), is_public: i.visibility === 'public' };
+  const dr = { ...clone(i), access: itemScope(i), is_public: i.visibility === 'public', share_ref: serverRef(i) };
   scan = { ...freshScan(), editing: i, draft: dr, original: clone(i), manual: i.verification === 'manual' };
   closeModal(); go('scan');
 }
@@ -1564,16 +1614,9 @@ function feedbackCard() {
   </div>`;
 }
 function myServersCard() {
-  const list = data.userServers || [];
-  return `<div class="panel" style="margin-top:16px">
-    <div class="row"><div class="section-title" style="margin:0">⭐ My Servers <span class="faint">(${list.length})</span></div><span class="spacer"></span><button class="btn sm primary" type="button" data-action="add-fav-server">＋ Add Favorite</button></div>
-    <p class="small muted" style="margin:6px 0 10px">Servers you use are tracked automatically and appear in your server dropdowns. Star favorites to pin them at the top.</p>
-    ${list.length ? `<div class="members">${list.map(s => `<div class="member">
-      <button type="button" class="btn sm ghost" title="${s.is_favorite ? 'Remove from favorites' : 'Pin as favorite'}" data-action="toggle-fav-server" data-id="${esc(s.id)}">${s.is_favorite ? '⭐' : '☆'}</button>
-      <div style="min-width:0;flex:1"><b>${esc(s.server_name)}</b><div class="small muted">${esc(MODES[s.server_mode] || s.server_mode)}${s.cluster_name ? ' · ' + esc(s.cluster_name) : ''} · ${esc(s.map)}</div></div>
-      <button type="button" class="btn sm ghost" title="Remove server" data-action="remove-user-server" data-id="${esc(s.id)}">✕</button>
-    </div>`).join('')}</div>` : '<p class="small muted" style="margin:0">No saved servers yet — click <b>＋ Add Favorite</b> or save an item/character to start tracking.</p>'}
-  </div>`;
+  const n = (data.userServers || []).length;
+  return `<div class="panel" style="margin-top:16px"><div class="row"><div class="section-title" style="margin:0">🖥️ My Servers <span class="faint">(${n})</span></div><span class="spacer"></span><a class="btn sm primary" href="#servers">Open Servers</a></div>
+    <p class="small muted" style="margin:6px 0 0">Favorites, verification, Discord channels and your tribe on each server are on the Servers tab.</p></div>`;
 }
 function renderAccount() {
   const mine = data.mine; const samples = mine.filter(i => i.sample).length + data.characters.filter(c => c.sample).length;
@@ -1629,9 +1672,9 @@ function feedbackModal() {
 /* ---------------- What's New / changelog ---------------- */
 const SEEN_VERSION_KEY = 'ark_manager_seen_version';
 const CHANGELOG_FALLBACK = [
-  { version: APP_VERSION, date: 'December 25, 2026', title: "What's New", highlights: [
-    "New What's New view: tap the version button at the top of the app to see a quick overview of recent changes.",
-    'A small "New" badge appears on the version button whenever there\'s an update you haven\'t looked at yet.',
+  { version: APP_VERSION, date: 'December 25, 2026', title: 'Servers first', highlights: [
+    'Tribes is now Servers: one card per server with verification, Discord channel and your tribe there.',
+    'Be Solo or in a different tribe on each server, and use one tribe on several servers.',
   ] },
 ];
 let changelogCache = null;
@@ -1760,8 +1803,9 @@ function moveModal(id) {
   openModal('Move to Server', `<p class="small muted" style="margin-top:0"><b>${esc(itemTitle(i))}</b> is currently on <b>${esc(i.server_name)}</b> (${esc(i.map)}).</p>
     <div class="row" style="margin-bottom:6px">🔒 ${modePill(i.server_mode)}${clusterPill(i)}</div>
     <p class="small muted">Locked: items can't transfer between environments${isUnofficial(i.server_mode) ? ' or clusters' : ''}. Choose a destination inside ${i.cluster_name ? 'this cluster' : 'this environment'}.</p>
+    ${isMine(i) && i.server_mode !== 'single_player' ? `<label class="f" style="margin-top:8px">Access on the new server<select id="mv-access">${opt('tribe','🛡️ Share with the destination tribe (Private if you are Solo there)', itemScope(i))}${opt('private','🔒 Private', itemScope(i))}</select></label>` : ''}
     <div class="section-title">Quick move</div>
-    <div class="members">${targets.map((s, n) => `<button type="button" class="member" style="text-align:left;width:100%" data-action="move-to" data-id="${esc(i.id)}" data-index="${n}"><span>${s.is_favorite ? '⭐' : '🖥️'}</span><div><b>${esc(s.server_name)}</b><div class="small muted">${esc(s.map)}</div></div></button>`).join('') || '<p class="small muted">No other saved servers in this environment yet.</p>'}</div>
+    <div class="members">${targets.map((s, n) => `<button type="button" class="member" style="text-align:left;width:100%" data-action="move-to" data-id="${esc(i.id)}" data-index="${n}"><span>${s.is_favorite ? '⭐' : '🖥️'}</span><div><b>${esc(s.server_name)}</b><div class="small muted">${esc(s.map)} · ${linkFor(i.server_mode, i.cluster_name, s.server_name) ? '🛡️ ' + esc(linkFor(i.server_mode, i.cluster_name, s.server_name).name) : 'Solo'}</div></div></button>`).join('') || '<p class="small muted">No other saved servers in this environment yet.</p>'}</div>
     <div class="section-title">Or enter a destination</div>
     <div class="grid-form">
       <label class="f full">${i.server_mode === 'single_player' ? 'World name (optional)' : isOfficial(i.server_mode) ? 'Official server' : 'Server name'}<input type="text" id="mv-name" list="${serverListId('server-list-mv', i.server_mode)}" data-mv-mode="${esc(i.server_mode)}" value="${i.server_mode === 'single_player' ? esc(i.server_name) : ''}" placeholder="${i.server_mode === 'single_player' ? 'Single Player' : isOfficial(i.server_mode) ? 'Search Official server…' : 'Destination server'}">${serverList('server-list-mv', i.server_mode, i.cluster_name)}</label>
@@ -1785,7 +1829,7 @@ function renderChrome() {
 function render() {
   if (!authUser) return;
   parseHash();
-  const views = { vault: renderVault, scan: renderScan, characters: renderCharacters, showcase: renderShowcase, leaderboards: renderLeaderboards, tribe: renderTribe, account: renderAccount };
+  const views = { vault: renderVault, scan: renderScan, characters: renderCharacters, showcase: renderShowcase, leaderboards: renderLeaderboards, servers: renderServers, account: renderAccount };
   $('#app').innerHTML = data.loaded.has(route.view) || (route.view === 'scan' && scan.draft) ? views[route.view]() : '<div class="empty">Loading…</div>';
   renderChrome();
   updateWatchBadge();
@@ -1794,7 +1838,20 @@ function render() {
 
 /* ---------------- actions ---------------- */
 const patchItem = (id, body, msg) => run(async () => { await api('/api/items/' + id, { method:'PATCH', body }); toast(msg); await refresh(); });
-const moveItem = (id, srv) => { const cur = findItem(id); if (cur) recordUsedServer({ server_mode: cur.server_mode, cluster_name: cur.cluster_name || '', server_name: srv.server_name, map: srv.map }); closeModal(); return patchItem(id, { action:'move', ...srv }, 'Moved to ' + (srv.server_name || 'Single Player') + ' · ' + srv.map); };
+const moveItem = (id, srv) => {
+  const cur = findItem(id); const access = $('#mv-access') ? $('#mv-access').value : 'private';
+  const body = { action:'move', ...srv }; let note = '';
+  if (cur) {
+    const dest = { server_mode: cur.server_mode, cluster_name: cur.cluster_name || '', server_name: srv.server_name || cur.server_name };
+    recordUsedServer({ ...dest, map: srv.map });
+    if (isMine(cur) && !sameServer(cur, dest)) {
+      const link = access === 'tribe' ? linkFor(dest.server_mode, dest.cluster_name, dest.server_name) : null;
+      Object.assign(body, link ? { tribe_id: link.id, visibility: cur.visibility === 'public' ? 'public' : 'tribe' } : { visibility: cur.visibility === 'public' ? 'public' : 'private' });
+      note = link ? ' · shared with ' + link.name : ' · not shared with a tribe';
+    }
+  }
+  closeModal(); return patchItem(id, body, 'Moved to ' + (srv.server_name || 'Single Player') + ' · ' + srv.map + note);
+};
 const tribeCall = (path, method, body, msg) => run(async () => { await api(path, { method, body }); toast(msg); await refresh(); });
 const adminCall = (method, body, msg) => run(async () => { data.admin = await api('/api/admin/allowlist', { method, body }); toast(msg); render(); });
 
@@ -1857,10 +1914,9 @@ const actions = {
       patchItem(id, { visibility: pub ? 'public' : 'private', tribe_id: '' }, 'Access: Private' + (pub ? ' · still Public' : ''));
     } else {
       if (i.server_mode === 'single_player') { toast('Single Player items are always Private'); return; }
-      const fit = fittingTribes(i.server_mode, i.cluster_name);
-      if (!fit.length) { toast('Join or create a tribe in ' + (MODES[i.server_mode] || i.server_mode) + ' first'); return; }
-      if (fit.length > 1 && !i.tribe_id) { editItem(id); toast('Pick which tribe to share with'); return; }
-      const tid = i.tribe_id && fit.some(t => t.id === i.tribe_id) ? i.tribe_id : fit[0].id;
+      const link = linkFor(i.server_mode, i.cluster_name, i.server_name);
+      const tid = i.tribe_id && tribeById(i.tribe_id) ? i.tribe_id : link && link.id;
+      if (!tid) { toast('You are Solo on ' + i.server_name + '. Add a tribe to it on the Servers tab first.'); return; }
       patchItem(id, { visibility: pub ? 'public' : 'tribe', tribe_id: tid }, 'Access: Tribe' + (pub ? ' · still Public' : ''));
     }
   },
@@ -1883,7 +1939,7 @@ const actions = {
   },
   'delete': (el, id) => { if (confirm('Delete this item and its photo?')) run(async () => { await api('/api/items/' + id, { method:'DELETE' }); closeModal(); toast('Deleted'); await refresh(); }); },
   'share': (el, id) => { const i = findItem(id); if (i) copyText(shareText(i), 'Share card text + link copied'); },
-  'scope': (el) => { prefs.vaultScope = el.dataset.scope; if (prefs.vaultScope === 'tribe' && !prefs.vaultTribe && myTribes().length === 1) prefs.vaultTribe = myTribes()[0].id; savePrefs(); if (prefs.vaultScope === 'tribe') run(async () => { await loadTribe(); render(); }); else render(); },
+  'scope': (el) => { prefs.vaultScope = el.dataset.scope; savePrefs(); render(); },
   'clear-filters': () => { Object.assign(vaultFilters, { q:'', rarity:'', type:'all', server:'', map:'', mode:'', cluster:'', tier:'', vis:'', hideDeceased:false }); render(); },
   'toggle-hide-deceased': () => { vaultFilters.hideDeceased = !vaultFilters.hideDeceased; render(); },
   'camera': () => { implantTarget = null; $('#file-camera').click(); },
@@ -1898,7 +1954,7 @@ const actions = {
   'manual': (el) => { scan.manual = true; scan.scanId = null; scan.draft = blankDraft(el.dataset.type); scan.original = null; scan.lowConf = []; scan.warnings = []; scan.message = ''; render(); },
   'draft-type': (el) => {
     const t = el.dataset.type; const d = scan.draft; if (!d || d.type === t) return;
-    const keep = { server_name: d.server_name, cluster_name: d.cluster_name, map: d.map, server_mode: d.server_mode, access: d.access, is_public: d.is_public, tribe_id: d.tribe_id, show_server_publicly: d.show_server_publicly, notes: d.notes || '' };
+    const keep = { server_name: d.server_name, cluster_name: d.cluster_name, map: d.map, server_mode: d.server_mode, access: d.access, share_ref: d.share_ref, is_public: d.is_public, tribe_id: d.tribe_id, show_server_publicly: d.show_server_publicly, notes: d.notes || '' };
     Object.assign(scan, { draft: { ...blankDraft(t), ...keep }, original: null, scanId: null, manual: true, lowConf: [], warnings: [] }); render();
   },
   'confirm-field': (el) => { scan.confirmed.add(el.dataset.field); render(); },
@@ -1916,16 +1972,15 @@ const actions = {
   }),
   'seed': () => run(async () => { const r = await api('/api/seed', { method:'POST', body:{} }); toast(r.added || r.characters_added ? (r.added + ' sample items, ' + (r.characters_added || 0) + ' sample characters added') : r.message); await refresh(); }),
   'unseed': () => run(async () => { const r = await api('/api/seed', { method:'DELETE' }); toast(r.removed + ' sample items, ' + (r.characters_removed || 0) + ' sample characters removed'); await refresh(); }),
-  'tribe-save': () => { const name = $('#tribe-name').value.trim(); if (name.length < 2) { toast('Enter a tribe name'); return; } const environment = $('#tribe-env') ? $('#tribe-env').value : newTribeEnv; const cl = $('#tribe-cluster'); newTribeName = ''; tribeCall('/api/tribes', 'POST', { name, environment, cluster_name: cl ? cl.value.trim() : '' }, 'Tribe created'); },
   'tribe-rename': (el) => { const name = $('#tribe-rename-' + el.dataset.tribe).value.trim(); if (name.length < 2) { toast('Enter a tribe name'); return; } tribeCall('/api/tribes', 'PATCH', { tribe_id: el.dataset.tribe, name }, 'Tribe renamed'); },
   'tribe-open': (el) => { openTribeId = openTribeId === el.dataset.id ? '' : el.dataset.id; render(); },
-  'workspace': (el) => { const id = el.dataset.tribe; prefs.vaultScope = id ? 'tribe' : 'solo'; prefs.vaultTribe = id; savePrefs(); if (route.view !== 'vault') go('vault'); else run(async () => { await loadTribe(); render(); }); },
+  'workspace': (el) => { prefs.vaultServer = ''; prefs.vaultScope = 'tribe'; prefs.vaultTribe = el.dataset.tribe; savePrefs(); if (route.view !== 'vault') go('vault'); else render(); },
   'tribe-join': () => {
     const raw = $('#join-code').value.trim();
     const m = /(?:#join=|\/join\/)([A-Za-z0-9]{4,16})/i.exec(raw);
     const code = (m ? m[1] : raw).trim().toUpperCase();
     if (!code) { toast('Enter an invite code'); return; }
-    tribeCall('/api/tribes/join', 'POST', { code }, 'Joined tribe');
+    run(async () => { const r = await api('/api/tribes/join', { method:'POST', body:{ code } }); toast(r.alreadyMember ? 'You are already in this tribe' : 'Joined tribe'); await offerTribeServers(r.joined_id); await refresh(); });
   },
   'new-invite': (el) => {
     const tid = el.dataset.tribe;
@@ -1946,7 +2001,7 @@ const actions = {
     else copyText(text, 'Discord invite message copied');
   },
   'remove-member': (el, id) => { if (confirm('Remove this member from the tribe?')) tribeCall('/api/tribes/members', 'DELETE', { user_id:id, tribe_id: el.dataset.tribe }, 'Member removed'); },
-  'leave-tribe': (el) => { if (confirm('Leave this tribe? Items you shared with it become private again.')) { openTribeId = null; tribeCall('/api/tribes/members', 'DELETE', { tribe_id: el.dataset.tribe }, 'You left the tribe'); } },
+  'leave-tribe': (el) => { if (confirm('Leave this tribe on every server? Items you shared with it become Private. Nothing is deleted.')) { openTribeId = null; tribeCall('/api/tribes/members', 'DELETE', { tribe_id: el.dataset.tribe }, 'You left the tribe'); } },
   'allow-add': () => { const discord_id = $('#allow-id').value.trim(); if (!/^\d{17,20}$/.test(discord_id)) { toast('A Discord User ID is 17–20 digits'); return; } adminCall('POST', { discord_id, note: $('#allow-note').value.trim() }, 'Added to allowlist'); },
   'allow-remove': (el, id) => { if (confirm('Remove this person from the allowlist?')) adminCall('DELETE', { discord_id:id }, 'Removed'); },
   'allow-approve': (el, id) => adminCall('POST', { discord_id: id, note: el.dataset.name || '' }, 'Approved ' + (el.dataset.name || id)),
@@ -2029,7 +2084,7 @@ const actions = {
     if (ctx === 'active') {
       prefs.activeServer = { server_mode: mode, cluster_name: cluster, server_name: name, map };
       savePrefs();
-      if (scan.draft && !scan.editing) Object.assign(scan.draft, prefs.activeServer);
+      if (scan.draft && !scan.editing) { Object.assign(scan.draft, prefs.activeServer); syncDraftSharing(scan.draft); }
     } else if (ctx === 'draft' && scan.draft) {
       scan.draft.server_mode = mode; scan.draft.cluster_name = cluster; scan.draft.server_name = name; scan.draft.map = map;
     } else if (ctx === 'char' && charEdit) {
@@ -2042,19 +2097,26 @@ const actions = {
     toast('⭐ Saved ' + name + ' to your favorites');
     render();
   }),
-  'toggle-fav-server': (el, id) => run(async () => {
-    const s = (data.userServers || []).find(x => x.id === id); if (!s) return;
-    const r = await api('/api/servers', { method: 'POST', body: { server_mode: s.server_mode, cluster_name: s.cluster_name, server_name: s.server_name, map: s.map, is_favorite: !s.is_favorite } });
+  'server-add': () => openAddFavoriteModal('servers', null),
+  'server-fav': (el) => run(async () => {
+    const s = serverByRef(el.dataset.ref); if (!s) return;
+    const r = await api('/api/servers', { method:'POST', body:{ server_mode: s.server_mode, cluster_name: s.cluster_name, server_name: s.server_name, map: s.map, is_favorite: !s.is_favorite } });
     if (r && Array.isArray(r.servers)) data.userServers = r.servers;
-    toast(!s.is_favorite ? '⭐ Added to favorites' : 'Removed from favorites');
-    render();
+    toast(!s.is_favorite ? '⭐ Added to favorites' : 'Removed from favorites'); render();
   }),
-  'remove-user-server': (el, id) => run(async () => {
-    const r = await api('/api/servers?id=' + encodeURIComponent(id), { method: 'DELETE' });
-    if (r && Array.isArray(r.servers)) data.userServers = r.servers;
-    toast('Server removed');
-    render();
-  }),
+  'server-remove': (el, id) => run(async () => { const r = await api('/api/servers?id=' + encodeURIComponent(id), { method:'DELETE' }); if (r && Array.isArray(r.servers)) data.userServers = r.servers; toast('Server removed'); render(); }),
+  'server-vault': (el) => { prefs.vaultServer = el.dataset.ref; prefs.vaultScope = 'solo'; savePrefs(); go('vault'); },
+  'st-create': (el) => { const s = serverByRef(el.dataset.ref); if (s) createTribeModal(s); },
+  'st-attach': (el) => { const s = serverByRef(el.dataset.ref); if (s) attachTribeModal(s); },
+  'st-join': (el) => { const s = serverByRef(el.dataset.ref); if (s) joinTribeModal(s); },
+  'st-switch': (el) => { const s = serverByRef(el.dataset.ref); if (s && s.tribe) switchTribeModal(s); },
+  'st-create-save': (el) => { const s = serverByRef(el.dataset.ref); const name = $('#st-name').value.trim(); if (name.length < 2) { toast('Enter a tribe name'); return; } if (s) serverTribe(s, { action:'create', name }, 'Tribe created'); },
+  'st-attach-save': (el) => { const s = serverByRef(el.dataset.ref); const t = tribeById($('#st-tribe').value); if (s && t) serverTribe(s, { action:'attach', tribe_id: t.id }, t.name + ' is now your tribe on ' + s.server_name); },
+  'st-join-save': (el) => { const s = serverByRef(el.dataset.ref); const code = $('#st-code').value.trim(); if (!code) { toast('Enter an invite code'); return; } if (s) serverTribe(s, { action:'join', code }, 'Joined on ' + s.server_name); },
+  'st-leave': (el) => { const s = serverByRef(el.dataset.ref); if (s && s.tribe) serverTribe(s, { action:'leave' }, 'You are Solo on ' + s.server_name); },
+  'tribe-add-server': (el, id) => { const t = tribeById(id); if (t) tribeServerModal(t); },
+  'tribe-use-on': (el, id) => { const s = serverByRef(el.dataset.ref); const t = tribeById(id); if (s && t) serverTribe(s, { action:'attach', tribe_id: id }, t.name + ' is now your tribe on ' + s.server_name); },
+  'tribe-manage': (el, id) => { openTribeId = id; render(); const card = document.getElementById('tribe-' + id); if (card) card.scrollIntoView({ block:'start' }); },
   'signout': () => { data = emptyData(); scan = freshScan(); signOut(); },
   'copy-pending-id': (el) => copyPendingId(el),
   'switch-account': () => switchAccount(),
@@ -2072,7 +2134,6 @@ document.addEventListener('click', (e) => {
 
 document.addEventListener('input', (e) => {
   const t = e.target;
-  if (t.dataset.tribeNewname !== undefined) { newTribeName = t.value; return; }
   if (t.dataset.char && charEdit && t.tagName !== 'SELECT') { charEdit[t.dataset.char] = t.value; if (t.dataset.char === 'level') refreshCap(); return; }
   if (t.dataset.implant && scan.draft && t.tagName !== 'SELECT') { scan.draft[t.dataset.implant] = t.value; if (t.dataset.implant === 'level') refreshCap(); return; }
   if (t.dataset.filter && t.tagName === 'INPUT') {
@@ -2093,6 +2154,7 @@ document.addEventListener('change', (e) => {
     if (watch.autoScan) maybeAutoScanQueue();
     return;
   }
+  if (t.dataset.vaultServer !== undefined) { prefs.vaultServer = t.value; savePrefs(); render(); return; }
   if (t.dataset.filter && t.tagName === 'SELECT') { const f = filtersFor(t.dataset.scopeFilter); f[t.dataset.filter] = t.value; if (t.dataset.filter === 'mode') f.cluster = ''; render(); return; }
   if (t.id === 'fav-mode') {
     const m = t.value;
@@ -2122,7 +2184,7 @@ document.addEventListener('change', (e) => {
   if (t.dataset.active) {
     const a = prefs.activeServer; applyLocationChange(a, t.dataset.active, t.value.trim());
     savePrefs();
-    if (scan.draft && !scan.editing) Object.assign(scan.draft, a);
+    if (scan.draft && !scan.editing) { Object.assign(scan.draft, a); syncDraftSharing(scan.draft); }
     render(); return;
   }
   if (t.dataset.lb) { prefs[t.dataset.lb] = t.value; savePrefs(); refresh(); return; }
@@ -2138,19 +2200,19 @@ document.addEventListener('change', (e) => {
     return;
   }
   if (t.dataset.scanHint !== undefined) { scan.hint = t.value; return; }
-  if (t.dataset.tribeEnv !== undefined) { newTribeEnv = t.value; render(); return; }
   if (t.dataset.charNote && charEdit) { charEdit.explorer_notes = { ...(charEdit.explorer_notes || {}) }; if (t.checked) charEdit.explorer_notes[t.dataset.charNote] = true; else delete charEdit.explorer_notes[t.dataset.charNote]; refreshCap(); return; }
   if (t.dataset.charTek && charEdit) { const set = new Set(charEdit.tekgrams || []); if (t.checked) set.add(t.dataset.charTek); else set.delete(t.dataset.charTek); charEdit.tekgrams = [...set]; return; }
   if (t.id === 'mv-name' && isOfficial(t.dataset.mvMode)) { const hit = officialServerFor(t.value); if (hit && $('#mv-map')) $('#mv-map').value = hit.m; return; }
   if (t.id === 'cmv-name' && isOfficial(t.dataset.cmvMode)) { const hit = officialServerFor(t.value); if (hit && $('#cmv-map')) $('#cmv-map').value = hit.m; return; }
   if (t.dataset.char && charEdit) {
     charEdit[t.dataset.char] = t.value;
-    if (t.dataset.char === 'server_name') { const k = trackedServersFor(charEdit.environment, charEdit.cluster_name).find(s => s.server_name.toLowerCase() === t.value.toLowerCase()); if (k && k.map) { charEdit.map = k.map; render(); return; } if (autoFillOfficialMap(charEdit, t.value, 'environment')) { render(); return; } }
+    if (t.dataset.char === 'server_name') { const l = linkFor(charEdit.environment, charEdit.cluster_name, t.value); charEdit.tribe_id = l ? l.id : ''; const k = trackedServersFor(charEdit.environment, charEdit.cluster_name).find(s => s.server_name.toLowerCase() === t.value.toLowerCase()); if (k && k.map) { charEdit.map = k.map; render(); return; } if (autoFillOfficialMap(charEdit, t.value, 'environment')) { render(); return; } }
     if (t.dataset.char === 'environment') { if (!isUnofficial(t.value)) charEdit.cluster_name = ''; charEdit.tribe_id = ''; }
+    if (t.dataset.char === 'server_name') render();
     if (['environment','cluster_name','role','map','tribe_id'].includes(t.dataset.char)) render();
     return;
   }
-  if (t.dataset.implant && scan.draft) { scan.draft[t.dataset.implant] = t.value; if (t.dataset.implant === 'server_name') { const env = scan.draft.environment || prefs.activeServer.server_mode; const k = trackedServersFor(env, scan.draft.cluster_name).find(s => s.server_name.toLowerCase() === t.value.toLowerCase()); if (k && k.map) { scan.draft.map = k.map; render(); return; } if (autoFillOfficialMap(scan.draft, t.value, 'environment')) { render(); return; } } if (t.dataset.implant === 'environment') { scan.draft.tribe_id = ''; render(); }
+  if (t.dataset.implant && scan.draft) { scan.draft[t.dataset.implant] = t.value; if (t.dataset.implant === 'server_name') { const env = scan.draft.environment || prefs.activeServer.server_mode; const l = linkFor(env, scan.draft.cluster_name, t.value); scan.draft.tribe_id = l ? l.id : ''; setTimeout(render, 0); const k = trackedServersFor(env, scan.draft.cluster_name).find(s => s.server_name.toLowerCase() === t.value.toLowerCase()); if (k && k.map) { scan.draft.map = k.map; render(); return; } if (autoFillOfficialMap(scan.draft, t.value, 'environment')) { render(); return; } } if (t.dataset.implant === 'environment') { scan.draft.tribe_id = ''; render(); }
     if (t.dataset.implant === 'update_char_id') { const tgt = t.value && findChar(t.value); scan.draft.platform = tgt ? (tgt.platform || '') : ''; render(); }
     return; }
   if (t.dataset.charPlatformFilter !== undefined) { charFilters.platform = t.value; render(); return; }
@@ -2282,33 +2344,34 @@ updateInstallButtons();
 
 
 /* ---------------- tribes: helpers shared by vault, scan and characters ---------------- */
-const TRIBE_ENV_ORDER = ['official_pve', 'official_pvp', 'unofficial_pve', 'unofficial_pvp'];
 const tribeFitsLoc = (t, mode, cluster) => t.environment === mode && (!isUnofficial(mode) || clusterKey(t.cluster_name) === clusterKey(cluster));
 const fittingTribes = (mode, cluster) => myTribes().filter(t => tribeFitsLoc(t, mode, cluster));
 const tribeLabel = (t) => t.name + ' · ' + MODES[t.environment] + (t.cluster_name ? ' · ' + t.cluster_name : '');
 const tribePill = (name) => name ? '<span class="pill tribe-pill">🛡️ ' + esc(name) + '</span>' : '';
+const charTribePills = (c) => (c.tribes || []).map(t => tribePill(t.name)).join('');
 
-// Item confirm card: which matching-environment tribe a shared item belongs to.
+// Item confirm card: which tribe "Tribe" access means on the chosen server.
 function tribeSelectHtml(d) {
-  const fit = fittingTribes(d.server_mode, d.cluster_name);
-  if (!fit.length) return '<div class="small muted full">No tribe of yours is in ' + esc(MODES[d.server_mode]) + (isUnofficial(d.server_mode) && d.cluster_name ? ' · ' + esc(d.cluster_name) : '') + '.</div>';
-  const cur = d.tribe_id && fit.some(t => t.id === d.tribe_id) ? d.tribe_id : (fit.length === 1 ? fit[0].id : '');
-  return '<label class="f">Share with tribe<select data-draft="tribe_id">' + (fit.length > 1 ? opt('', 'Pick a tribe…', cur) : '') +
-    fit.map(t => opt(t.id, t.name, cur)).join('') + '</select></label>';
+  const t = shareTribeFor(d);
+  return t ? '<div class="small muted full share-with">Shared with <b>🛡️ ' + esc(t.name) + '</b>, your tribe on this server.</div>'
+    : '<div class="small muted full share-with">You are Solo on this server, so this saves as Private. Add a tribe to it on the <a href="#servers">Servers</a> tab.</div>';
 }
 
 /* ---------------- tribes view ---------------- */
 let openTribeId = null;
 function tribeCard(t) {
   const manager = t.my_role === 'Owner' || t.my_role === 'Admin';
-  const open = openTribeId === t.id || (openTribeId === null && myTribes().length === 1);
+  const open = openTribeId === t.id;
+  const on = tribeServers(t);
   const shared = data.tribeItems.filter(i => i.tribe_id === t.id && i.visibility !== 'private');
   const head = '<div class="row"><div><b style="font-size:17px">🛡️ ' + esc(t.name) + '</b><div class="row" style="margin-top:4px">' + modePill(t.environment) + (t.cluster_name ? '<span class="pill cluster">🔗 ' + esc(t.cluster_name) + '</span>' : '') +
-    '<span class="pill ' + (t.my_role === 'Owner' ? 'rank' : 'neutral') + '">' + esc(t.my_role) + '</span><span class="small muted">' + t.members.length + ' member' + (t.members.length === 1 ? '' : 's') + ' · ' + shared.length + ' shared</span></div></div><span class="spacer"></span>' +
+    '<span class="pill ' + (t.my_role === 'Owner' ? 'rank' : 'neutral') + '">' + esc(t.my_role) + '</span><span class="small muted">' + t.members.length + ' member' + (t.members.length === 1 ? '' : 's') + ' · ' + shared.length + ' shared</span></div>' +
+    '<div class="row tribe-servers" style="margin-top:6px">' + (on.length ? '<span class="small muted">On:</span>' + on.map(s => '<span class="pill neutral">🖥️ ' + esc(s.server_name) + '</span>').join('') : '<span class="small muted">Not on any of your servers yet</span>') + '</div></div><span class="spacer"></span>' +
+    '<button class="btn sm" type="button" data-action="tribe-add-server" data-id="' + esc(t.id) + '">＋ Use on a server</button>' +
     '<button class="btn sm" type="button" data-action="tribe-open" data-id="' + esc(t.id) + '">' + (open ? 'Hide' : 'Manage') + '</button>' +
     '<button class="btn sm" type="button" data-action="workspace" data-tribe="' + esc(t.id) + '">Open vault</button></div>';
-  if (!open) return '<div class="tribe-card">' + head + '</div>';
-  return '<div class="tribe-card open">' + head + '<hr class="sep">' +
+  if (!open) return '<div class="tribe-card" id="tribe-' + esc(t.id) + '">' + head + '</div>';
+  return '<div class="tribe-card open" id="tribe-' + esc(t.id) + '">' + head + '<hr class="sep">' +
     (manager ? '<div class="section-title" style="margin-top:0">Discord invite links</div>' +
       t.invites.map(v => {
         const exp = v.expires_at ? new Date(v.expires_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : 'never';
@@ -2326,31 +2389,90 @@ function tribeCard(t) {
     '<hr class="sep"><button class="btn sm danger" type="button" data-action="leave-tribe" data-tribe="' + esc(t.id) + '">Leave tribe</button>' +
     '<div class="section-title">Shared with ' + esc(t.name) + '</div>' + (shared.length ? '<div class="cards">' + shared.map(itemCard).join('') + '</div>' : '<div class="empty">No shared items yet.</div>') + '</div>';
 }
-function renderTribe() {
-  const tribes = myTribes();
-  const inOfficial = (env) => tribes.some(t => t.environment === env);
-  const envChoices = TRIBE_ENV_ORDER.filter(e => !((e === 'official_pve' || e === 'official_pvp') && inOfficial(e)));
-  const groups = TRIBE_ENV_ORDER.map(env => {
-    const list = tribes.filter(t => t.environment === env);
-    if (!list.length) return '';
-    return '<div class="env-group"><div class="section-title">' + modePill(env) + ' <span class="small muted">' + list.length + ' tribe' + (list.length === 1 ? '' : 's') + (env.startsWith('official') ? ' · one tribe per Official environment' : ' · multiple clusters allowed') + '</span></div>' + list.map(tribeCard).join('') + '</div>';
-  }).join('');
-  return '<div class="page-head"><div><div class="eyebrow">Tribe Workspaces</div><h1>🛡️ Your tribes</h1><p>' + tribes.length + ' tribe' + (tribes.length === 1 ? '' : 's') + ' · one per Official PvE / Official PvP, several on Unofficial clusters · Single Player stays solo</p></div></div>' +
-  '<div class="scan-layout"><div class="panel"><div class="section-title" style="margin-top:0">Create a tribe</div>' +
-    (envChoices.length ? '<div class="grid-form"><label class="f full">Tribe name<input type="text" id="tribe-name" maxlength="40" placeholder="Tribe name" value="' + esc(newTribeName) + '" data-tribe-newname></label>' +
-      '<label class="f">Environment<select id="tribe-env" data-tribe-env>' + envChoices.map(e => opt(e, MODES[e], envChoices.includes(newTribeEnv) ? newTribeEnv : envChoices[0])).join('') + '</select></label>' +
-      (isUnofficial(envChoices.includes(newTribeEnv) ? newTribeEnv : envChoices[0]) ? '<label class="f">Cluster name (optional)<input type="text" id="tribe-cluster" list="cluster-list-tribe" maxlength="60" placeholder="e.g. Passaro Cluster">' + clusterList('cluster-list-tribe') + '</label>' : '') +
-      '</div><button class="btn sm primary" type="button" data-action="tribe-save" style="margin-top:10px">Create tribe</button>'
-      : '<p class="small muted">You already have a tribe in both Official PvE and Official PvP. Create unofficial tribes for your clusters.</p>') + '</div>' +
-  '<div class="panel"><div class="section-title" style="margin-top:0">Join a tribe</div><div class="invite"><input type="text" id="join-code" maxlength="80" placeholder="Invite code or link"><button class="btn sm primary" type="button" data-action="tribe-join">Join</button></div>' +
-    '<p class="small muted">Joining follows the same slot rules: if you already have a tribe in that Official environment, leave it first.</p>' +
-    '<hr class="sep"><div class="small muted"><b>Owner</b> manages the tribe and can delete shared items · <b>Admin</b> can invite, manage members and edit shared items · <b>Member</b> can add and view tribe items. Items are shared with one specific tribe; leaving a tribe makes your tribe-only items private again.</div></div></div>' +
-  (tribes.length ? groups : '<div class="empty">You are not in a tribe yet.</div>');
-}
-let newTribeEnv = 'official_pve';
-let newTribeName = '';
+const tribeServers = (t) => (data.userServers || []).filter(s => s.tribe && s.tribe.id === t.id);
+const plural = (n, word) => n + ' ' + word + (n === 1 ? '' : 's');
 
-/* ---------------- characters ---------------- */
+function serverTribeHtml(s, ref) {
+  const at = ' data-ref="' + esc(ref) + '"';
+  if (s.server_mode === 'single_player') return '<div class="server-tribe"><span class="small muted">Single Player is solo-only.</span></div>';
+  const t = s.tribe;
+  if (!t) return '<div class="server-tribe"><div class="small"><b>Solo on this server</b></div><div class="row">' +
+    '<button class="btn sm" type="button" data-action="st-create"' + at + '>＋ Create Tribe</button>' +
+    (fittingTribes(s.server_mode, s.cluster_name).length ? '<button class="btn sm" type="button" data-action="st-attach"' + at + '>Attach Existing Tribe</button>' : '') +
+    '<button class="btn sm ghost" type="button" data-action="st-join"' + at + '>Join via Invite</button></div></div>';
+  return '<div class="server-tribe"><div class="row"><b>🛡️ ' + esc(t.name) + '</b><span class="pill ' + (t.role === 'Owner' ? 'rank' : 'neutral') + '">' + esc(t.role) + '</span><span class="small muted">' + plural(t.member_count, 'member') + '</span></div>' +
+    '<div class="row"><button class="btn sm" type="button" data-action="tribe-manage" data-id="' + esc(t.id) + '">' + (t.role === 'Member' ? 'Members' : 'Members / Invite Link') + '</button>' +
+    '<button class="btn sm ghost" type="button" data-action="st-switch"' + at + '>Leave / Switch Tribe</button></div></div>';
+}
+function serverCard(s) {
+  const ref = serverRef(s); const at = ' data-ref="' + esc(ref) + '"'; const v = s.verified;
+  const verify = v ? '<span class="pill ver-badge ver-verified_scan">✓ Verified</span>' + (v.channel_url
+      ? '<a class="btn sm" href="' + esc(v.channel_url) + '" target="_blank" rel="noopener">Open Discord Channel &nearr;</a>'
+      : '<button class="btn sm" type="button" data-action="discord-sync">🔄 Sync Discord Channel</button>')
+    : s.server_mode === 'single_player' ? '' : '<button class="btn sm primary" type="button" data-action="start-verify">🛡️ Scan Server Info to Verify</button>';
+  return '<article class="server-card"' + at + '><div class="row server-head">' +
+    '<button type="button" class="btn sm ghost star" data-action="server-fav"' + at + ' aria-pressed="' + s.is_favorite + '" title="' + (s.is_favorite ? 'Remove from favorites' : 'Add to favorites') + '">' + (s.is_favorite ? '⭐' : '☆') + '</button>' +
+    '<h3>' + esc(s.server_name) + '</h3></div>' +
+    '<div class="row">' + modePill(s.server_mode) + (s.cluster_name ? '<span class="pill cluster">🔗 ' + esc(s.cluster_name) + '</span>' : '') + '<span class="pill neutral">🗺️ ' + esc(s.map) + '</span></div>' +
+    (verify ? '<div class="row server-verify">' + verify + '</div>' : '') + serverTribeHtml(s, ref) +
+    '<div class="row server-foot"><span class="small muted">' + plural(s.item_count, 'item') + ' · ' + plural(s.character_count, 'character') + '</span><span class="spacer"></span>' +
+    '<button class="btn sm ghost" type="button" data-action="server-vault"' + at + '>Open vault</button>' +
+    (s.removable ? '<button class="btn sm ghost" type="button" data-action="server-remove" data-id="' + esc(s.id) + '" title="Remove server">✕ Remove</button>' : '') + '</div></article>';
+}
+function renderServers() {
+  const servers = (data.userServers || []).slice().sort((a, b) => (b.is_favorite - a.is_favorite) || (!!b.verified - !!a.verified) || a.server_name.localeCompare(b.server_name));
+  const tribes = myTribes();
+  return '<div class="page-head"><div><div class="eyebrow">Where you play</div><h1>🖥️ Servers</h1><p>' + plural(servers.length, 'server') + ' · ' + plural(tribes.length, 'tribe') + ' · be Solo or in a different tribe on each server</p></div>' +
+    '<div class="row"><button class="btn primary" type="button" data-action="server-add">＋ Add Server</button><button class="btn" type="button" data-action="start-verify">🛡️ Verify Server</button>' + helpButton('vault') + '</div></div>' +
+    (servers.length ? '<div class="server-grid">' + servers.map(serverCard).join('') + '</div>' : '<div class="empty"><p><b>No servers yet.</b> Add the server you play on, or scan its Server Info to verify it.</p><button class="btn primary" type="button" data-action="server-add">＋ Add Server</button></div>') +
+    '<details class="my-tribes" open><summary><span class="section-title">🛡️ My Tribes (' + tribes.length + ')</span></summary>' +
+    (tribes.length ? tribes.map(tribeCard).join('') : '<div class="empty">You are not in a tribe yet. Create one on a server above, or join with an invite.</div>') +
+    '<div class="panel"><div class="section-title" style="margin-top:0">Join a tribe with an invite</div><div class="invite"><input type="text" id="join-code" maxlength="120" placeholder="Invite code or link"><button class="btn sm primary" type="button" data-action="tribe-join">Join</button></div>' +
+    '<p class="small muted" style="margin-bottom:0"><b>Owner</b> manages the tribe and can delete shared items · <b>Admin</b> can invite, manage members and edit shared items · <b>Member</b> can add and view tribe items. One tribe can be on many servers; each server has one tribe or is Solo.</p></div></details>';
+}
+
+/* ---------------- server tribe dialogs ---------------- */
+const leaveNote = (s) => 'Your items on <b>' + esc(s.server_name) + '</b> that are shared with <b>' + esc(s.tribe.name) + '</b> become Private (public ones leave Showcase too). Nothing is deleted, other servers are not touched, and you stay a member of the tribe.';
+const serverTribe = (s, body, msg) => run(async () => {
+  const r = await api('/api/servers/tribe', { method:'POST', body:{ ...body, server_mode: s.server_mode, cluster_name: s.cluster_name, server_name: s.server_name, map: s.map } });
+  closeModal(); toast(msg + (r.reverted ? ' · ' + plural(r.reverted, 'item') + ' now Private' : '')); await refresh();
+});
+const stHidden = (s) => '<p class="small muted" style="margin-top:0">🖥️ <b>' + esc(s.server_name) + '</b> · ' + esc(MODES[s.server_mode]) + (s.cluster_name ? ' · ' + esc(s.cluster_name) : '') + '</p>' + (s.tribe ? '<div class="note" style="margin-bottom:10px">⚠️ <span>' + leaveNote(s) + '</span></div>' : '');
+function createTribeModal(s) {
+  openModal('Create Tribe', stHidden(s) + '<label class="f">Tribe name<input type="text" id="st-name" maxlength="40" placeholder="Tribe name"></label>' +
+    '<div class="row" style="margin-top:12px"><button class="btn primary" type="button" data-action="st-create-save" data-ref="' + esc(serverRef(s)) + '">Create tribe</button></div>');
+  $('#st-name').focus();
+}
+function joinTribeModal(s) {
+  openModal('Join via Invite', stHidden(s) + '<label class="f">Invite code or link<input type="text" id="st-code" maxlength="120" placeholder="Invite code or link"></label>' +
+    '<div class="row" style="margin-top:12px"><button class="btn primary" type="button" data-action="st-join-save" data-ref="' + esc(serverRef(s)) + '">Join on this server</button></div>');
+  $('#st-code').focus();
+}
+const attachOptions = (s) => fittingTribes(s.server_mode, s.cluster_name).filter(t => !s.tribe || t.id !== s.tribe.id);
+const attachHtml = (s) => '<div class="invite"><select id="st-tribe" aria-label="Your tribes">' + attachOptions(s).map(t => opt(t.id, t.name, '')).join('') + '</select><button class="btn sm primary" type="button" data-action="st-attach-save" data-ref="' + esc(serverRef(s)) + '">Use on this server</button></div>';
+function attachTribeModal(s) { openModal('Use existing tribe on this server', stHidden(s) + attachHtml(s)); }
+function switchTribeModal(s) {
+  const at = ' data-ref="' + esc(serverRef(s)) + '"';
+  openModal('Leave / Switch Tribe', stHidden(s) +
+    (attachOptions(s).length ? '<div class="section-title">Switch to another of your tribes</div>' + attachHtml(s) : '') +
+    '<div class="row" style="margin-top:12px"><button class="btn sm" type="button" data-action="st-create"' + at + '>Switch to a new tribe</button><button class="btn sm" type="button" data-action="st-join"' + at + '>Switch with an invite</button></div>' +
+    '<hr class="sep"><button class="btn danger" type="button" data-action="st-leave"' + at + '>Leave ' + esc(s.tribe.name) + ' on this server (go Solo)</button>');
+}
+// Pick which of your servers a tribe is played on (after joining, or from My Tribes).
+function tribeServerModal(t) {
+  const fits = (data.userServers || []).filter(s => s.server_mode !== 'single_player' && tribeFitsLoc(t, s.server_mode, s.cluster_name) && !(s.tribe && s.tribe.id === t.id));
+  openModal('Use ' + esc(t.name) + ' on a server', (fits.length ? '<p class="small muted" style="margin-top:0">Pick a server. If you have another tribe there, your items shared with it on that server become Private.</p><div class="members">' +
+      fits.map(s => '<div class="member"><div style="min-width:0;flex:1"><b>' + esc(s.server_name) + '</b><div class="small muted">' + esc(s.tribe ? 'Now: ' + s.tribe.name : 'Solo') + '</div></div><button class="btn sm primary" type="button" data-action="tribe-use-on" data-id="' + esc(t.id) + '" data-ref="' + esc(serverRef(s)) + '">Use here</button></div>').join('') + '</div>'
+    : '<p class="small muted" style="margin-top:0">None of your other ' + esc(MODES[t.environment]) + ' servers need this tribe. Add the server first, then attach the tribe on its card.</p>') +
+    '<div class="row" style="margin-top:12px"><button class="btn sm ghost" type="button" data-action="close-modal-btn">Done</button></div>');
+}
+// Straight after joining: ask where this tribe is played.
+async function offerTribeServers(tribeId) {
+  await Promise.all([loadSolo(), loadTribe()]);
+  const t = tribeById(tribeId);
+  if (t && !tribeServers(t).length) tribeServerModal(t);
+}
+
 const charFilters = { env: '', tribe: '', platform: '' };
 // Live ASA platforms. Xbox Series X|S and Windows (Xbox app / MS Store) share Play Anywhere characters, so they are one option.
 const PLATFORMS = [['steam', 'Steam', 'Steam'], ['xbox', 'Xbox / Windows', 'Xbox / Windows'], ['ps5', 'PlayStation 5', 'PS5'], ['epic', 'Epic Games Store', 'Epic']];
@@ -2431,7 +2553,7 @@ function charCard(c) {
   const tek = Math.max(c.tekgram_count || 0, tekSet.size);
   return '<article class="item char-card" data-action="' + (c.mine ? 'char-edit' : 'char-view') + '" data-id="' + esc(c.id) + '" style="--accent:' + (c.environment.endsWith('_pvp') ? 'var(--red)' : 'var(--green)') + '">' +
     '<div class="char-body">' +
-      '<div class="char-head">' + modePill(c.environment) + (c.cluster_name ? '<span class="pill cluster">🔗 ' + esc(c.cluster_name) + '</span>' : '') + '<span class="pill role">' + esc(c.role) + '</span>' + platformBadge(c) + (c.sample ? '<span class="pill locked">Sample</span>' : '') + '<span class="spacer"></span>' + tribePill(c.tribe_name) + '</div>' +
+      '<div class="char-head">' + modePill(c.environment) + (c.cluster_name ? '<span class="pill cluster">🔗 ' + esc(c.cluster_name) + '</span>' : '') + '<span class="pill role">' + esc(c.role) + '</span>' + platformBadge(c) + (c.sample ? '<span class="pill locked">Sample</span>' : '') + '<span class="spacer"></span>' + charTribePills(c) + '</div>' +
       '<div><div class="char-title-row"><h3>' + esc(c.name) + '</h3>' + (c.sample_id ? '<span class="small faint" title="Survivor ID (Sample # on the implant)">Survivor ID ' + esc(c.sample_id) + '</span>' : '') + '</div>' + (!c.mine && c.owner_handle ? '<div class="char-sub">' + esc(c.owner_handle) + '</div>' : '') + '</div>' +
       '<div class="lvl-block">' + levelBar(c) + '</div>' +
       bossBadgesHtml(c) +
@@ -2453,7 +2575,8 @@ function renderCharacters() {
 
 function blankCharacter() {
   const a = prefs.activeServer;
-  return { id: null, name: '', environment: a.server_mode, cluster_name: a.cluster_name || '', server_name: a.server_name || '', map: a.map || 'The Island', tribe_id: '', role: 'Main', level: 1, chibi_bonus: 0, explorer_notes: {}, bosses: {}, tekgrams: [], implant_image_id: null, notes: '', platform: '' };
+  const link = linkFor(a.server_mode, a.cluster_name, a.server_name);
+  return { id: null, name: '', environment: a.server_mode, cluster_name: a.cluster_name || '', server_name: a.server_name || '', map: a.map || 'The Island', tribe_id: link ? link.id : '', role: 'Main', level: 1, chibi_bonus: 0, explorer_notes: {}, bosses: {}, tekgrams: [], implant_image_id: null, notes: '', platform: '' };
 }
 function renderCharacterEditor(id) {
   if (id !== 'new') {
@@ -2490,7 +2613,7 @@ function renderCharacterEditor(id) {
       (isUnofficial(c.environment) ? '<label class="f">Cluster name (optional)<input type="text" maxlength="60" list="cluster-list-char" value="' + esc(c.cluster_name || '') + '" data-char="cluster_name">' + clusterList('cluster-list-char') + '</label>' : '') +
       '<label class="f">' + (c.environment === 'single_player' ? 'World (optional)' : 'Current server (optional)') + serverSelectHtml('data-char="server_name"', c.environment, c.cluster_name, c.server_name, 'char') + '</label>' +
       '<label class="f">Current map (optional)' + mapInputHtml('data-char="map"', c.map, c.environment) + '</label>' +
-      (c.environment !== 'single_player' ? '<label class="f">Tribe<select data-char="tribe_id">' + opt('', 'No tribe', c.tribe_id || '') + fit.map(t => opt(t.id, t.name, c.tribe_id || '')).join('') + '</select></label>' : '') +
+      (c.environment !== 'single_player' ? '<label class="f">Share with tribe<select data-char="tribe_id">' + opt('', 'Not shared', c.tribe_id || '') + fit.map(t => opt(t.id, t.name, c.tribe_id || '')).join('') + '</select></label>' : '') +
     '</div>' +
     (isNew ? '' : '<p class="small muted">Environment and cluster can only be corrected here; <b>Move Server</b> keeps a character inside its environment' + (isUnofficial(c.environment) ? ' and cluster' : '') + '.</p>') +
     capBox(c) +
@@ -2644,7 +2767,7 @@ function implantConfirmCard() {
     (isUnofficial(env) ? '<label class="f">Cluster name (optional)<input type="text" maxlength="60" value="' + esc(d.cluster_name || '') + '" data-implant="cluster_name"></label>' : '') +
     '<label class="f">' + (env === 'single_player' ? 'World (optional)' : 'Current server (optional)') + serverSelectHtml('data-implant="server_name"', env, d.cluster_name, d.server_name, 'implant') + '</label>' +
     '<label class="f">Map' + mapInputHtml('data-implant="map"', d.map, d.environment) + '</label>' +
-    (env !== 'single_player' ? '<label class="f">Tribe<select data-implant="tribe_id">' + opt('', 'No tribe', d.tribe_id || '') + fit.map(t => opt(t.id, t.name, d.tribe_id || '')).join('') + '</select></label>' : '') +
+    (env !== 'single_player' ? '<label class="f">Share with tribe<select data-implant="tribe_id">' + opt('', 'Not shared', d.tribe_id || '') + fit.map(t => opt(t.id, t.name, d.tribe_id || '')).join('') + '</select></label>' : '') +
     '</div>' + capBox(d) +
     '<div class="section-title">Bosses read from the implant</div><div class="boss-matrix">' + p.bosses.map(b => { const cur = (d.bosses || {})[b.id] || 'none';
       return '<div class="boss-row"><div class="bn"><b>' + esc(b.name) + '</b><small>' + esc(b.map) + '</small></div><div class="diff-pills">' + p.difficulties.map(x => '<button type="button" data-action="implant-boss" data-boss="' + esc(b.id) + '" data-diff="' + x + '" class="' + (cur === x ? 'on d-' + x : '') + '">' + (x === 'none' ? 'None' : x[0].toUpperCase() + x.slice(1)) + '</button>').join('') + '</div></div>'; }).join('') + '</div>' +
@@ -2664,7 +2787,7 @@ function implantDraftFrom(r) {
   }
   const tekgrams = [...new Set([...(match ? (match.tekgrams || []) : []), ...unlockedTekgramsForBosses(bosses)])];
   return { type: 'implant', update_char_id: match ? match.id : '', sample_id: d.sample_id || (match ? (match.sample_id || '') : ''), name: d.survivor_name || (match ? match.name : ''), level: d.level || (match ? match.level : 1), role: match ? match.role : 'Main',
-    platform: match ? (match.platform || '') : '', environment: match ? match.environment : a.server_mode, cluster_name: match ? (match.cluster_name || '') : (a.cluster_name || ''), server_name: match ? (match.server_name || '') : '', map: match ? (match.map || 'The Island') : (a.map || 'The Island'), tribe_id: match ? (match.tribe_id || '') : '',
+    platform: match ? (match.platform || '') : '', environment: match ? match.environment : a.server_mode, cluster_name: match ? (match.cluster_name || '') : (a.cluster_name || ''), server_name: match ? (match.server_name || '') : '', map: match ? (match.map || 'The Island') : (a.map || 'The Island'), tribe_id: match ? (match.tribe_id || '') : ((linkFor(a.server_mode, a.cluster_name, a.server_name) || {}).id || ''),
     bosses, chibi_bonus: Math.max(match ? (match.chibi_bonus || 0) : 0, d.chibi_bonus || 0), explorer_notes: { ...(match ? (match.explorer_notes || {}) : {}), ...(d.explorer_notes || {}) }, tekgrams };
 }
 function charMoveModal(id) {

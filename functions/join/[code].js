@@ -7,7 +7,7 @@ export async function onRequestGet({ request, env, params }) {
   const raw = String((params && params.code) || '').trim().toUpperCase();
   const code = /^[A-Z0-9]{4,16}$/.test(raw) ? raw : '';
   const origin = new URL(request.url).origin;
-  const target = code ? `/#join=${code}` : '/#tribe';
+  const target = code ? `/#join=${code}` : '/#servers';
 
   let title = 'Join a Tribe on Ark Manager';
   let desc = 'Sign in with Discord to join your tribe on Ark Manager and share dinos, blueprints, and server vaults.';
