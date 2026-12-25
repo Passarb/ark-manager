@@ -1,6 +1,16 @@
 {
   "releases": [
     {
+      "version": "20261225-14",
+      "date": "December 25, 2026",
+      "title": "Duplicate warnings on Scan, fairer leaderboards",
+      "highlights": [
+        "Scan now warns you when the exact screenshot, or a matching blueprint, dino or Chibi, is already in your vault or your tribe vault on that server.",
+        "View the existing entry without losing your scan, then Skip / Discard, Update existing, or Save anyway (keep both). Nothing is ever blocked.",
+        "Leaderboards count each creature or blueprint once: re-uploaded screenshots and tribemates scanning the same one no longer take extra slots."
+      ]
+    },
+    {
       "version": "20261225-13",
       "date": "December 25, 2026",
       "title": "Servers first: Tribes is now Servers",

@@ -6,7 +6,7 @@ const ME = { owner_id:null, owner_handle:'', name:'', username:'', role:'Member'
 
 /* ---------------- Discord auth ---------------- */
 let authUser = null;
-const APP_VERSION = '20261225-13';
+const APP_VERSION = '20261225-14';
 const DISCORD_INVITE_URL = 'https://discord.gg/AykRTQhrcF';
 const AUTH_ERRORS = {
   not_allowed: "This Discord account isn't on the beta allowlist. Public sign-ups are currently closed.",
@@ -830,6 +830,7 @@ const HELP = {
   ])) + helpCard('Everything else', helpList([
     '<b>Blueprints and gear:</b> hover the item so the whole tooltip is clear (quality, armor or damage %, durability, crafting materials).',
     '<b>Chibis:</b> hover the Chibi so its name, level and XP bar show. It goes to your Vault and is ticked off your 162-Chibi Collection Checklist.',
+    '<b>Duplicates:</b> the Scan tab warns when a screenshot or matching stats are already in your vault, or your tribe vault on that server. Skip it, update the saved entry, or keep both.',
     '<b>Server Info:</b> press <kbd>Esc</kbd> and capture the full box, including <i>ARK Server Name</i>, PvE/PvP and the map line.',
     '<b>Watch Folder (PC):</b> in desktop Brave, Edge or Chrome, click <b>Watch Folder</b> on the Scan tab and pick your Xbox Game Bar Captures, Steam screenshots or Windows Screenshots folder. Screenshots already there are ignored; each new one lands in the <b>New Captures Queue</b> for a 1-click Scan, or turn on <b>Auto-scan new images</b>. Turn on <b>ARK filenames only</b> to skip captures from other games (Xbox Game Bar puts "ARK" in the name). The folder is remembered, so next time it is one click on <b>Resume Watching</b>.',
   ])) + helpCard('Tip: paste instead of saving files', '<p class="small" style="margin:6px 0 0">On Windows, press <kbd>Win</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd> to snip the tooltip, then <kbd>Ctrl</kbd>+<kbd>V</kbd> on the Scan tab. Check the result before saving.</p>'),
@@ -1182,6 +1183,7 @@ function renderScan() {
           </div>
         </div>
         ${scan.image ? `<div class="preview">${proofZoomHtml(scan.image, 'Selected scan preview')}<span class="pill ver-verified_scan tag">Preview · ${esc(scan.imageName || 'image')}</span>${scan.scanning ? '<div class="scanline"></div><div class="scanning">ANALYZING STAT SCREEN…</div>' : ''}</div>` : ''}
+        ${scan.image && !scan.draft && !scan.scanning ? dupeSlotHtml() : ''}
         ${scan.image || scan.failed || scan.message ? `<div class="row scan-escape" style="margin-top:10px">${scanClearBtn()}<span class="small muted">${scan.scanning ? 'Taking too long? Cancel and pick another screenshot.' : 'Clear this picture to start over or scan the next queued capture.'}</span></div>` : ''}
         <div class="row" style="margin-top:12px">
           <select data-scan-hint style="width:auto">${opt('','Auto-detect',scan.hint)}${opt('dino','Dino',scan.hint)}${opt('blueprint','Blueprint',scan.hint)}${opt('chibi','Chibi-Pet',scan.hint)}${opt('implant','Survivor Implant (character)',scan.hint)}${opt('server_info','Server Info (verify server)',scan.hint)}</select>
@@ -1224,6 +1226,139 @@ function fld(label, field, inputHtml) {
 function saveLabel() {
   if (scan.editing && !scan.scanId) return scan.editing.verification === 'manual' ? 'MANUAL' : (scan.editing.verification === 'edited_scan' || scan.draft.server_mode !== scan.editing.server_mode || scanEdited()) ? 'EDITED SCAN' : 'VERIFIED SCAN';
   return scan.manual ? 'MANUAL' : scanEdited() ? 'EDITED SCAN' : 'VERIFIED SCAN';
+}
+
+/* ---------------- duplicate detection ---------------- */
+// Warns, never blocks. Match rules live in dupes.js (shared with the leaderboard).
+const saveBtnText = (found) => '💾 ' + (scan.saving ? 'Saving…' : scan.editing ? 'Save changes' : found.length ? 'Save anyway (keep both)' : 'Save to Vault');
+const discardBtnText = (found) => scan.editing ? 'Cancel' : found.length ? 'Skip / Discard' : 'Discard';
+
+// SHA-256 of the picture being scanned: the same bytes the server hashes into images.sha256.
+function scanImageSha() {
+  const s = scan;
+  if (!s.image) return '';
+  if (s.shaFor !== s.image) {
+    const src = s.image;
+    s.shaFor = src; s.sha = '';
+    const bytes = Uint8Array.from(atob(src.slice(src.indexOf(',') + 1)), c => c.charCodeAt(0));
+    crypto.subtle.digest('SHA-256', bytes).then(d => {
+      if (s.shaFor !== src) return;
+      s.sha = [...new Uint8Array(d)].map(b => b.toString(16).padStart(2, '0')).join('');
+      if (scan === s) updateDupes();
+    }).catch(e => console.warn(e));
+  }
+  return s.sha;
+}
+
+function findDuplicates() {
+  if (scan.editing) return [];
+  const d = scan.draft;
+  if (d && !['dino', 'blueprint', 'chibi'].includes(d.type)) return [];
+  const sha = scanImageSha();
+  const where = d || prefs.activeServer;
+  const ref = where.server_mode === 'single_player' || !where.server_name ? '' : serverRef(where);
+  const here = (i) => d && d.server_mode === 'single_player' ? i.server_mode === 'single_player' : !!ref && serverRef(i) === ref;
+  const tribe = data.tribeItems.filter(i => !isMine(i) && ref && serverRef(i) === ref);
+  return [...data.mine, ...tribe].filter(i => !i.sample).map(i => ({
+    item: i, mine: isMine(i), here: here(i),
+    exact: !!sha && i.image_sha256 === sha,
+    stats: !!d && ArkDupes.sameItem(d, i),
+  })).filter(m => m.exact || m.stats).sort((a, b) => (b.exact - a.exact) || (b.here - a.here) || (b.mine - a.mine));
+}
+
+function dupeStats(i) {
+  if (i.type === 'chibi') return i.rarity + ' · Lv ' + i.level + '/6' + (i.quantity > 1 ? ' · ×' + i.quantity : '');
+  if (i.type === 'dino') return ['Lv ' + i.level, i.sex === 'F' ? 'Female' : 'Male', ...DSTATS.map(([k, l]) => l + ' ' + fmtNum(i.final_stats[k]) + (k === 'melee' ? '%' : ''))].join(' · ');
+  return [i.quality_tier, ...(BP_STATS_BY_CAT[i.category] || []).map(k => BP_STAT_LABELS[k] + ' ' + fmtNum((i.stats || {})[k]) + (k === 'damage' ? '%' : ''))].join(' · ');
+}
+
+function dupeBannerHtml(found) {
+  if (!found.length) return '';
+  const d = scan.draft;
+  const exact = found.filter(m => m.exact);
+  const vault = (list) => list.some(m => m.mine) ? 'your vault' : 'your tribe vault';
+  const title = exact.length ? '⚠️ Exact same screenshot already in ' + vault(exact) : '⚠️ Possible duplicate in ' + vault(found);
+  const rows = found.slice(0, 5).map(m => {
+    const i = m.item;
+    const server = i.server_mode === 'single_player' ? 'Single Player' : (i.server_name || 'Unknown server');
+    const note = d && d.type === 'chibi' && i.type === 'chibi' && Number(d.level) !== Number(i.level) ? 'Level differs: this scan Lv ' + d.level + ', saved Lv ' + i.level : '';
+    return '<li class="dupe-item" data-dupe-id="' + esc(i.id) + '">' +
+      '<div class="dupe-info"><div><b>' + esc(itemTitle(i)) + '</b>' + (i.nickname ? ' <span class="muted">“' + esc(i.nickname) + '”</span>' : '') +
+      ' <span class="pill neutral">' + (m.mine ? 'In your vault' : 'In tribe vault · ' + esc(i.owner_handle)) + '</span>' +
+      ' <span class="pill locked">' + (m.exact ? 'Same screenshot' : i.type === 'chibi' ? 'Same Chibi' : 'Matching stats') + '</span></div>' +
+      '<div class="small muted">' + esc(dupeStats(i)) + '</div>' +
+      '<div class="small">🖥️ ' + (!d ? '' : m.here ? '<b>Same server</b> · ' : '<b>Other server</b> · ') + esc(server) + ' · 🗺️ ' + esc(i.map) + '</div>' +
+      (note ? '<div class="small dupe-note">' + esc(note) + '</div>' : '') + '</div>' +
+      '<div class="dupe-actions"><button class="btn sm" type="button" data-action="dupe-view" data-id="' + esc(i.id) + '">👁 View existing</button>' +
+      (d && d.type === i.type && canEdit(i) ? '<button class="btn sm primary" type="button" data-action="dupe-update" data-id="' + esc(i.id) + '"' + (scan.saving ? ' disabled' : '') + '>♻️ Update existing</button>' : '') +
+      '</div></li>';
+  }).join('');
+  return '<div class="dupe-banner" role="alert"><div class="dupe-title">' + title + '</div><ul class="dupe-list">' + rows + '</ul>' +
+    (found.length > 5 ? '<div class="small muted">+ ' + (found.length - 5) + ' more matching</div>' : '') +
+    '<div class="dupe-footer"><button class="btn sm ghost" type="button" data-action="discard-draft">✕ Skip / Discard</button>' +
+    (d ? '<button class="btn sm success" type="button" data-action="save-draft"' + (scan.saving ? ' disabled' : '') + '>💾 Save anyway (keep both)</button>' : '<span class="small muted">You can still scan it and keep both.</span>') +
+    '</div></div>';
+}
+const dupeSlotHtml = (found = findDuplicates()) => '<div id="dupe-slot">' + dupeBannerHtml(found) + '</div>';
+
+// Re-check in place while the user types, without re-rendering the form.
+function updateDupes() {
+  const slot = $('#dupe-slot');
+  if (!slot || route.view !== 'scan' || scan.editing) return;
+  const found = findDuplicates();
+  const next = document.createElement('div'); next.innerHTML = dupeBannerHtml(found);
+  if (slot.innerHTML !== next.innerHTML) slot.innerHTML = next.innerHTML;
+  const save = $('#save-draft-btn'), discard = $('#discard-draft-btn');
+  if (save) save.textContent = saveBtnText(found);
+  if (discard) discard.textContent = discardBtnText(found);
+}
+
+// The vault may have changed since the tab loaded (a tribemate, another device).
+const recheckDupes = () => loadSolo().then(loadTribe).then(updateDupes).catch(e => console.warn(e));
+
+// Read-only preview: nothing here can replace or lose the scan draft.
+function dupePreview(id) {
+  const i = findItem(id); if (!i) return;
+  openModal('Existing ' + typeName(i), '<div class="row">' + leadPill(i) + modePill(i.server_mode) + verPill(i.verification) + visPills(i) + '</div>' +
+    '<div style="margin-top:10px">' + headHtml(i) + '</div>' +
+    '<dl class="kv" style="margin-top:12px"><dt>Server</dt><dd>' + esc(i.server_name || 'Hidden') + '</dd><dt>Map</dt><dd>' + esc(i.map) + '</dd><dt>Owner</dt><dd>' + esc(i.owner_handle) + '</dd><dt>Tribe</dt><dd>' + esc(i.tribe_name || '—') + '</dd></dl>' +
+    '<div class="section-title">' + statsTitle(i) + '</div>' + bodyStats(i) +
+    '<div class="section-title">Proof photo</div>' + (i.source_image_url ? proofZoomHtml(i.source_image_url, 'Original scan proof') : '<div class="empty">No photo attached.</div>') +
+    '<div class="row" style="margin-top:14px"><button class="btn primary block" type="button" data-action="close-modal-btn">Back to my scan</button></div>');
+}
+
+// Overwrite the matched item's stats and proof with this scan; its server, sharing and notes stay.
+async function updateExisting(id) {
+  const current = scan, d = current.draft, item = findItem(id);
+  if (!d || !item || item.type !== d.type || !canEdit(item) || current.saving) return;
+  if (d.type === 'dino' && !String(d.species).trim()) { toast('Species is required'); return; }
+  if (d.type === 'blueprint' && !String(d.item_name).trim()) { toast('Item name is required'); return; }
+  if (!confirm('Update "' + itemTitle(item) + '" on ' + (item.server_name || 'Single Player') + ' with this scan? Its stats and proof photo are replaced. Server, sharing and notes stay as they are.')) return;
+  const pick = (keys) => Object.fromEntries(keys.map(k => [k, d[k]]));
+  const filled = (keys) => Object.fromEntries(keys.filter(k => d[k] != null && d[k] !== '' && !(Array.isArray(d[k]) && !d[k].length)).map(k => [k, d[k]]));
+  const body = d.type === 'chibi' ? { ...pick(['chibi_name', 'rarity', 'level']), ...filled(['xp', 'colors', 'event_source']) }
+    : d.type === 'dino' ? { ...pick(['species', 'level', 'sex', 'imprint_pct', 'capture_source', 'final_stats']), ...filled(['nickname', 'stat_points', 'traits']) }
+    : pick(['item_name', 'category', 'quality_tier', 'stats', 'clipped_tooltip']);
+  if (d.type === 'blueprint') {
+    const costs = typeof d.crafting_costs_text === 'string' ? parseCosts(d.crafting_costs_text) : d.crafting_costs;
+    if (costs) body.crafting_costs = costs;
+  }
+  if (d.notes && !item.notes) body.notes = d.notes;
+  body.action = 'edit';
+  current.saving = true; render();
+  try {
+    if (current.image) {
+      if (!current.imageId) current.imageId = (await api('/api/images', { method: 'POST', body: { dataUrl: current.image } })).id;
+      body.image_id = current.imageId;
+      if (current.scanId) body.scan_id = current.scanId;
+    }
+    const saved = (await api('/api/items/' + item.id, { method: 'PATCH', body })).item;
+    if (scan !== current) return;
+    scan = freshScan();
+    toast('Updated existing · ' + VERIF[saved.verification]);
+    go('vault');
+    watchAfterScanChange();
+  } catch (e) { current.saving = false; toast(e.message); if (scan === current) render(); }
 }
 
 function confirmCard() {
@@ -1287,7 +1422,8 @@ function confirmCard() {
     </div>`;
   }
   const todo = scan.lowConf.filter(f => !scan.confirmed.has(f)).length;
-  return `<div class="panel">${rescanBar}
+  const found = scan.editing ? [] : findDuplicates();
+  return `<div class="panel">${rescanBar}${scan.editing ? '' : dupeSlotHtml(found)}
     <div class="row"><div><div class="eyebrow">Confirm &amp; Edit Card</div><h2 style="margin:2px 0 0;font-size:20px">${scan.editing ? esc(itemTitle(scan.editing)) : scan.manual ? 'Manual entry' : 'Review extracted stats'}</h2></div><span class="spacer"></span>${scan.editing ? '' : scanClearBtn()}
       ${scan.editing ? '' : `<div class="seg"><button type="button" data-action="draft-type" data-type="dino" class="${isDino ? 'active' : ''}">Dino</button><button type="button" data-action="draft-type" data-type="blueprint" class="${d.type === 'blueprint' ? 'active' : ''}">Blueprint</button><button type="button" data-action="draft-type" data-type="chibi" class="${isChibi ? 'active' : ''}">Chibi</button></div>`}</div>
     ${scan.editing && d.server_mode !== scan.editing.server_mode ? `<div class="note" style="margin-top:10px">⚠️ <span>Items can't transfer between environments in-game, so change this only to fix a data entry mistake. An entry whose environment was changed does not rank on Official leaderboards.</span></div>` : ''}
@@ -1297,7 +1433,7 @@ function confirmCard() {
       ${scan.lowConf.length ? `<span class="pill locked">${todo ? todo + ' low-confidence field' + (todo > 1 ? 's' : '') + ' to verify' : 'All flagged fields confirmed'}</span>` : ''}</div>
     ${scan.image ? `<div class="preview proof-preview" style="max-width:420px">${proofZoomHtml(scan.image, 'Scan proof')}<span class="pill ver-verified_scan tag">Proof photo</span></div>` : (scan.editing && scan.editing.source_image_url ? `<div class="preview proof-preview" style="max-width:420px">${proofZoomHtml(scan.editing.source_image_url, 'Scan proof')}<span class="pill ver-verified_scan tag">Proof photo</span></div>` : '')}
     ${specific}${common}
-    <div class="row" style="margin-top:16px"><button class="btn success" type="button" data-action="save-draft" ${scan.saving ? 'disabled' : ''}>💾 ${scan.saving ? 'Saving…' : scan.editing ? 'Save changes' : 'Save to Vault'}</button><button class="btn ghost" type="button" data-action="discard-draft">${scan.editing ? 'Cancel' : 'Discard'}</button>${scan.editing ? '' : scanClearBtn()}</div>
+    <div class="row" style="margin-top:16px"><button class="btn success" type="button" id="save-draft-btn" data-action="save-draft" ${scan.saving ? 'disabled' : ''}>${saveBtnText(found)}</button><button class="btn ghost" type="button" id="discard-draft-btn" data-action="discard-draft">${discardBtnText(found)}</button>${scan.editing ? '' : scanClearBtn()}</div>
   </div>`;
 }
 
@@ -1374,6 +1510,7 @@ async function runScan() {
   } finally {
     clearTimeout(timer);
     if (scanCtrl === ctrl) scanCtrl = null;
+    if (scan === current && scan.draft && !scan.editing && ['dino', 'blueprint', 'chibi'].includes(scan.draft.type)) recheckDupes();
     if (scan === current && !ctrl.cancelled) { scan.scanning = false; if (route.view === 'scan') { render(); if (scan.draft) window.scrollTo(0, 0); } else refreshWatchUi(); watchAfterScanChange(); }
   }
 }
@@ -1467,6 +1604,7 @@ async function saveDraft() {
       if (current.image && !current.imageId) current.imageId = (await api('/api/images', { method:'POST', body:{ dataUrl: current.image } })).id;
       saved = (await api('/api/items', { method:'POST', body:{ ...body, item_type:d.type, image_id: current.imageId, scan_id: current.scanId } })).item;
       prefs.activeServer = { server_name: saved.server_name, map: saved.map, server_mode: saved.server_mode, cluster_name: saved.cluster_name || '' }; savePrefs(); recordUsedServer(prefs.activeServer);
+      data.mine = [{ ...saved, image_sha256: current.sha || undefined }, ...data.mine.filter(i => i.id !== saved.id)];
     }
     scan = freshScan();
     toast('Saved · ' + VERIF[saved.verification]);
@@ -1510,7 +1648,7 @@ function renderLeaderboards() {
     <label class="f">${type === 'dino' ? 'Species' : 'Blueprint item'}<select data-lb="lbSubject">${lb.subjects.map(s => opt(s, s, lb.subject)).join('')}</select></label>
     <label class="f">Stat<select data-lb="lbStat">${lb.stats.map(k => opt(k, statLabel(type, k), lb.stat)).join('')}</select></label>
   </div>
-  <div class="note">⚖️ <span><b>Official servers only.</b> Entries must be public, AI-scanned and have a proof photo. Unofficial, Single Player and manual entries never rank.</span></div>
+  <div class="note">⚖️ <span><b>Official servers only.</b> Entries must be public, AI-scanned and have a proof photo. Unofficial, Single Player and manual entries never rank. Re-uploads of the same screenshot or creature count once.</span></div>
   ${lb.rows.length ? `<div style="overflow-x:auto"><table class="lb"><thead><tr><th>Rank</th><th>${esc(statLabel(type, lb.stat))}</th><th>${type === 'dino' ? 'Species' : 'Item'}</th><th class="hide-sm">Player / Tribe</th><th class="hide-sm">Verification</th><th>Proof</th><th></th></tr></thead><tbody>
     ${lb.rows.map((r, n) => `<tr class="${n < 3 ? 'top' + (n + 1) : ''} ${isMine(r) ? 'mine' : ''}">
       <td class="rank">#${n + 1}</td>
@@ -1959,6 +2097,8 @@ const actions = {
   },
   'confirm-field': (el) => { scan.confirmed.add(el.dataset.field); render(); },
   'save-draft': () => saveDraft(),
+  'dupe-view': (el, id) => dupePreview(id),
+  'dupe-update': (el, id) => updateExisting(id),
   'discard-draft': () => clearScanState(),
   'scan-clear': () => clearScanState(),
   'lb-tab': (el) => { prefs.lbTab = el.dataset.tab; savePrefs(); render(); refresh(); },
@@ -2142,7 +2282,7 @@ document.addEventListener('input', (e) => {
     const again = $(`[data-filter="${t.dataset.filter}"][data-scope-filter="${t.dataset.scopeFilter}"]`); if (again) { again.focus(); try { again.setSelectionRange(pos, pos); } catch {} }
     return;
   }
-  if (t.dataset.draft && scan.draft && ((t.tagName === 'INPUT' && t.type !== 'checkbox') || t.tagName === 'TEXTAREA')) setDraftField(t.dataset.draft, t.value);
+  if (t.dataset.draft && scan.draft && ((t.tagName === 'INPUT' && t.type !== 'checkbox') || t.tagName === 'TEXTAREA')) { setDraftField(t.dataset.draft, t.value); updateDupes(); }
 });
 
 document.addEventListener('change', (e) => {
@@ -2230,6 +2370,7 @@ document.addEventListener('change', (e) => {
     if (t.dataset.draft === 'chibi_name') { const c = chibiByName(t.value); if (c) { scan.draft.chibi_name = c.name; const r = CHIBI_RARITIES.find(x => rarityKey(x) === c.rarity); if (r && scan.manual) scan.draft.rarity = r; t.value = c.name; const sel = $('[data-draft="rarity"]'); if (sel) sel.value = scan.draft.rarity; } }
     if (t.tagName === 'SELECT' || t.type === 'checkbox') { render(); return; }
     // Re-render on the next tick so a click on Save right after typing is not swallowed.
+    updateDupes();
     setTimeout(() => { if (route.view === 'scan' && !(document.activeElement && document.activeElement.dataset.draft)) render(); else updateSaveLabel(); }, 150);
   }
 });

@@ -1,4 +1,5 @@
 import { requireAuth, json, fail } from './_helpers.js';
+import { rankingIds, precedence } from './_leaderboard.js';
 import { PUBLIC_SELECT, toPublicItem, statsOf, DSTATS, BP_STATS, OFFICIAL } from './_items.js';
 
 export async function onRequestGet({ request, env }) {
@@ -10,9 +11,11 @@ export async function onRequestGet({ request, env }) {
   const type = q.get('item_type') === 'blueprint' ? 'blueprint' : 'dino';
 
   // Official, public, scan-backed with a proof image. Nothing else is ever ranked.
-  const rows = (await env.DB.prepare(
-    PUBLIC_SELECT + " AND i.server_mode = ?2 AND i.item_type = ?3 AND i.verification IN ('verified_scan','edited_scan') AND i.image_id IS NOT NULL AND COALESCE(i.origin_mode, i.server_mode) = i.server_mode LIMIT 2000"
-  ).bind(user.id, mode, type).all()).results.map(toPublicItem);
+  const found = (await env.DB.prepare(
+    PUBLIC_SELECT + " AND i.server_mode = ?2 AND i.item_type = ?3 AND i.verification IN ('verified_scan','edited_scan') AND i.image_id IS NOT NULL AND COALESCE(i.origin_mode, i.server_mode) = i.server_mode ORDER BY i.created_at, i.id LIMIT 2000"
+  ).bind(user.id, mode, type).all()).results;
+  const keep = await rankingIds(env, found);
+  const rows = found.filter((r) => keep.has(r.id)).map(toPublicItem);
 
   const nameOf = (i) => (i.type === 'dino' ? i.species : i.item_name);
   const names = new Map();
@@ -22,6 +25,6 @@ export async function onRequestGet({ request, env }) {
   const matching = rows.filter((r) => nameOf(r).toLowerCase() === subject.toLowerCase());
   const stats = type === 'dino' ? DSTATS : BP_STATS[matching[0] ? matching[0].category : 'saddle'];
   const stat = stats.includes(q.get('stat')) ? q.get('stat') : type === 'dino' ? 'melee' : stats[0];
-  const ranked = matching.filter((r) => statsOf(r)[stat] > 0).sort((a, b) => statsOf(b)[stat] - statsOf(a)[stat]).slice(0, 100);
+  const ranked = matching.filter((r) => statsOf(r)[stat] > 0).sort((a, b) => statsOf(b)[stat] - statsOf(a)[stat] || precedence(a, b)).slice(0, 100);
   return json({ mode, item_type: type, subjects, subject, stats, stat, rows: ranked });
 }

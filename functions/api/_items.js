@@ -182,6 +182,7 @@ export function toItem(row) {
     verification: row.verification,
     env_changed: !!row.origin_mode && row.origin_mode !== row.server_mode,
     image_id: row.image_id,
+    ...(row.image_sha256 ? { image_sha256: row.image_sha256 } : {}),
     source_image_url: row.image_id ? '/api/images/' + row.image_id : null,
     sample: !!row.is_sample,
     created_at: row.created_at,
@@ -198,12 +199,17 @@ export function toPublicItem(row) {
   }
   delete item.tribe_id;
   delete item.notes;
+  delete item.image_sha256;
   item.flag_count = row.flag_count || 0;
   item.flagged_by_me = !!row.flagged_by_me;
   return item;
 }
 
+// Proof photo hash, for duplicate detection.
+export const shaColumn = (alias) => `(SELECT sha256 FROM images WHERE images.id = ${alias}.image_id) AS image_sha256`;
+
 export const PUBLIC_SELECT = `SELECT i.*,
+  ${shaColumn('i')},
   (SELECT COUNT(*) FROM flags f WHERE f.item_id = i.id AND f.status = 'open') AS flag_count,
   (SELECT COUNT(*) FROM flags f WHERE f.item_id = i.id AND f.reporter_id = ?1) AS flagged_by_me
   FROM items i WHERE i.visibility = 'public' AND (i.is_sample = 0 OR i.owner_id = ?1)`;

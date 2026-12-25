@@ -630,3 +630,13 @@ body.lightbox-open{overflow:hidden}
 .tribe-card .invite input{flex:1 1 180px;min-width:0}
 .tribe-card .member{flex-wrap:wrap}
 .tribe-card,.my-tribes,.my-tribes .panel{min-width:0}
+
+/* v20261225-14: duplicate warning on Scan */
+.dupe-banner{border:1px solid var(--amber);background:rgba(245,179,36,.1);border-radius:14px;padding:12px;margin:10px 0;text-align:left;min-width:0}
+.dupe-title{font-weight:900;color:var(--amber);font-size:14.5px}
+.dupe-list{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column;gap:8px}
+.dupe-item{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;border-top:1px solid rgba(245,179,36,.25);padding-top:8px}
+.dupe-info{flex:1 1 220px;min-width:0;overflow-wrap:anywhere;display:flex;flex-direction:column;gap:3px}
+.dupe-note{color:var(--amber)}
+.dupe-actions,.dupe-footer{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.dupe-footer{margin-top:10px}

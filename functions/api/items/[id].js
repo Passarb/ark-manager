@@ -72,22 +72,23 @@ export async function onRequestPatch({ request, env, params }) {
   }
   if (b.show_server_publicly !== undefined) next.show_server_publicly = b.show_server_publicly === true ? 1 : 0;
   let nextImageId = row.image_id;
-  if (isEdit && b.scan_id) {
-    const sc = await env.DB.prepare('SELECT result_json FROM scans WHERE id = ? AND user_id = ?').bind(String(b.scan_id), user.id).first();
-    if (sc && sc.result_json) {
-      let scData = null;
-      try { scData = JSON.parse(sc.result_json); } catch {}
-      if (scData) {
-        const scClean = cleanData(type, scData);
-        next.verification = statSignature(type, scClean) === statSignature(type, merged) ? 'verified_scan' : 'edited_scan';
-      }
-    }
-  } else if (next.verification === 'verified_scan' && (modeChanged || statSignature(type, before) !== statSignature(type, merged))) {
-    next.verification = 'edited_scan';
-  }
+  let nextSha = null;
   if (isEdit && b.image_id && typeof b.image_id === 'string') {
-    const imgRow = await env.DB.prepare('SELECT id FROM images WHERE id = ? AND owner_id = ?').bind(b.image_id, user.id).first();
-    if (imgRow) nextImageId = imgRow.id;
+    const imgRow = await env.DB.prepare('SELECT id, sha256 FROM images WHERE id = ? AND owner_id = ?').bind(b.image_id, user.id).first();
+    if (imgRow) { nextImageId = imgRow.id; nextSha = imgRow.sha256; }
+  }
+  // A scan only backs this edit if it read the photo being attached (when a new one is).
+  let scClean = null;
+  if (isEdit && b.scan_id) {
+    const sc = await env.DB.prepare('SELECT result_json, image_sha256 FROM scans WHERE id = ? AND user_id = ?').bind(String(b.scan_id), user.id).first();
+    if (sc && sc.result_json && (!nextSha || sc.image_sha256 === nextSha)) {
+      try { scClean = cleanData(type, JSON.parse(sc.result_json)); } catch {}
+    }
+  }
+  if (scClean) {
+    next.verification = statSignature(type, scClean) === statSignature(type, merged) ? 'verified_scan' : 'edited_scan';
+  } else if (next.verification === 'verified_scan' && (modeChanged || nextImageId !== row.image_id || statSignature(type, before) !== statSignature(type, merged))) {
+    next.verification = 'edited_scan';
   }
 
   // Tribe binding: explicit tribe_id, or re-checked against the (possibly changed) visibility / environment / cluster.

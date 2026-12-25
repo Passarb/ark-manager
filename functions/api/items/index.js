@@ -1,5 +1,5 @@
 import { requireAuth, json, fail, readJson, now, newId } from '../_helpers.js';
-import { MAPS, cleanMap, MODES, VISIBILITY, str, cleanData, statSignature, toItem, clusterFor, serverNameFor } from '../_items.js';
+import { MAPS, cleanMap, MODES, VISIBILITY, str, cleanData, statSignature, toItem, clusterFor, serverNameFor, shaColumn } from '../_items.js';
 import { memberships, resolveItemTribe, activeLink } from '../tribes/_tribes.js';
 
 export async function onRequestGet({ request, env }) {
@@ -11,7 +11,7 @@ export async function onRequestGet({ request, env }) {
   let rows = [];
   let tribeId = null;
   if (scope === 'solo') {
-    rows = (await env.DB.prepare('SELECT * FROM items WHERE owner_id = ? ORDER BY created_at DESC LIMIT 1000').bind(user.id).all()).results;
+    rows = (await env.DB.prepare('SELECT items.*, ' + shaColumn('items') + ' FROM items WHERE owner_id = ? ORDER BY created_at DESC LIMIT 1000').bind(user.id).all()).results;
   } else {
     const want = str(q.get('tribe_id'), 60);
     const chosen = want ? ms.filter((m) => m.tribe_id === want) : ms;
@@ -21,7 +21,7 @@ export async function onRequestGet({ request, env }) {
     for (const m of chosen) {
       // Shared items bound to this tribe, plus the viewer's own items from the same environment (and cluster).
       const part = (await env.DB.prepare(
-        `SELECT * FROM items WHERE (tribe_id = ?1 AND (owner_id = ?2 OR (visibility IN ('tribe','public') AND is_sample = 0)))
+        `SELECT items.*, ${shaColumn('items')} FROM items WHERE (tribe_id = ?1 AND (owner_id = ?2 OR (visibility IN ('tribe','public') AND is_sample = 0)))
            OR (owner_id = ?2 AND server_mode = ?3 AND (?4 = 0 OR LOWER(COALESCE(cluster_name, '')) = LOWER(?5)))
          ORDER BY created_at DESC LIMIT 1000`
       ).bind(m.tribe_id, user.id, m.environment, m.environment.startsWith('unofficial_') ? 1 : 0, m.cluster_name || '').all()).results;
