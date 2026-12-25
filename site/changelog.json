@@ -1,6 +1,16 @@
 {
   "releases": [
     {
+      "version": "20261225-19",
+      "date": "December 25, 2026",
+      "title": "Join Discord button in the top bar",
+      "highlights": [
+        "A Join Discord button now sits right after Install App in the top bar, in the same style, and opens the Ark Manager Discord invite in a new tab.",
+        "Signed-in players who are already in the Ark Manager Discord don't see the button. Everyone else, including signed-out visitors on the sign-in screen, does.",
+        "After you join and come back to Ark Manager, the button hides on its own."
+      ]
+    },
+    {
       "version": "20261225-18",
       "date": "December 25, 2026",
       "title": "Discord server member search and direct tribe invites",

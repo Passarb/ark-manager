@@ -1,6 +1,7 @@
 import { getSessionUser, getPendingUser, OWNER_ID } from './_session.js';
 import { readJson, fail } from '../_helpers.js';
 import { getAiQuotaStatus } from '../_ai_quota.js';
+import { guildMembershipCached } from '../_discord.js';
 
 export async function onRequestGet({ request, env }) {
   const headers = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' };
@@ -13,7 +14,10 @@ export async function onRequestGet({ request, env }) {
     } catch {}
     const user = { id: s.id, username: s.username, displayName: s.displayName, avatarUrl: s.avatarUrl, role: s.id === OWNER_ID ? 'owner' : 'member', isOwner: s.id === OWNER_ID, default_public: defaultPublic };
     const ai_quota = await getAiQuotaStatus(env);
-    return new Response(JSON.stringify({ authenticated: true, user, ai_quota }), { status: 200, headers });
+    // v20261225-19: true / false / null (unknown). Never fails the request.
+    let in_discord_guild = null;
+    try { in_discord_guild = await guildMembershipCached(env, request, s.id); } catch { in_discord_guild = null; }
+    return new Response(JSON.stringify({ authenticated: true, user, ai_quota, in_discord_guild }), { status: 200, headers });
   }
   const p = await getPendingUser(request, env);
   if (p) {

@@ -241,3 +241,44 @@ export async function sendDirectMessage(env, request, discordUserId, content) {
     return { sent: false, code: -1 };
   }
 }
+
+/* ---------- Guild membership for the top-bar Join Discord button (v20261225-19) ---------- */
+// Returns true (in the Ark Manager Discord), false (not in it) or null (unknown: Discord error, timeout, not configured).
+// Cached per user in KV IMAGES: 5 minutes when in the guild, 60 seconds when not, so the button disappears
+// soon after someone joins. Errors are never cached and never thrown.
+const MEMBER_TTL_IN = 300, MEMBER_TTL_OUT = 60;
+export async function guildMembershipCached(env, request, discordUserId) {
+  const id = String(discordUserId || '');
+  if (!/^\d{5,25}$/.test(id)) return null;
+  const mock = mockMembers(env, request);
+  try {
+    if (mock) {
+      // Local tests only: DISCORD_MOCK_MEMBER_ERROR=<status> simulates a Discord API failure.
+      if (env.DISCORD_MOCK_MEMBER_ERROR) return null;
+      return mock.some((m) => String(m.user?.id) === id);
+    }
+    if (!discordReady(env)) return null;
+    const key = `discord:member:${id}`;
+    if (env.IMAGES) {
+      try {
+        const c = await env.IMAGES.get(key);
+        if (c === '1') return true;
+        if (c === '0') return false;
+      } catch {}
+    }
+    const r = await fetch(`${API}/guilds/${env.DISCORD_GUILD_ID}/members/${id}`, {
+      headers: { Authorization: `Bot ${env.DISCORD_BOT_TOKEN}`, 'User-Agent': 'DiscordBot (https://arkmanager.app, 1.0)' },
+      signal: AbortSignal.timeout(4000),
+    });
+    let result;
+    if (r.ok) result = true;
+    else if (r.status === 404) result = false;
+    else return null;
+    if (env.IMAGES) {
+      try { await env.IMAGES.put(key, result ? '1' : '0', { expirationTtl: result ? MEMBER_TTL_IN : MEMBER_TTL_OUT }); } catch {}
+    }
+    return result;
+  } catch {
+    return null;
+  }
+}

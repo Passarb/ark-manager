@@ -40,7 +40,7 @@ const aiOff = () => aiPaused() ? ' disabled aria-disabled="true" title="AI scann
 
 /* ---------------- Discord auth ---------------- */
 let authUser = null;
-const APP_VERSION = '20261225-18';
+const APP_VERSION = '20261225-19';
 const DISCORD_INVITE_URL = 'https://discord.gg/AykRTQhrcF';
 const AUTH_ERRORS = {
   not_allowed: "This Discord account isn't on the beta allowlist. Public sign-ups are currently closed.",
@@ -98,6 +98,7 @@ function renderPendingCard(u) {
   </div>`;
 }
 function showPending(u) {
+  setDiscordMembership(null);
   authUser = null;
   closeModal();
   setChromeVisible(false);
@@ -145,6 +146,7 @@ function renderSignInGate(errKey) {
   </div>`;
 }
 function showSignIn(errKey) {
+  setDiscordMembership(null);
   authUser = null;
   closeModal();
   setChromeVisible(false);
@@ -173,7 +175,7 @@ async function boot() {
   const errKey = params.get('auth_error');
   if (errKey) { params.delete('auth_error'); const q = params.toString(); history.replaceState(null, '', location.pathname + (q ? '?' + q : '') + location.hash); }
   const me = await fetchMe();
-  if (me && me.authenticated && me.user && me.user.id) { setAiQuota(me.ai_quota); adoptUser(me.user); showApp(); }
+  if (me && me.authenticated && me.user && me.user.id) { setAiQuota(me.ai_quota); adoptUser(me.user); setDiscordMembership(me.in_discord_guild); showApp(); }
   else if (me && !me.authenticated && me.pendingApproval && me.pendingUser && me.pendingUser.id) showPending(me.pendingUser);
   else showSignIn(errKey);
 }
@@ -2859,8 +2861,28 @@ if ('serviceWorker' in navigator) {
     .then((reg) => { swReg = reg; })
     .catch((e) => console.warn('service worker', e));
 }
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { checkForUpdate(false); if (authUser) refreshAiQuota(); } });
-window.addEventListener('focus', () => checkForUpdate(false));
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { checkForUpdate(false); if (authUser) refreshAiQuota(); recheckDiscordMembership(); } });
+window.addEventListener('focus', () => { checkForUpdate(false); recheckDiscordMembership(); });
+
+/* ---------------- Join Discord top-bar button (v20261225-19) ---------------- */
+// Shown unless the signed-in user is confirmed to be in the Ark Manager Discord (in_discord_guild === true).
+let discordMembership = null;
+let discordJoinClickedAt = 0;
+let discordRecheckAt = 0;
+function setDiscordMembership(v) {
+  discordMembership = v === true ? true : v === false ? false : null;
+  const b = document.getElementById('discord-join-btn');
+  if (b) b.hidden = discordMembership === true;
+}
+async function recheckDiscordMembership() {
+  // Only after the user clicked Join Discord, and at most once every 15 seconds.
+  if (!authUser || !discordJoinClickedAt || discordMembership === true) return;
+  if (Date.now() - discordRecheckAt < 15000) return;
+  discordRecheckAt = Date.now();
+  const me = await fetchMe();
+  if (me && me.authenticated && me.user && authUser && String(me.user.id) === String(authUser.id)) setDiscordMembership(me.in_discord_guild);
+}
+document.getElementById('discord-join-btn')?.addEventListener('click', () => { discordJoinClickedAt = Date.now(); discordRecheckAt = 0; });
 setInterval(() => { if (!document.hidden) checkForUpdate(false); }, 180000);
 updateInstallButtons();
 

@@ -286,7 +286,9 @@ select{appearance:none;background-image:linear-gradient(45deg,transparent 50%,va
 
 /* Discord auth gate */
 body.auth-pending > :not(#auth-loading){visibility:hidden}
-body.signed-out .demo-banner,body.signed-out .topbar,body.signed-out .bottomnav{display:none!important}
+body.signed-out .demo-banner,body.signed-out .bottomnav{display:none!important}
+body.signed-out .topbar .topnav,body.signed-out .topbar .toolbar,body.signed-out .topbar .topbar-user{display:none!important}
+body.signed-out .topbar .brand{pointer-events:none}
 body.signed-out{padding-bottom:0}
 .auth-loading{position:fixed;inset:0;z-index:300;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:var(--bg)}
 .auth-loading .brand-mark{width:44px;height:44px}
@@ -512,9 +514,13 @@ body.signed-out .status-row,body.auth-pending .status-row{display:none!important
 .topbar .topbar-user{margin-left:0}
 /* Top bar: logo, Install, nav, then one matching Help / Feedback / What's New group and the account chip. */
 .topbar .install-btn{margin-left:-6px;flex:none}
+.topbar .discord-join-btn{margin-left:0}
+.topbar .install-btn[hidden]+.discord-join-btn{margin-left:-6px}
+.topbar .discord-join-btn .dj-ico{flex:none;color:#a5b4fc}
+.topbar .discord-join-btn:hover .dj-ico{color:#c7d2fe}
 .topbar .toolbar{display:flex;gap:6px;flex:none;margin-left:auto}
-.topbar .tool-btn,.topbar .install-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:34px;padding:0 10px;font-size:12.5px;font-weight:700;white-space:nowrap}
-.topbar .install-btn[hidden]{display:none}
+.topbar .tool-btn,.topbar .install-btn,.topbar .discord-join-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:34px;padding:0 10px;font-size:12.5px;font-weight:700;white-space:nowrap}
+.topbar .install-btn[hidden],.topbar .discord-join-btn[hidden]{display:none}
 .topbar .tool-btn{position:relative}
 .topbar .tool-btn .vn-new{position:absolute;top:-2px;right:-2px;width:9px;height:9px;border-radius:50%;background:var(--cyan);border:2px solid var(--bg)}
 .topbar .tool-btn .vn-new[hidden]{display:none}
@@ -526,6 +532,10 @@ body.signed-out .status-row,body.auth-pending .status-row{display:none!important
 @media (max-width:699px),(min-width:960px) and (max-width:1439px){
   .topbar .install-btn{width:34px;padding:0;gap:0;font-size:0}
   .topbar .install-btn::before{content:'📲';font-size:14px}
+  .topbar .discord-join-btn{width:34px;padding:0;gap:0}
+  .topbar .discord-join-btn::before{content:none}
+  .topbar .discord-join-btn .dj-ico{width:17px;height:17px}
+  .topbar .discord-join-btn .dj-label{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 }
 @media (max-width:420px){.topbar .toolbar{gap:4px}}
 @media (max-width:379px){.topbar .brand-text{display:none}}
@@ -679,6 +689,8 @@ select[data-bp-sort],select[data-bp-material]{min-width:0;max-width:100%}
 .color-region{display:inline-flex;align-items:center;gap:4px}
 .color-region i{width:16px;height:16px;border-radius:4px;border:1px solid var(--border2);display:inline-block}
 .watch-thumb:not(img){display:grid;place-items:center;font-size:18px}
+
+/* v20261225-19: Join Discord top-bar button */
 
 /* v20261225-18: Discord member search + direct tribe invites */
 .dinv-section{margin-bottom:14px}
