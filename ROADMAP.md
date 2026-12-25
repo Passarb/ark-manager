@@ -29,15 +29,16 @@ Release notes for every version are in [`site/changelog.json`](site/changelog.js
 
 ## Imports & Platform Sync (Planned)
 
-4. **OneDrive cloud screenshot sync** (Microsoft Graph OAuth, `Files.Read`) and an **Android PWA Share Target** so screenshots can be shared straight into Ark Manager.
-5. **Steam account linking** (Steam OpenID) for a verified Steam profile badge and a one-click copyable `DinoExports` path helper.
-6. **Optional Windows desktop tray watcher** that auto-discovers and syncs `DinoExports` (`.ini`) and Xbox Game Bar `Captures` in real time.
+4. **OneDrive cloud screenshot sync** (Microsoft Graph OAuth, read-only `Files.Read`) to import Xbox screenshots from OneDrive on iPhone, Android, or desktop.
+5. **Android PWA Share Target** so installed Android users can tap **Share → Ark Manager** from the Xbox or OneDrive app to send screenshots straight to Scan.
+6. **Steam account linking** (Steam OpenID) for a verified Steam profile badge and a one-click copyable `DinoExports` path helper.
+7. **Optional Windows desktop tray watcher** that auto-discovers and syncs `DinoExports` (`.ini`) and Xbox Game Bar `Captures` in real time.
 
 ## UI & Polish (Planned)
 
-7. **Compact Tribe-style row layout for Servers.** Replace the tall 2-column Server grid cards with sleek full-width horizontal rows matching **My Tribes** (star, server name, badges, verify status, and tribe on the left; compact action buttons on the right) to cut down scrolling.
+8. **Compact Tribe-style row layout for Servers.** Replace the tall 2-column Server grid cards with sleek full-width horizontal rows matching **My Tribes** (star, server name, badges, verify status, and tribe on the left; compact action buttons on the right) to cut down scrolling.
 
 ## Discord Expansion (Post-Beta)
 
-8. **Discord slash commands** (`/whois`, `/roster`) and auto-updated pinned server roster embeds, with an optional Gateway bot later.
-9. **"Add to your Discord"** for external tribe and cluster servers, using scoped multi-guild commands kept separate from the main Ark Manager Discord.
+9. **Discord slash commands** (`/whois`, `/roster`) and auto-updated pinned server roster embeds, with an optional Gateway bot later.
+10. **"Add to your Discord"** for external tribe and cluster servers, using scoped multi-guild commands kept separate from the main Ark Manager Discord.
