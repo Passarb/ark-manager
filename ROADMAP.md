@@ -50,7 +50,7 @@ Release notes for every version are in [`site/changelog.json`](site/changelog.js
 
 13. **Tribe Manage polish & ownership transfer.** Move the `On:` server pills out of the **My Tribes** card header and into the expanded Manage panel right before **Tribe Name** (keeping collapsed rows compact for multi-server tribes), keep **Tribe Name** editing Owner-only, and add an Owner-only **Transfer ownership** flow to hand a tribe to another member.
 
-14. **Public Showcase cleanup, layout & privacy controls.** Remove the **Manage** button from public Showcase cards (item management stays in My Vault), hide map and server details, and tighten the UI spacing (exploring the compact horizontal row style used in **Servers** and **My Tribes**). Add a per-user preference (owner-editable only) to hide/show the owner handle on public Showcase cards, plus a matching hide/show option for the Tribe name with an Owner-set **tribe default preference** that any tribe member can hide or unhide.
+14. **Public Showcase cleanup, responsive card layout & privacy controls.** Remove the **Manage** button from public Showcase cards (item management stays in My Vault), hide map and server details, and standardize on the **My Vault** card style across everything except **Leaderboards** and **Servers** with consistent, clean responsive spacing for both desktop browsers and phone screens. Add a per-user preference (owner-editable only) to hide/show the owner handle on public Showcase cards, plus a matching hide/show option for the Tribe name with an Owner-set **tribe default preference** that any tribe member can hide or unhide.
 
 ## Discord Expansion (Post-Beta)
 
