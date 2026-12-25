@@ -29,11 +29,11 @@ Release notes for every version are in [`site/changelog.json`](site/changelog.js
 
 ## Imports & Platform Sync (Planned)
 
-4. **OneDrive cloud screenshot sync** (Microsoft Graph OAuth, read-only `Files.Read`) to import Xbox screenshots from OneDrive on iPhone, Android, or desktop.
-5. **Android PWA Share Target** so installed Android users can tap **Share → Ark Manager** from the Xbox or OneDrive app to send screenshots straight to Scan.
-6. **Steam account linking** (Steam OpenID) for a verified Steam profile badge and a one-click copyable `DinoExports` path helper.
-7. **Xbox / Microsoft account linking** for a verified Xbox Gamertag badge on profiles and tribe rosters (Xbox console and Windows Xbox/Game Pass), sharing Microsoft auth with OneDrive sync.
-8. **Discord Connected Accounts sync** (Discord `connections` OAuth scope) so players can import verified **PlayStation (PSN)**, **Xbox**, **Steam**, **Twitch**, and **YouTube** badges in one click.
+4. **Discord Connected Accounts sync (first up for platform badges)** (Discord `connections` OAuth scope) so players can import verified **PlayStation (PSN)**, **Xbox**, **Steam**, **Twitch**, and **YouTube** badges in one click with zero extra OAuth apps.
+5. **OneDrive cloud screenshot sync** (Microsoft Graph OAuth, read-only `Files.Read`) via a single shared Microsoft Entra app to import Xbox screenshots from OneDrive on iPhone, Android, or desktop.
+6. **Xbox / Microsoft account linking** for a direct verified Xbox Gamertag badge (for players who haven't linked Xbox to Discord), riding on the same Microsoft Entra app as OneDrive sync.
+7. **Android PWA Share Target** so installed Android users can tap **Share → Ark Manager** from the Xbox or OneDrive app to send screenshots straight to Scan.
+8. **Steam account linking** (Steam OpenID) for a direct verified Steam profile badge and a one-click copyable `DinoExports` path helper.
 9. **Optional Windows desktop tray watcher** that auto-discovers and syncs `DinoExports` (`.ini`) and Xbox Game Bar `Captures` in real time.
 
 ## UI & Polish (Planned)
