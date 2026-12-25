@@ -40,7 +40,7 @@ const aiOff = () => aiPaused() ? ' disabled aria-disabled="true" title="AI scann
 
 /* ---------------- Discord auth ---------------- */
 let authUser = null;
-const APP_VERSION = '20261225-27';
+const APP_VERSION = '20261225-28';
 const REQUEST_SENT_MSG = 'Request sent — waiting for tribe owner approval';
 const DISCORD_INVITE_URL = 'https://discord.gg/AykRTQhrcF';
 const AUTH_ERRORS = {
@@ -1360,6 +1360,19 @@ function watchAfterScanChange() { setTimeout(maybeAutoScanQueue, 0); }
 
 /* ---- v20261225-23: DinoExports Rescan with DinoID dedupe (read locally, zero AI cost) ---- */
 const isDinoExportFolder = (f) => /dinoexport/i.test(String((f && f.name) || ''));
+
+/* ---- v20261225-28: Watch Folder is screenshot-only on Windows ----
+   Windows Chromium hides .ini files from showDirectoryPicker() handles, so a watched DinoExports
+   folder can never see exports there. Import DinoExports Folder / Import Dino .ini still work. */
+function isWindowsClient() {
+  try {
+    if (typeof window.__arkTestPlatform === 'string') return /win/i.test(window.__arkTestPlatform);
+    const p = navigator.userAgentData && navigator.userAgentData.platform;
+    if (p) return /windows/i.test(String(p));
+    return /windows|win32|win64|wow64/i.test(String(navigator.userAgent || '')) || /^win/i.test(String(navigator.platform || ''));
+  } catch { return false; }
+}
+const WINDOWS_DINO_WATCH_NOTE = 'Windows browsers (Brave, Chrome, Edge) block live folder watching for DinoExports .ini files, so DinoExports was not added to Watch Folder. Use Import DinoExports Folder under Capture instead; dinos already in your Vault or queue are skipped.';
 const dinoIdKey = (d) => (d && d.dino_id_1 && d.dino_id_2 ? String(d.dino_id_1) + ':' + String(d.dino_id_2) : '');
 const rescanPlural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
 
@@ -1540,6 +1553,12 @@ async function pickWatchFolder() {
   }
   if (!handle) return;
   watch.error = '';
+  if (isWindowsClient() && /dinoexport/i.test(String(handle.name || ''))) {
+    watch.error = WINDOWS_DINO_WATCH_NOTE;
+    refreshWatchUi();
+    toast(WINDOWS_DINO_WATCH_NOTE);
+    return;
+  }
   for (const f of watch.folders) {
     if (await sameFolder(f.handle, handle)) {
       highlightFolder(f.id);
@@ -1655,6 +1674,25 @@ async function initWatchFolder() {
       if (await saveFolderHandle(f.id, legacy)) folders.push(f);
     }
   }
+  if (isWindowsClient()) {
+    const keep = [];
+    for (const f of folders) {
+      if (isDinoExportFolder(f) || /dinoexport/i.test(String((f.handle && f.handle.name) || ''))) await deleteFolderHandle(f.id);
+      else keep.push(f);
+    }
+    if (keep.length !== folders.length) {
+      folders.length = 0;
+      folders.push(...keep);
+      try {
+        const legacy = await loadWatchHandle();
+        if (legacy && /dinoexport/i.test(String(legacy.name || ''))) await watchDbOp('readwrite', s => s.delete(WATCH_HANDLE_KEY));
+      } catch {}
+    }
+    // Drop stale metadata entries whose handle is gone only if they were DinoExports.
+    if (meta && meta.some(m => m && /dinoexport/i.test(String(m.name || '')))) {
+      try { localStorage.setItem(WATCH_FOLDERS_KEY, JSON.stringify(keep.map(f => ({ id: f.id, name: f.name, arkOnly: !!f.arkOnly, enabled: !!f.enabled })))); } catch {}
+    }
+  }
   watch.folders = folders;
   if (folders.length || !meta) saveFolderMeta();
   for (const f of folders) {
@@ -1700,7 +1738,7 @@ function folderRowHtml(f) {
   if (st === 'watching' || st === 'starting') btn = '<button class="btn sm" type="button" data-action="watch-folder-pause" data-id="' + id + '" aria-label="Pause watching ' + esc(f.name) + '">⏸ Pause</button>';
   else if (st === 'needs') btn = '<button class="btn sm primary" type="button" data-action="watch-folder-resume" data-id="' + id + '" aria-label="Re-authorize ' + esc(f.name) + '">🔑 Re-authorize</button>';
   else btn = '<button class="btn sm primary" type="button" data-action="watch-folder-resume" data-id="' + id + '" aria-label="Resume watching ' + esc(f.name) + '">▶ Resume</button>';
-  const dino = isDinoExportFolder(f);
+  const dino = isDinoExportFolder(f) && !isWindowsClient();
   const rescanBtn = !dino ? '' : st === 'needs'
     ? '<button class="btn sm watch-folder-rescan" type="button" disabled aria-disabled="true" title="Re-authorize ' + esc(f.name) + ' first, then Rescan" aria-label="Rescan ' + esc(f.name) + ' (re-authorize first)">🔄 Rescan</button>'
     : '<button class="btn sm watch-folder-rescan" type="button" data-action="watch-folder-rescan" data-id="' + id + '"' + (f.rescanning || f.starting ? ' disabled' : '') + ' title="Rescan ' + esc(f.name) + ': queue .ini exports that are not already in your Vault or queue (no AI scan used)" aria-label="Rescan ' + esc(f.name) + ' for Dino Exports not already in your Vault">🔄 Rescan</button>';
@@ -1718,7 +1756,7 @@ function folderRowHtml(f) {
 function watchSummary() {
   const n = watch.folders.length;
   const act = watch.folders.filter(f => f.active);
-  if (!n) return '<span class="watch-status">Watch one or more folders, like Xbox Game Bar Captures and Steam DinoExports; new captures and exports show up here.</span>';
+  if (!n) return '<span class="watch-status">' + (isWindowsClient() ? 'Watch one or more screenshot folders, like Xbox Game Bar Captures; new captures show up here.' : 'Watch one or more folders, like Xbox Game Bar Captures and Steam DinoExports; new captures and exports show up here.') + '</span>';
   if (watch.folders.some(f => f.starting) && !act.length) return '<span class="watch-status on"><span class="watch-dot" aria-hidden="true"></span>Starting…</span>';
   if (act.length === 1 && n === 1) return '<span class="watch-status on"><span class="watch-dot" aria-hidden="true"></span>Watching <b>' + esc(act[0].name) + '</b></span>';
   if (act.length >= 1) return '<span class="watch-status on"><span class="watch-dot" aria-hidden="true"></span>Watching ' + act.length + ' folder' + (act.length === 1 ? '' : 's') + (act.length < n ? ' <span class="faint">· ' + (n - act.length) + ' not watching</span>' : '') + '</span>';
@@ -1756,7 +1794,7 @@ function watchFolderHtml() {
     '<div class="watch-opts">' +
       '<label class="watch-opt" title="When off, new screenshots wait in the queue for a 1-click Scan, so nothing uses a scan until you choose. Dino Export .ini files are always read right away, even while AI scans are paused."><input type="checkbox" data-watch-opt="autoScan"' + (watch.autoScan ? ' checked' : '') + (aiPaused() ? ' disabled' : '') + '> <span>Auto-scan new images</span><small>' + (aiPaused() ? 'Paused until the daily AI limit resets at ' + esc(aiResetLabel(aiQuota.resets_at)) + '; captures stay queued' : watch.autoScan ? 'New captures scan automatically when the Scan tab is idle' : 'Off: new captures wait in the queue for 1-click Scan') + '</small></label>' +
     '</div>' +
-    (anyActive ? '<p class="small faint watch-hint">Files already in a screenshot folder are ignored when watching starts. A <b>DinoExports</b> folder is checked when added, and <b>🔄 Rescan</b> checks it again anytime: .ini exports already in your Vault or queue are skipped, and new ones are queued (no AI scan used). Keep this Ark Manager tab or app window open while you play.</p>' : n ? '<p class="small faint watch-hint">Your folders are remembered. Click Resume (or Resume all) to start watching again.</p>' : '') +
+    (anyActive ? '<p class="small faint watch-hint">Files already in a screenshot folder are ignored when watching starts.' + (isWindowsClient() ? '' : ' A <b>DinoExports</b> folder is checked when added, and <b>🔄 Rescan</b> checks it again anytime: .ini exports already in your Vault or queue are skipped, and new ones are queued (no AI scan used).') + ' Keep this Ark Manager tab or app window open while you play.</p>' : n ? '<p class="small faint watch-hint">Your folders are remembered. Click Resume (or Resume all) to start watching again.</p>' : '') +
     watchQueueHtml() +
   '</div>';
 }
@@ -2101,6 +2139,18 @@ function blankDraft(type) {
     : { ...base, item_name:'', category:'saddle', quality_tier:'Journeyman', stats:{}, crafting_costs:null, clipped_tooltip:false };
 }
 
+// v20261225-28: Dino ID read by the AI from an inventory screenshot. Same validity rules as the
+// Steam Dino Export parser; anything invalid (or only half an ID) is dropped so it never matches.
+function cleanScanDraftDinoIds(d) {
+  if (!d || typeof d !== 'object') return d;
+  const part = (v) => { const t = String(v ?? '').trim(); return /^-?\d{1,20}$/.test(t) && !/^-?0$/.test(t) ? t : ''; };
+  const a = part(d.dino_id_1), b = part(d.dino_id_2);
+  const out = { ...d };
+  if (a && b) { out.dino_id_1 = a; out.dino_id_2 = b; }
+  else { delete out.dino_id_1; delete out.dino_id_2; }
+  return out;
+}
+
 async function runScan() {
   if (!scan.image || scan.scanning) return;
   if (aiPaused()) { toast('AI scanning is paused until the daily limit resets at ' + aiResetLabel(aiQuota.resets_at) + '. You can enter the stats by hand.'); return; }
@@ -2128,12 +2178,12 @@ async function runScan() {
       if (scan.editing && scan.draft) {
         const keep = { server_name: scan.draft.server_name, map: scan.draft.map, server_mode: scan.draft.server_mode, cluster_name: scan.draft.cluster_name, access: scan.draft.access, share_ref: scan.draft.share_ref, is_public: scan.draft.is_public, tribe_id: scan.draft.tribe_id, show_server_publicly: scan.draft.show_server_publicly, notes: scan.draft.notes || '', deceased: !!scan.draft.deceased };
         if (scan.editing.type === 'chibi') Object.assign(keep, { quantity: scan.draft.quantity, event_source: scan.draft.event_source, colors: r.draft.colors || scan.draft.colors, xp: r.draft.xp ?? scan.draft.xp });
-        scan.draft = { ...scan.draft, ...r.draft, ...keep, type: scan.editing.type };
+        scan.draft = { ...scan.draft, ...cleanScanDraftDinoIds(r.draft), ...keep, type: scan.editing.type };
         scan.original = clone(scan.draft); scan.scanId = r.scan_id; scan.manual = false;
         scan.lowConf = r.low_confidence || []; scan.warnings = r.warnings || [];
         scan.message = 'Re-scanned with AI — review the updated stats below, then Save changes.';
       } else {
-        scan.draft = { ...blankDraft(r.item_type), ...r.draft, type: r.item_type };
+        scan.draft = { ...blankDraft(r.item_type), ...cleanScanDraftDinoIds(r.draft), type: r.item_type };
         scan.original = clone(scan.draft); scan.scanId = r.scan_id; scan.manual = false;
         scan.lowConf = r.low_confidence || []; scan.warnings = r.warnings || []; scan.message = '';
       }
@@ -2180,7 +2230,7 @@ function compressImage(file) {
     const img = new Image();
     img.onload = () => {
       let out = '';
-      for (const [max, q] of [[1600, 0.82], [1280, 0.75], [1000, 0.65]]) {
+      for (const [max, q] of [[1920, 0.84], [1600, 0.8], [1280, 0.75], [1000, 0.65]]) {
         const s = Math.min(1, max / Math.max(img.width, img.height));
         const c = document.createElement('canvas'); c.width = Math.round(img.width * s); c.height = Math.round(img.height * s);
         const ctx = c.getContext('2d'); ctx.fillStyle = '#000'; ctx.fillRect(0, 0, c.width, c.height); ctx.drawImage(img, 0, 0, c.width, c.height);

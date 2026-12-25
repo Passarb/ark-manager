@@ -1,6 +1,17 @@
 {
   "releases": [
     {
+      "version": "20261225-28",
+      "date": "December 25, 2026",
+      "title": "Windows screenshot-only Watch Folder, Dino ID from inventory screenshots, accurate AI error labels",
+      "highlights": [
+        "On Windows, Watch Folder now watches screenshot folders only. Windows browsers (Brave, Chrome, Edge) block live folder watching for .ini files, so a previously added DinoExports watch folder is removed automatically, and picking DinoExports with Watch Folder or + Add folder shows a note pointing to Import DinoExports Folder under Capture instead. Import DinoExports Folder and Import Dino .ini keep working on Windows, and DinoExports watching and Rescan are unchanged on other systems.",
+        "Scan with AI now reads the Dino ID shown on the ASA dino inventory screen when it is clearly readable. A photo scan with a Dino ID is matched against dinos already in your Vault by Dino ID, so duplicates are caught even when the stats read slightly differently. Unreadable IDs are left blank and never guessed.",
+        "Screenshots are now resized to at most 1920 pixels on the long edge (previously 1600) before upload, so the small centre panel and Dino ID line on widescreen shots stay sharper.",
+        "When a scan fails, the error message now names the AI service that actually tried to read the picture, for example Google Gemini when it stepped in for Cloudflare Workers AI."
+      ]
+    },
+    {
       "version": "20261225-27",
       "date": "December 25, 2026",
       "title": "Per-tribe invite approval mode",

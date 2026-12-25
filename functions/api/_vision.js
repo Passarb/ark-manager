@@ -75,6 +75,7 @@ async function viaXai(env, prompt, dataUrl) {
 async function viaWorkersAI(env, prompt, dataUrl) {
   const mock = env.__aiMock;
   if (mock === 'quota') { const e = new Error('4006: AiError: you have used up your daily free allocation of 10,000 neurons. Please upgrade to Cloudflare Workers Paid plan if you would like to continue usage.'); e.code = 4006; throw e; }
+  if (mock === 'fail') throw new Error('mock: vision model failed to read the picture');
   if (mock === 'ok') return { model: 'mock', data: { type: 'dino', species: 'Rex', nickname: '', level: 150, sex: 'F', capture_source: 'inventory', final_stats: { hp: 1200, stamina: 420, oxygen: 150, food: 3000, weight: 500, melee: 312.4 }, stat_points: null, low_confidence: [], warnings: [] }, ai_provider: 'cloudflare' };
   if (!env.AI) throw new Error('Workers AI binding is not configured');
   const models = env.CF_VISION_MODEL ? [env.CF_VISION_MODEL] : CF_MODELS;
@@ -198,6 +199,15 @@ export async function viaGemini(env, prompt, dataUrl) {
   throw new Error(redactSecrets('Gemini could not read the picture: ' + String((last && last.message) || last), env));
 }
 
+// v20261225-28: remember which provider actually failed so error messages name it.
+export function aiProviderLabel(name) {
+  return { gemini: 'Google Gemini', cloudflare: 'Cloudflare Workers AI', 'workers-ai': 'Cloudflare Workers AI', xai: 'xAI' }[name] || '';
+}
+function tagProvider(e, name) {
+  if (e && typeof e === 'object' && !e.ai_provider) { try { e.ai_provider = name; } catch {} }
+  return e;
+}
+
 async function geminiFallback(env, prompt, dataUrl, workersStatus) {
   if (!geminiConfigured(env)) throw new AiQuotaExhaustedError(workersStatus);
   const g = await readGeminiQuota(env);
@@ -207,25 +217,31 @@ async function geminiFallback(env, prompt, dataUrl, workersStatus) {
 
 async function runWithFallback(env, prompt, dataUrl) {
   const w = await readWorkersQuota(env);
-  if (w.exhausted) return geminiFallback(env, prompt, dataUrl, w);
+  if (w.exhausted) {
+    try { return await geminiFallback(env, prompt, dataUrl, w); }
+    catch (ge) { throw tagProvider(ge, geminiConfigured(env) ? 'gemini' : 'cloudflare'); }
+  }
   try {
     return await viaWorkersAI(env, prompt, dataUrl);
   } catch (e) {
-    if (!isQuotaError(e)) throw e;
+    if (!isQuotaError(e)) throw tagProvider(e, 'cloudflare');
     const status = await tripAiQuotaPause(env, (e && e.message) || e);
-    return geminiFallback(env, prompt, dataUrl, { ...status, exhausted: true });
+    try { return await geminiFallback(env, prompt, dataUrl, { ...status, exhausted: true }); }
+    catch (ge) { throw tagProvider(ge, geminiConfigured(env) ? 'gemini' : 'cloudflare'); }
   }
 }
 
 // Provider selection. xAI (if configured) stays first as before. Otherwise Workers AI is primary and Gemini is the
 // fallback; Gemini alone is used when there is no Workers AI binding.
 export function provider(env) {
-  if (env.XAI_API_KEY) return { name: 'xai', label: 'xAI Grok', run: viaXai };
+  if (env.XAI_API_KEY) return { name: 'xai', label: 'xAI Grok', run: async (...a) => { try { return await viaXai(...a); } catch (e) { throw tagProvider(e, 'xai'); } } };
   if (env.AI || env.__aiMock) return { name: 'workers-ai', label: 'Cloudflare Workers AI', run: runWithFallback };
   if (geminiConfigured(env)) return { name: 'gemini', label: 'Google Gemini', run: async (e, prompt, dataUrl) => {
-    const g = await readGeminiQuota(e);
-    if (g.exhausted) throw new AiQuotaExhaustedError(await getAiQuotaStatus(e));
-    return viaGemini(e, prompt, dataUrl);
+    try {
+      const g = await readGeminiQuota(e);
+      if (g.exhausted) throw new AiQuotaExhaustedError(await getAiQuotaStatus(e));
+      return await viaGemini(e, prompt, dataUrl);
+    } catch (err) { throw tagProvider(err, 'gemini'); }
   } };
   return null;
 }
