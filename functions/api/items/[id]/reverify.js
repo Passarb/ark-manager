@@ -1,5 +1,5 @@
 import { requireAuth, json, fail, now, toDataUrl } from '../../_helpers.js';
-import { toItem } from '../../_items.js';
+import { toItem, parseData, orderedSources } from '../../_items.js';
 import { membershipOf } from '../../tribes/_tribes.js';
 import { provider } from '../../scan.js';
 import { getAiQuotaStatus, tripAiQuotaPause, isQuotaError, aiQuotaPausedResponse, localAiMock } from '../../_ai_quota.js';
@@ -103,7 +103,11 @@ ${item.type === 'chibi' ? '- This is a Chibi-Pet tooltip. Rarity may be shown on
     const summary = String(data.summary || (verified ? 'All edited stats match the saved proof photo.' : 'Some fields did not match the saved proof photo.')).slice(0, 240);
 
     if (verified) {
-      await env.DB.prepare("UPDATE items SET verification = 'verified_scan', updated_at = ? WHERE id = ?").bind(now(), row.id).run();
+      // The photo now backs the current values; an export that already backed them stays.
+      const data = parseData(row);
+      const sources = orderedSources([...(item.verification_sources || []), 'photo']);
+      delete data.prior_sources;
+      await env.DB.prepare("UPDATE items SET verification = 'verified_scan', data_json = ?, updated_at = ? WHERE id = ?").bind(JSON.stringify({ ...data, verification_sources: sources }), now(), row.id).run();
     }
     const updated = await env.DB.prepare('SELECT * FROM items WHERE id = ?').bind(row.id).first();
     return json({ ok: true, verified, mismatches, summary, item: toItem(updated) });

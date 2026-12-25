@@ -14,9 +14,24 @@
   const colors = (d) => (d.color_regions ? JSON.stringify(d.color_regions).toLowerCase() : '');
   const compatible = (a, b) => !a || !b || a === b;
 
+  // ARK's own unique creature id from a Steam Dino Export; '' when unknown.
+  const dinoKey = (i) => (i && i.type === 'dino' && i.dino_id_1 && i.dino_id_2 ? String(i.dino_id_1) + ':' + String(i.dino_id_2) : '');
+  const fromExport = (i) => i.capture_source === 'dino_export' || (i.verification_sources || []).includes('dino_export');
+  // "R-Rex" or "Aberrant Rex" from an export still matches a "Rex" read off a screenshot.
+  const baseSpecies = (v) => text(v).replace(/^((aberrant|tek) )+/, '').replace(/^[rx]-/, '');
+  // Export values are exact while a screenshot shows rounded ones and can miss a row, so compare loosely:
+  // same creature, same level, and at least three stats that both sides read agree (within 1 or 0.2%).
+  function closeStats(a, b) {
+    if (!a || !b || baseSpecies(a.species) !== baseSpecies(b.species) || num(a.level) !== num(b.level)) return false;
+    const both = DINO_STATS.filter((k) => num((a.final_stats || {})[k]) > 0 && num((b.final_stats || {})[k]) > 0);
+    return both.length >= 3 && both.every((k) => { const x = num(a.final_stats[k]), y = num(b.final_stats[k]); return Math.abs(x - y) <= Math.max(1, x * 0.002) + 1e-9; });
+  }
+
   // Is the scanned draft (d) probably the same thing as a saved item (i) of the same type?
   function sameItem(d, i) {
     if (d.type !== i.type) return false;
+    if (dinoKey(d) && dinoKey(d) === dinoKey(i)) return true;
+    if (d.type === 'dino' && fromExport(d) !== fromExport(i) && d.sex === i.sex && closeStats(d, i)) return true;
     if (d.type === 'chibi') return !!text(d.chibi_name) && text(d.chibi_name) === text(i.chibi_name);
     if (d.type === 'blueprint') {
       return !!text(d.item_name) && text(d.item_name) === text(i.item_name) && d.quality_tier === i.quality_tier &&
@@ -40,20 +55,22 @@
   }
 
   const trust = (i) => (i.verification === 'verified_scan' ? 0 : i.verification === 'edited_scan' ? 1 : 2);
-  // Verified beats edited, then the earliest upload, then id: the same winner on every stat tab.
-  const precedence = (a, b) => trust(a) - trust(b) || String(a.created_at).localeCompare(String(b.created_at)) || String(a.id).localeCompare(String(b.id));
+  const proofs = (i) => (i.verification_sources || []).length;
+  // Verified beats edited, then more proof sources, then the earliest upload, then id: the same winner on every stat tab.
+  const precedence = (a, b) => trust(a) - trust(b) || proofs(b) - proofs(a) || String(a.created_at).localeCompare(String(b.created_at)) || String(a.id).localeCompare(String(b.id));
 
   // Tribes an entry belongs to: the item's tag, plus (server side) every tribe its owner is in.
   const tribesOf = (i) => [i.tribe_id, ...(i.owner_tribes || [])].filter(Boolean);
 
-  // One entry per real creature / blueprint: same proof photo (anyone), or same stats within one owner or tribe.
+  // One entry per real creature / blueprint: same proof photo or Dino ID (anyone), or same stats within one owner or tribe.
   function dedupe(items) {
-    const byProof = new Map(), byStats = new Map(), kept = [];
+    const byProof = new Map(), byStats = new Map(), byDino = new Map(), kept = [];
     for (const i of [...items].sort(precedence)) {
       if (i.sample) { kept.push(i); continue; }
       const proof = i.image_sha256 ? i.type + '|' + i.image_sha256 : '';
       const fp = fingerprint(i);
-      let group = proof ? byProof.get(proof) : null;
+      const dino = dinoKey(i);
+      let group = (dino && byDino.get(dino)) || (proof ? byProof.get(proof) : null);
       if (!group && fp) {
         group = (byStats.get(fp) || []).find((g) => (g.owners.has(i.owner_id) || tribesOf(i).some((t) => g.tribes.has(t))) &&
           compatible(g.points, points(i)) && compatible(g.colors, colors(i)));
@@ -64,10 +81,11 @@
       group.points = group.points || points(i);
       group.colors = group.colors || colors(i);
       if (proof) byProof.set(proof, group);
+      if (dino) byDino.set(dino, group);
       if (fp) { const list = byStats.get(fp) || []; if (!list.includes(group)) byStats.set(fp, [...list, group]); }
     }
     return kept;
   }
 
-  globalThis.ArkDupes = { sameItem, fingerprint, dedupe, precedence };
+  globalThis.ArkDupes = { sameItem, fingerprint, dedupe, precedence, dinoKey, closeStats };
 })();

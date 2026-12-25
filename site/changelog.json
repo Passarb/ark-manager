@@ -1,6 +1,18 @@
 {
   "releases": [
     {
+      "version": "20261225-17",
+      "date": "December 25, 2026",
+      "title": "Steam Dino Export import and stacked verification checkmarks",
+      "highlights": [
+        "Steam PC players can import ASA Dino Export .ini files on the Scan tab or through Watch Folder. They are read on your device with no AI scan, so they work while AI screenshot scanning is paused.",
+        "Verification now stacks: a photo scan earns ✓ Photo, a Dino Export earns ✓ Export, and the same dino with both shows ✓✓ Photo + Export. Hand edits show ✎ Modified.",
+        "Use Update existing on a duplicate to add the second checkmark to a dino you already saved.",
+        "Dino Exports carry a unique Dino ID, so the same creature is flagged as an exact duplicate and only takes one Leaderboard slot. More checkmarks win ties.",
+        "An empty export file (a known ASA bug) now shows a clear message asking you to export again."
+      ]
+    },
+    {
       "version": "20261225-16",
       "date": "December 25, 2026",
       "title": "Blueprint crafting-cost breakdown, per-material sorting & Best Value",

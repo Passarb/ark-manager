@@ -33,14 +33,14 @@ function aiQuotaBanner(opts = {}) {
   if (!aiPaused()) return '';
   return '<div class="ai-quota-banner" role="status" data-ai-quota-banner><span class="ai-quota-icon" aria-hidden="true">⏸️</span>' +
     '<div class="ai-quota-text"><b>AI screenshot scanning is temporarily paused</b> — our free daily scan limit was reached and resets at <b>' + esc(aiResetLabel(aiQuota.resets_at)) + '</b>. ' +
-    (opts.note || 'You can still add or edit items manually in the meantime.') + '</div>' +
+    (opts.note || 'Steam Dino Export (.ini) imports still work, and you can still add or edit items manually.') + '</div>' +
     (opts.manual === false ? '' : '<button class="btn sm" type="button" data-action="ai-quota-manual">+ Add manually</button>') + '</div>';
 }
 const aiOff = () => aiPaused() ? ' disabled aria-disabled="true" title="AI scanning is paused until the daily limit resets"' : '';
 
 /* ---------------- Discord auth ---------------- */
 let authUser = null;
-const APP_VERSION = '20261225-16';
+const APP_VERSION = '20261225-17';
 const DISCORD_INVITE_URL = 'https://discord.gg/AykRTQhrcF';
 const AUTH_ERRORS = {
   not_allowed: "This Discord account isn't on the beta allowlist. Public sign-ups are currently closed.",
@@ -198,7 +198,19 @@ const envMatch = (mode, f) => !f || (f === 'unofficial' ? isUnofficial(mode) : m
 const clusterKey = (v) => String(v || '').trim().toLowerCase();
 const TIERS = ['Primitive','Ramshackle','Apprentice','Journeyman','Mastercraft','Ascendant'];
 const VERIF = { verified_scan:'Verified Scan', edited_scan:'Edited Scan', manual:'Manual' };
-const CAPTURE = { inventory:'Inventory', tek_binoculars:'Tek Binoculars', gene_scanner:'Gene Scanner', cryopod:'Cryopod' };
+const CAPTURE = { inventory:'Inventory', tek_binoculars:'Tek Binoculars', gene_scanner:'Gene Scanner', cryopod:'Cryopod', dino_export:'Dino Export' };
+/* ---------------- stacked verification (v20261225-17) ---------------- */
+const SOURCE_SHORT = { photo:'Photo', dino_export:'Export' };
+const SOURCE_LONG = { photo:'Photo scan', dino_export:'Steam Dino Export' };
+// Older rows carry no source list: a verified scan was always a photo.
+const sourcesOf = (i) => i.verification !== 'verified_scan' ? [] : (i.verification_sources && i.verification_sources.length ? i.verification_sources : ['photo']);
+const hasSource = (i, s) => sourcesOf(i).includes(s);
+function verLabel(i) {
+  const s = sourcesOf(i);
+  if (s.length) return '✓'.repeat(s.length) + ' ' + s.map(x => SOURCE_SHORT[x] || x).join(' + ');
+  return i.verification === 'edited_scan' ? '✎ Modified' : '✍ Manual';
+}
+const DINO_EXPORT_NAME_RE = /\.ini$/i;
 const CATS = { armor:'Armor', saddle:'Saddle', weapon:'Weapon', tool:'Tool' };
 const DSTATS = [['hp','Health'],['stamina','Stamina'],['oxygen','Oxygen'],['food','Food'],['weight','Weight'],['melee','Melee %']];
 const BP_STAT_LABELS = { armor:'Armor', durability:'Durability', damage:'Damage %', hypo_insulation:'Hypothermic Insulation', hyper_insulation:'Hyperthermic Insulation' };
@@ -479,15 +491,20 @@ const mapInputHtml = (attr, cur, mode) => isOfficial(mode)
   ? `<select ${attr}>${allMaps(cur).map(m => opt(m, m, cur)).join('')}</select>`
   : `<input type="text" list="all-maps-list" maxlength="60" value="${esc(cur || '')}" ${attr} placeholder="Pick or type a mod map">`;
 const modePill = (m) => `<span class="pill mode-${esc(m)}">${esc(MODES[m] || m)}</span>`;
-const VERIF_BADGE = {
-  verified_scan: ['✓', 'Verified', 'Verified: matches the AI-scanned screenshot'],
-  edited_scan: ['✎', 'User Modified', 'User Modified: stats or fields were edited after scanning. Use Re-verify Proof to check them against the saved screenshot.'],
-  manual: ['✍', 'Manual', 'Manual: entered by hand, not read from a scan'],
-};
-const verPill = (v) => {
-  const b = VERIF_BADGE[v];
-  if (!b) return `<span class="pill ver-badge ver-${esc(v)}">${esc(VERIF[v] || v)}</span>`;
-  return `<span class="pill ver-badge ver-${esc(v)}" title="${esc(b[2])}" aria-label="${esc(b[2])}"><span class="ver-ico" aria-hidden="true">${b[0]}</span>${esc(b[1])}</span>`;
+const verPill = (i) => {
+  const v = i.verification, s = sourcesOf(i);
+  let ico = '✍', label = 'Manual', tip = 'Manual: entered by hand, not read from a scan or export', extra = '';
+  if (s.length) {
+    ico = '✓'.repeat(s.length);
+    label = s.map(x => SOURCE_SHORT[x] || x).join(' + ');
+    tip = 'Verified by ' + s.length + ' source' + (s.length > 1 ? 's' : '') + ': ' + s.map(x => SOURCE_LONG[x] || x).join(' + ');
+    if (s.length > 1) extra = ' ver-multi';
+  } else if (v === 'edited_scan') {
+    const prior = (i.prior_sources || []).map(x => SOURCE_LONG[x] || x).join(' + ');
+    ico = '✎'; label = 'Modified';
+    tip = 'Modified: values were changed by hand after verification' + (prior ? ' (previously verified by ' + prior + ')' : '') + '. Re-verify or import a matching proof to earn the checkmark again.';
+  }
+  return `<span class="pill ver-badge ver-${esc(v)}${extra}" data-ver-sources="${esc(s.join(' '))}" title="${esc(tip)}" aria-label="${esc(tip)}"><span class="ver-ico" aria-hidden="true">${ico}</span>${esc(label)}</span>`;
 };
 const tierPill = (t) => `<span class="pill tier-${esc(tierKey(t))}">${esc(t)}</span>`;
 const visPill = (v) => `<span class="pill vis-${esc(v)}">${VIS_ICON[v] || ''} ${esc(v)}</span>`;
@@ -668,7 +685,7 @@ function itemCard(i) {
   const dead = i.type === 'dino' && !!i.deceased;
   return `<article class="item${dead ? ' deceased' : ''}" style="--accent:${accentFor(i)}">
     <div class="item-body" data-action="detail" data-id="${esc(i.id)}">
-      <div class="item-top">${deceasedPill(i)}${leadPill(i)}${modePill(i.server_mode)}${clusterPill(i)}${verPill(i.verification)}${visPills(i)}${samplePill(i)}${bestValuePill(i)}</div>
+      <div class="item-top">${deceasedPill(i)}${leadPill(i)}${modePill(i.server_mode)}${clusterPill(i)}${verPill(i)}${visPills(i)}${samplePill(i)}${bestValuePill(i)}</div>
       ${headHtml(i)}
       <div class="meta">${i.server_name ? `<span>🖥️ <b>${esc(i.server_name)}</b></span>` : ''}<span>🗺️ <b>${esc(i.map)}</b></span><span>${esc(i.owner_handle)}${i.tribe_name ? ' · ' + esc(i.tribe_name) : ''}</span></div>
       ${bodyStats(i)}
@@ -691,11 +708,13 @@ const statUnit = (type, k) => (type === 'dino' && k === 'melee') || (type === 'b
 
 function proofNote(i) {
   if (i.sample) return ['Sample proof', 'Placeholder image, not a real scan'];
+  if (i.verification === 'verified_scan' && !hasSource(i, 'photo')) return ['Photo attached', 'Stats verified by Dino Export'];
   if (i.verification === 'verified_scan') return ['Scan proof attached', 'AI-read · 0 manual edits'];
   if (i.verification === 'edited_scan') return ['Scan proof attached', 'AI-read · edited by hand'];
   return ['Photo attached', 'Stats entered by hand'];
 }
 function proofThumb(i) {
+  if (!i.source_image_url && (hasSource(i, 'dino_export') || (i.prior_sources || []).includes('dino_export'))) return `<div class="proof-thumb"><div class="ph">.ini</div><div><div class="small"><b>Steam Dino Export</b></div><div class="small muted">${hasSource(i, 'dino_export') ? 'Read from the game’s export file' : 'Values edited after import'}</div></div></div>`;
   if (!i.source_image_url) return `<div class="proof-thumb"><div class="ph">No scan</div><div><div class="small"><b>Manual entry</b></div><div class="small muted">No photo attached</div></div></div>`;
   const [a, b] = proofNote(i);
   return `<button type="button" class="proof-thumb" data-action="proof-zoom" data-src="${esc(i.source_image_url)}" data-id="${esc(i.id)}"><img src="${esc(i.source_image_url)}" alt="Original scan proof" loading="lazy"><div><div class="small"><b>${a}</b></div><div class="small muted">${b} · 🔍 click to enlarge</div></div></button>`;
@@ -706,7 +725,7 @@ function shareCard(i) {
   const serverLine = i.show_server_publicly && i.server_name ? ` · 🖥️ ${esc(i.server_name)}` : ' · 🖥️ <span class="faint">server hidden</span>';
   return `<article class="share" style="--accent:${accentFor(i)}">
     <div class="share-in">
-      <div class="row"><div class="row">${deceasedPill(i)}${leadPill(i)}${modePill(i.server_mode)}${clusterPill(i)}${verPill(i.verification)}${typePill(i)}${samplePill(i)}${bestValuePill(i)}</div><span class="spacer"></span>${i.rank ? `<span class="pill rank">#${esc(i.rank.position)} ${esc(MODES[i.rank.mode])} · ${esc(statLabel(i.type, i.rank.stat))}</span>` : ''}</div>
+      <div class="row"><div class="row">${deceasedPill(i)}${leadPill(i)}${modePill(i.server_mode)}${clusterPill(i)}${verPill(i)}${typePill(i)}${samplePill(i)}${bestValuePill(i)}</div><span class="spacer"></span>${i.rank ? `<span class="pill rank">#${esc(i.rank.position)} ${esc(MODES[i.rank.mode])} · ${esc(statLabel(i.type, i.rank.stat))}</span>` : ''}</div>
       ${headHtml(i)}
       <div class="share-cols">
         <div><div class="section-title">${statsTitle(i)}${i.type === 'dino' && i.stat_points ? ' &amp; Wild / Mutated Points' : ''}</div>${bodyStats(i)}${matChipsHtml(i)}</div>
@@ -732,7 +751,7 @@ function shareText(i) {
     lines.push(`${i.item_name} Blueprint · ${i.quality_tier} · ${CATS[i.category]}`);
     lines.push(BP_STATS_BY_CAT[i.category].map(k => `${BP_STAT_LABELS[k]}: ${fmtNum(i.stats[k])}${k === 'damage' ? '%' : ''}`).join(' | '));
   }
-  lines.push(`${MODES[i.server_mode]} · ${i.map}${i.show_server_publicly && i.cluster_name ? ' · Cluster ' + i.cluster_name : ''}${i.show_server_publicly && i.server_name ? ' · ' + i.server_name : ''} · ${VERIF[i.verification]}`);
+  lines.push(`${MODES[i.server_mode]} · ${i.map}${i.show_server_publicly && i.cluster_name ? ' · Cluster ' + i.cluster_name : ''}${i.show_server_publicly && i.server_name ? ' · ' + i.server_name : ''} · ${verLabel(i)}`);
   lines.push(`${i.owner_handle}${i.tribe_name ? ' · ' + i.tribe_name : ''}`);
   lines.push(`${location.origin}/#showcase/${i.id}`);
   return lines.join('\n');
@@ -905,7 +924,7 @@ function renderVault() {
 }
 
 /* ---------------- scan / edit ---------------- */
-const freshScan = () => ({ failed:false, image:null, imageName:'', imageId:null, scanId:null, hint:'', manual:true, draft:null, original:null, lowConf:[], confirmed:new Set(), warnings:[], message:'', scanning:false, saving:false, editing:null });
+const freshScan = () => ({ exportText:'', exportData:null, failed:false, image:null, imageName:'', imageId:null, scanId:null, hint:'', manual:true, draft:null, original:null, lowConf:[], confirmed:new Set(), warnings:[], message:'', scanning:false, saving:false, editing:null });
 let scan = freshScan();
 
 function activeServerBar() {
@@ -1013,7 +1032,13 @@ const HELP = {
     '<b>Chibis:</b> hover the Chibi so its name, level and XP bar show. It goes to your Vault and is ticked off your 162-Chibi Collection Checklist.',
     '<b>Duplicates:</b> the Scan tab warns when a screenshot or matching stats are already in your vault, or your tribe vault on that server. Skip it, update the saved entry, or keep both.',
     '<b>Server Info:</b> press <kbd>Esc</kbd> and capture the full box, including <i>ARK Server Name</i>, PvE/PvP and the map line.',
-    '<b>Watch Folder (PC):</b> in desktop Brave, Edge or Chrome, click <b>Watch Folder</b> on the Scan tab and pick your Xbox Game Bar Captures, Steam screenshots or Windows Screenshots folder. Screenshots already there are ignored; each new one lands in the <b>New Captures Queue</b> for a 1-click Scan, or turn on <b>Auto-scan new images</b>. Turn on <b>ARK filenames only</b> to skip captures from other games (Xbox Game Bar puts "ARK" in the name). The folder is remembered, so next time it is one click on <b>Resume Watching</b>.',
+    '<b>Watch Folder (PC):</b> in desktop Brave, Edge or Chrome, click <b>Watch Folder</b> on the Scan tab and pick your Xbox Game Bar Captures, Steam screenshots or Windows Screenshots folder. Files already there are ignored; each new one lands in the <b>New Captures Queue</b> for a 1-click Scan, or turn on <b>Auto-scan new images</b>. Turn on <b>ARK filenames only</b> to skip captures from other games (Xbox Game Bar puts "ARK" in the name). The folder is remembered, so next time it is one click on <b>Resume Watching</b>.',
+  ])) + helpCard('Steam PC: Dino Export (.ini), no AI scan needed', helpList([
+    'In game, open your tamed dino’s radial menu and choose <b>Export</b>. The file lands in <code>ShooterGame\\Saved\\DinoExports</code> inside your ARK install.',
+    'Drop the <code>.ini</code> on the Scan tab or click <b>Import Dino .ini</b>. It is read on your device, so it works even while AI screenshot scanning is paused.',
+    'Already scanned that dino from a photo? Choose <b>Update existing</b> and it carries both checkmarks: <b>✓✓ Photo + Export</b>.',
+    'Watch Folder picks up new exports too. Chrome, Edge and Brave will not open folders under <code>Program Files</code>, so if Steam is installed there, upload or drag the file instead (or use a Steam library outside Program Files).',
+    'An empty (0 KB) export is a known ASA bug: export the dino again.',
   ])) + helpCard('Tip: paste instead of saving files', '<p class="small" style="margin:6px 0 0">On Windows, press <kbd>Win</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd> to snip the tooltip, then <kbd>Ctrl</kbd>+<kbd>V</kbd> on the Scan tab. Check the result before saving.</p>'),
   discord: () => helpCard('Private server channels', helpList([
     'A Server Info scan verifies your server and unlocks a channel only verified players of that server are given.',
@@ -1063,6 +1088,7 @@ const WATCH_ARK_ONLY_KEY = 'ark_manager_watch_ark_only';
 const WATCH_AUTOSCAN_KEY = 'ark_manager_watch_autoscan';
 const WATCH_POLL_MS = 2500;
 const WATCH_IMAGE_RE = /\.(png|jpe?g|webp)$/i;
+const WATCH_EMPTY_TICKS = 4; // ~10 s: an export still empty by then hit the ASA 0-byte bug
 const watchSupported = () => typeof window.showDirectoryPicker === 'function';
 const watchPref = (key) => { try { return localStorage.getItem(key) === '1'; } catch { return false; } };
 const setWatchPref = (key, on) => { try { localStorage.setItem(key, on ? '1' : '0'); } catch {} };
@@ -1077,6 +1103,7 @@ const watch = {
   polling: false,
   seen: new Set(),     // name|lastModified|size of files already accounted for
   pending: new Map(),  // name -> signature waiting to be confirmed stable on the next tick
+  empty: new Map(),    // signature -> ticks an export has stayed at 0 bytes
   queue: [],           // [{ id, name, file, url, lastModified, detectedAt }]
   arkOnly: watchPref(WATCH_ARK_ONLY_KEY),   // default off (Steam screenshots have no "ARK" in the name)
   autoScan: watchPref(WATCH_AUTOSCAN_KEY),  // default off: queue for 1-click scan
@@ -1109,12 +1136,15 @@ const saveWatchHandle = async (h) => { try { await watchDbOp('readwrite', s => s
 
 const watchSig = (name, f) => name + '|' + f.lastModified + '|' + f.size;
 
-// Lists image files in the watched folder (top level only).
-async function listWatchImages(handle) {
+// Lists screenshots in the watched folder, plus Dino Export .ini files there or one folder down
+// (the game can sort exports into a per-player subfolder).
+async function listWatchImages(handle, prefix = '') {
   const out = [];
   for await (const [name, h] of handle.entries()) {
-    if (!h || h.kind !== 'file' || !WATCH_IMAGE_RE.test(name)) continue;
-    try { const f = await h.getFile(); out.push({ name, handle: h, file: f }); } catch {}
+    if (h && h.kind === 'directory' && !prefix) { try { out.push(...await listWatchImages(h, name + '/')); } catch {} continue; }
+    const ini = DINO_EXPORT_NAME_RE.test(name);
+    if (!h || h.kind !== 'file' || !(ini || (!prefix && WATCH_IMAGE_RE.test(name)))) continue;
+    try { const f = await h.getFile(); out.push({ name: prefix + name, handle: h, file: f, ini }); } catch {}
   }
   return out;
 }
@@ -1142,7 +1172,7 @@ async function beginWatching() {
   stopWatchTimer();
   watch.timer = setInterval(() => { pollWatchFolder(); }, WATCH_POLL_MS);
   refreshWatchUi();
-  toast('Watching ' + watch.folderName + ' for new screenshots');
+  toast('Watching ' + watch.folderName + ' for new screenshots and Dino Exports');
 }
 
 function stopWatching(msg) {
@@ -1164,7 +1194,12 @@ async function pollWatchFolder() {
       const sig = watchSig(x.name, x.file);
       if (watch.seen.has(sig)) { watch.pending.delete(x.name); continue; }
       // Skip empty or still-being-written files: accept only once size and time match on the next tick.
-      if (!(x.file.size > 0) || watch.pending.get(x.name) !== sig) { watch.pending.set(x.name, sig); continue; }
+      // An export that stays empty is reported so the player knows to export again.
+      if (x.ini && x.file.size === 0) {
+        const ticks = (watch.empty.get(sig) || 0) + 1;
+        watch.empty.set(sig, ticks);
+        if (ticks < WATCH_EMPTY_TICKS) continue;
+      } else if (!(x.file.size > 0) || watch.pending.get(x.name) !== sig) { watch.pending.set(x.name, sig); continue; }
       watch.pending.delete(x.name);
       watch.seen.add(sig);
       ready.push(x);
@@ -1173,10 +1208,12 @@ async function pollWatchFolder() {
     if (ready.length) {
       ready.sort((a, b) => a.file.lastModified - b.file.lastModified);
       for (const x of ready) {
-        if (watch.arkOnly && !/ark/i.test(x.name)) continue;
+        if (watch.arkOnly && !x.ini && !/ark/i.test(x.name)) continue;
         let url = '';
-        try { url = URL.createObjectURL(x.file); } catch {}
-        watch.queue.push({ id: 'wq_' + (++watch.seq), name: x.name, file: x.file, url, lastModified: x.file.lastModified, detectedAt: Date.now() });
+        if (!x.ini) { try { url = URL.createObjectURL(x.file); } catch {} }
+        // A re-export overwrites its file: keep only the newest copy queued.
+        if (x.ini) watch.queue = watch.queue.filter(q => q.name !== x.name);
+        watch.queue.push({ id: 'wq_' + (++watch.seq), name: x.name, ini: x.ini, file: x.file, url, lastModified: x.file.lastModified, detectedAt: Date.now() });
       }
       refreshWatchUi();
       maybeAutoScanQueue();
@@ -1203,6 +1240,18 @@ function removeQueued(id) {
 async function scanQueued(id, { auto = false } = {}) {
   const q = watch.queue.find(x => x.id === id);
   if (!q) return;
+  if (q.ini) {
+    if (scan.scanning || scan.saving) { if (!auto) toast('Wait for the current scan to finish'); return; }
+    if (!auto && scan.draft && !confirm('Replace the unsaved entry you are reviewing with ' + q.name + '?')) return;
+    removeQueued(id);
+    // Picking a queued export always starts a new entry, never overwrites an item being edited.
+    watch.opening = true;
+    scan = freshScan();
+    if (route.view !== 'scan') location.hash = '#scan';
+    try { await handleIni(q.file); } finally { watch.opening = false; }
+    refreshWatchUi();
+    return;
+  }
   if (aiPaused()) { if (!auto) toast('AI scanning is paused until the daily limit resets — ' + q.name + ' stays in the queue'); return; }
   if (scan.scanning || scan.saving) { if (!auto) toast('Wait for the current scan to finish'); return; }
   if (!auto && scan.draft && !confirm('Replace the unsaved scan you are reviewing with ' + q.name + '?')) return;
@@ -1218,10 +1267,13 @@ async function scanQueued(id, { auto = false } = {}) {
 }
 
 function maybeAutoScanQueue() {
-  if (aiPaused()) return; // keep captures queued until AI scanning resumes
-  if (!watch.autoScan || !watch.queue.length || !authUser) return;
-  if (!scanIdle()) return;
-  scanQueued(watch.queue[0].id, { auto: true });
+  if (!watch.queue.length || !authUser || watch.opening || !scanIdle()) return;
+  // Exports cost nothing to read, so they open on their own while the Scan tab is showing.
+  const ini = (location.hash || '').startsWith('#scan') && route.view === 'scan' && watch.queue.find(q => q.ini);
+  if (ini) { scanQueued(ini.id, { auto: true }); return; }
+  if (aiPaused() || !watch.autoScan) return; // keep captures queued until AI scanning resumes
+  const next = watch.queue.find(q => !q.ini);
+  if (next) scanQueued(next.id, { auto: true });
 }
 // Called after a scan finishes or a draft is saved/cleared so a waiting capture can auto-scan.
 function watchAfterScanChange() { setTimeout(maybeAutoScanQueue, 0); }
@@ -1277,11 +1329,11 @@ function watchQueueHtml() {
   return '<div class="watch-queue" id="watch-queue">' +
     '<div class="watch-queue-head"><b>📥 New Captures Queue</b><span class="pill neutral">' + watch.queue.length + '</span><span class="spacer"></span>' +
     '<button class="btn sm ghost" type="button" data-action="watch-clear">Clear queue</button></div>' +
-    (aiPaused() ? '<p class="small muted watch-wait">AI scanning is paused until the daily limit resets at ' + esc(aiResetLabel(aiQuota.resets_at)) + '. New captures stay in this queue and can be scanned after the reset.</p>' : watch.autoScan && !scanIdle() ? '<p class="small muted watch-wait">Auto-scan is on. The next capture scans once you save or clear the current one.</p>' : '') +
+    (aiPaused() ? '<p class="small muted watch-wait">AI scanning is paused until the daily limit resets at ' + esc(aiResetLabel(aiQuota.resets_at)) + '. New screenshots stay in this queue and can be scanned after the reset; Dino Export .ini files can still be reviewed now.</p>' : watch.autoScan && !scanIdle() ? '<p class="small muted watch-wait">Auto-scan is on. The next capture scans once you save or clear the current one.</p>' : '') +
     '<ul class="watch-list">' + watch.queue.map(q => '<li class="watch-item" data-watch-id="' + esc(q.id) + '">' +
-      (q.url ? '<img class="watch-thumb" src="' + esc(q.url) + '" alt="">' : '<span class="watch-thumb"></span>') +
+      (q.url ? '<img class="watch-thumb" src="' + esc(q.url) + '" alt="">' : '<span class="watch-thumb">' + (q.ini ? '📄' : '') + '</span>') +
       '<div class="watch-meta"><div class="watch-name" title="' + esc(q.name) + '">' + esc(q.name) + '</div><div class="small faint">' + esc(watchTime(q.lastModified)) + '</div></div>' +
-      '<div class="watch-actions"><button class="btn sm success" type="button" data-action="watch-scan" data-id="' + esc(q.id) + '"' + (busy || aiPaused() ? ' disabled' : '') + '>✨ Scan</button>' +
+      '<div class="watch-actions"><button class="btn sm success" type="button" data-action="watch-scan" data-id="' + esc(q.id) + '"' + (busy || (aiPaused() && !q.ini) ? ' disabled' : '') + '>' + (q.ini ? '📄 Review' : '✨ Scan') + '</button>' +
       '<button class="btn sm ghost" type="button" data-action="watch-dismiss" data-id="' + esc(q.id) + '" aria-label="Dismiss ' + esc(q.name) + '">Dismiss</button></div>' +
     '</li>').join('') + '</ul></div>';
 }
@@ -1309,7 +1361,7 @@ function watchFolderHtml() {
     controls = '<button class="btn sm primary" type="button" data-action="watch-resume">▶ Resume Watching ' + name + '</button>' +
       '<button class="btn sm ghost" type="button" data-action="watch-change">Change Folder</button>';
   } else {
-    status = '<span class="watch-status">Pick your screenshots folder once; new captures show up here.</span>';
+    status = '<span class="watch-status">Pick your screenshots or DinoExports folder once; new captures show up here.</span>';
     controls = '<button class="btn sm primary" type="button" data-action="watch-pick">📁 Watch Folder</button>';
   }
   return '<div class="watch-panel" id="watch-root">' +
@@ -1320,7 +1372,7 @@ function watchFolderHtml() {
       '<label class="watch-opt" title="Matches filenames containing &quot;ARK&quot; (great for Xbox Game Bar Captures). Leave off for Steam screenshots, which are named by date."><input type="checkbox" data-watch-opt="arkOnly"' + (watch.arkOnly ? ' checked' : '') + '> <span>ARK filenames only</span><small>Matches filenames containing "ARK" (great for Xbox Game Bar Captures)</small></label>' +
       '<label class="watch-opt" title="When off, new screenshots wait in the queue for a 1-click Scan, so nothing uses a scan until you choose."><input type="checkbox" data-watch-opt="autoScan"' + (watch.autoScan ? ' checked' : '') + (aiPaused() ? ' disabled' : '') + '> <span>Auto-scan new images</span><small>' + (aiPaused() ? 'Paused until the daily AI limit resets at ' + esc(aiResetLabel(aiQuota.resets_at)) + '; captures stay queued' : watch.autoScan ? 'New captures scan automatically when the Scan tab is idle' : 'Off: new captures wait in the queue for 1-click Scan') + '</small></label>' +
     '</div>' +
-    ((watch.active || watch.starting) ? '<p class="small faint watch-hint">Screenshots already in the folder are ignored. Keep this Ark Manager tab or app window open while you play.</p>' : '') +
+    ((watch.active || watch.starting) ? '<p class="small faint watch-hint">Files already in the folder are ignored. Keep this Ark Manager tab or app window open while you play.</p>' : '') +
     watchQueueHtml() +
   '</div>';
 }
@@ -1359,10 +1411,11 @@ function renderScan() {
         <div class="section-title" style="margin-top:0">1 · Capture</div>
         <div class="drop" id="dropzone">
           <div class="big">📸</div>
-          <p style="margin:6px 0 12px"><b>${verifying ? 'Snap the in-game Server Info box' : 'Snap the ASA stat screen or pause-menu Server Info'}</b><br><span class="small muted">${verifying ? 'Press Esc in game, then drop, upload or paste (Ctrl+V) the screenshot' : 'or drop or paste (Ctrl+V) a screenshot here'}</span></p>
+          <p style="margin:6px 0 12px"><b>${verifying ? 'Snap the in-game Server Info box' : 'Snap the ASA stat screen or pause-menu Server Info'}</b><br><span class="small muted">${verifying ? 'Press Esc in game, then drop, upload or paste (Ctrl+V) the screenshot' : 'or drop or paste (Ctrl+V) a screenshot here. Steam PC: drop a Dino Export .ini too'}</span></p>
           <div class="row" style="justify-content:center">
             <button class="btn primary" type="button" data-action="camera">📷 Take Photo</button>
             <button class="btn" type="button" data-action="upload">🖼️ Upload Screenshot</button>
+            ${verifying ? '' : '<button class="btn" type="button" data-action="upload-ini" title="Steam PC: ShooterGame\\Saved\\DinoExports">📄 Import Dino .ini</button>'}
           </div>
         </div>
         ${scan.image ? `<div class="preview">${proofZoomHtml(scan.image, 'Selected scan preview')}<span class="pill ver-verified_scan tag">Preview · ${esc(scan.imageName || 'image')}</span>${scan.scanning ? '<div class="scanline"></div><div class="scanning">ANALYZING STAT SCREEN…</div>' : ''}</div>` : ''}
@@ -1384,9 +1437,11 @@ function renderScan() {
       </div>
       <div class="panel">
         <div class="section-title" style="margin-top:0">How verification works</div>
-        <div class="row" style="margin-bottom:6px">${verPill('verified_scan')}<span class="small muted">saved exactly as the AI read it</span></div>
-        <div class="row" style="margin-bottom:6px">${verPill('edited_scan')}<span class="small muted">any scanned stat changed by hand</span></div>
-        <div class="row" style="margin-bottom:6px">${verPill('manual')}<span class="small muted">typed by hand, with or without a photo (not ranked)</span></div>
+        <div class="row" style="margin-bottom:6px">${verPill({ verification:'verified_scan', verification_sources:['photo'] })}<span class="small muted">saved exactly as the AI read your screenshot</span></div>
+        <div class="row" style="margin-bottom:6px">${verPill({ verification:'verified_scan', verification_sources:['dino_export'] })}<span class="small muted">matches a Steam Dino Export .ini (no AI scan used)</span></div>
+        <div class="row" style="margin-bottom:6px">${verPill({ verification:'verified_scan', verification_sources:['photo', 'dino_export'] })}<span class="small muted">both proofs for the same dino; ranks ahead of one</span></div>
+        <div class="row" style="margin-bottom:6px">${verPill({ verification:'edited_scan' })}<span class="small muted">a verified stat changed by hand</span></div>
+        <div class="row" style="margin-bottom:6px">${verPill({ verification:'manual' })}<span class="small muted">typed by hand, with or without a photo (not ranked)</span></div>
         <hr class="sep">
         <p class="small muted" style="margin:0">${!info ? '' : info.configured ? 'AI reader: ' + esc(info.label) + '.' : 'AI reading is not set up yet; photos can still be attached to hand-entered stats.'} Photos are resized in your browser before upload.</p>
       </div>
@@ -1406,7 +1461,18 @@ function fld(label, field, inputHtml) {
   return `<label class="f ${low ? 'lowconf' : ''}" style="${low ? 'border:1px solid;border-radius:12px;padding:6px' : ''}"><span class="row" style="justify-content:space-between"><span>${label}</span>${lowTag(field)}</span>${inputHtml}</label>`;
 }
 
+// Did the user change anything the export file states?
+function exportEdited() {
+  const d = scan.draft, o = scan.exportData;
+  if (!d || !o) return false;
+  if (['species', 'level', 'sex', 'imprint_pct'].some(k => String(d[k] ?? '').toLowerCase() !== String(o[k] ?? '').toLowerCase())) return true;
+  return DSTATS.some(([k]) => Math.abs(Number(d.final_stats[k]) - Number(o.final_stats[k])) > 0.05);
+}
 function saveLabel() {
+  const e = scan.editing, d = scan.draft;
+  const stacks = (other) => !!e && hasSource(e, other) && ArkDupes.closeStats(e, d);
+  if (scan.exportText) return exportEdited() ? 'EDITED' : stacks('photo') ? 'VERIFIED · PHOTO + EXPORT' : 'VERIFIED · EXPORT';
+  if (scan.scanId && stacks('dino_export')) return 'VERIFIED · PHOTO + EXPORT';
   if (scan.editing && !scan.scanId) return scan.editing.verification === 'manual' ? 'MANUAL' : (scan.editing.verification === 'edited_scan' || scan.draft.server_mode !== scan.editing.server_mode || scanEdited()) ? 'EDITED SCAN' : 'VERIFIED SCAN';
   return scan.manual ? 'MANUAL' : scanEdited() ? 'EDITED SCAN' : 'VERIFIED SCAN';
 }
@@ -1445,8 +1511,9 @@ function findDuplicates() {
   return [...data.mine, ...tribe].filter(i => !i.sample).map(i => ({
     item: i, mine: isMine(i), here: here(i),
     exact: !!sha && i.image_sha256 === sha,
+    sameId: !!d && !!ArkDupes.dinoKey(d) && ArkDupes.dinoKey(d) === ArkDupes.dinoKey(i),
     stats: !!d && ArkDupes.sameItem(d, i),
-  })).filter(m => m.exact || m.stats).sort((a, b) => (b.exact - a.exact) || (b.here - a.here) || (b.mine - a.mine));
+  })).filter(m => m.exact || m.sameId || m.stats).sort((a, b) => (b.sameId - a.sameId) || (b.exact - a.exact) || (b.here - a.here) || (b.mine - a.mine));
 }
 
 function dupeStats(i) {
@@ -1460,7 +1527,8 @@ function dupeBannerHtml(found) {
   const d = scan.draft;
   const exact = found.filter(m => m.exact);
   const vault = (list) => list.some(m => m.mine) ? 'your vault' : 'your tribe vault';
-  const title = exact.length ? '⚠️ Exact same screenshot already in ' + vault(exact) : '⚠️ Possible duplicate in ' + vault(found);
+  const sameId = found.filter(m => m.sameId);
+  const title = sameId.length ? '⚠️ Exact duplicate: this dino (same Dino ID) is already in ' + vault(sameId) : exact.length ? '⚠️ Exact same screenshot already in ' + vault(exact) : '⚠️ Possible duplicate in ' + vault(found);
   const rows = found.slice(0, 5).map(m => {
     const i = m.item;
     const server = i.server_mode === 'single_player' ? 'Single Player' : (i.server_name || 'Unknown server');
@@ -1468,7 +1536,7 @@ function dupeBannerHtml(found) {
     return '<li class="dupe-item" data-dupe-id="' + esc(i.id) + '">' +
       '<div class="dupe-info"><div><b>' + esc(itemTitle(i)) + '</b>' + (i.nickname ? ' <span class="muted">“' + esc(i.nickname) + '”</span>' : '') +
       ' <span class="pill neutral">' + (m.mine ? 'In your vault' : 'In tribe vault · ' + esc(i.owner_handle)) + '</span>' +
-      ' <span class="pill locked">' + (m.exact ? 'Same screenshot' : i.type === 'chibi' ? 'Same Chibi' : 'Matching stats') + '</span></div>' +
+      ' <span class="pill locked">' + (m.sameId ? 'Same Dino ID' : m.exact ? 'Same screenshot' : i.type === 'chibi' ? 'Same Chibi' : 'Matching stats') + '</span></div>' +
       '<div class="small muted">' + esc(dupeStats(i)) + '</div>' +
       '<div class="small">🖥️ ' + (!d ? '' : m.here ? '<b>Same server</b> · ' : '<b>Other server</b> · ') + esc(server) + ' · 🗺️ ' + esc(i.map) + '</div>' +
       (note ? '<div class="small dupe-note">' + esc(note) + '</div>' : '') + '</div>' +
@@ -1502,7 +1570,7 @@ const recheckDupes = () => loadSolo().then(loadTribe).then(updateDupes).catch(e 
 // Read-only preview: nothing here can replace or lose the scan draft.
 function dupePreview(id) {
   const i = findItem(id); if (!i) return;
-  openModal('Existing ' + typeName(i), '<div class="row">' + leadPill(i) + modePill(i.server_mode) + verPill(i.verification) + visPills(i) + '</div>' +
+  openModal('Existing ' + typeName(i), '<div class="row">' + leadPill(i) + modePill(i.server_mode) + verPill(i) + visPills(i) + '</div>' +
     '<div style="margin-top:10px">' + headHtml(i) + '</div>' +
     '<dl class="kv" style="margin-top:12px"><dt>Server</dt><dd>' + esc(i.server_name || 'Hidden') + '</dd><dt>Map</dt><dd>' + esc(i.map) + '</dd><dt>Owner</dt><dd>' + esc(i.owner_handle) + '</dd><dt>Tribe</dt><dd>' + esc(i.tribe_name || '—') + '</dd></dl>' +
     '<div class="section-title">' + statsTitle(i) + '</div>' + bodyStats(i) +
@@ -1516,7 +1584,10 @@ async function updateExisting(id) {
   if (!d || !item || item.type !== d.type || !canEdit(item) || current.saving) return;
   if (d.type === 'dino' && !String(d.species).trim()) { toast('Species is required'); return; }
   if (d.type === 'blueprint' && !String(d.item_name).trim()) { toast('Item name is required'); return; }
-  if (!confirm('Update "' + itemTitle(item) + '" on ' + (item.server_name || 'Single Player') + ' with this scan? Its stats and proof photo are replaced. Server, sharing and notes stay as they are.')) return;
+  const fromIni = !!current.exportText;
+  if (!confirm('Update "' + itemTitle(item) + '" on ' + (item.server_name || 'Single Player') + (fromIni
+    ? ' from this Dino Export? Its stats are updated and it gets the Export checkmark. Proof photo, server, sharing and notes stay as they are.'
+    : ' with this scan? Its stats and proof photo are replaced. Server, sharing and notes stay as they are.'))) return;
   const pick = (keys) => Object.fromEntries(keys.map(k => [k, d[k]]));
   const filled = (keys) => Object.fromEntries(keys.filter(k => d[k] != null && d[k] !== '' && !(Array.isArray(d[k]) && !d[k].length)).map(k => [k, d[k]]));
   const body = d.type === 'chibi' ? { ...pick(['chibi_name', 'rarity', 'level']), ...filled(['xp', 'colors', 'event_source']) }
@@ -1526,6 +1597,11 @@ async function updateExisting(id) {
     body.crafting_materials = draftMaterials(d);
   }
   if (d.notes && !item.notes) body.notes = d.notes;
+  if (fromIni) {
+    body.export_ini = current.exportText;
+    // Points read before a level-up no longer describe this creature.
+    if (!d.stat_points && !ArkDupes.closeStats(item, d)) body.stat_points = null;
+  }
   body.action = 'edit';
   current.saving = true; render();
   try {
@@ -1537,7 +1613,7 @@ async function updateExisting(id) {
     const saved = (await api('/api/items/' + item.id, { method: 'PATCH', body })).item;
     if (scan !== current) return;
     scan = freshScan();
-    toast('Updated existing · ' + VERIF[saved.verification]);
+    toast('Updated existing · ' + verLabel(saved));
     go('vault');
     watchAfterScanChange();
   } catch (e) { current.saving = false; toast(e.message); if (scan === current) render(); }
@@ -1545,7 +1621,7 @@ async function updateExisting(id) {
 
 function confirmCard() {
   const d = scan.draft; const isDino = d.type === 'dino'; const isChibi = d.type === 'chibi'; const own = !scan.editing || isMine(scan.editing);
-  const rescanBar = scan.editing ? `<div class="note info" style="margin-bottom:12px;align-items:center;flex-wrap:wrap;gap:8px"><span>🔄 <b>Re-scan with AI</b> — upload a clearer screenshot to re-read stats &amp; refresh scan proof (keeps your server, tribe &amp; notes).</span><span class="spacer"></span><button class="btn sm" type="button" data-action="camera" ${scan.scanning || aiPaused() ? 'disabled' : ''}>📷 Re-scan Photo</button><button class="btn sm" type="button" data-action="upload" ${scan.scanning || aiPaused() ? 'disabled' : ''}>🖼️ Upload Screenshot</button>${scan.editing.source_image_url && scan.editing.verification !== 'verified_scan' ? `<button class="btn sm primary" type="button" data-action="reverify-item" data-id="${esc(scan.editing.id)}"${aiOff()}>🔍 Re-verify Saved Proof</button>` : ''}${scan.scanning ? '<span class="small muted">Analyzing…</span>' : ''}</div>` : '';
+  const rescanBar = scan.editing ? `<div class="note info" style="margin-bottom:12px;align-items:center;flex-wrap:wrap;gap:8px"><span>🔄 <b>Re-scan with AI</b> — upload a clearer screenshot to re-read stats &amp; refresh scan proof (keeps your server, tribe &amp; notes).</span><span class="spacer"></span><button class="btn sm" type="button" data-action="camera" ${scan.scanning || aiPaused() ? 'disabled' : ''}>📷 Re-scan Photo</button><button class="btn sm" type="button" data-action="upload" ${scan.scanning || aiPaused() ? 'disabled' : ''}>🖼️ Upload Screenshot</button>${scan.editing.type === 'dino' ? '<button class="btn sm" type="button" data-action="upload-ini">📄 Import Dino .ini</button>' : ''}${scan.editing.source_image_url && !hasSource(scan.editing, 'photo') ? `<button class="btn sm primary" type="button" data-action="reverify-item" data-id="${esc(scan.editing.id)}"${aiOff()}>🔍 Re-verify Saved Proof</button>` : ''}${scan.scanning ? '<span class="small muted">Analyzing…</span>' : ''}</div>` : '';
   const common = `
     <div class="section-title">Personal notes (optional)</div>
     <div class="grid-form">
@@ -1606,14 +1682,15 @@ function confirmCard() {
   const todo = scan.lowConf.filter(f => !scan.confirmed.has(f)).length;
   const found = scan.editing ? [] : findDuplicates();
   return `<div class="panel">${rescanBar}${scan.editing ? '' : dupeSlotHtml(found)}
-    <div class="row"><div><div class="eyebrow">Confirm &amp; Edit Card</div><h2 style="margin:2px 0 0;font-size:20px">${scan.editing ? esc(itemTitle(scan.editing)) : scan.manual ? 'Manual entry' : 'Review extracted stats'}</h2></div><span class="spacer"></span>${scan.editing ? '' : scanClearBtn()}
-      ${scan.editing ? '' : `<div class="seg"><button type="button" data-action="draft-type" data-type="dino" class="${isDino ? 'active' : ''}">Dino</button><button type="button" data-action="draft-type" data-type="blueprint" class="${d.type === 'blueprint' ? 'active' : ''}">Blueprint</button><button type="button" data-action="draft-type" data-type="chibi" class="${isChibi ? 'active' : ''}">Chibi</button></div>`}</div>
+    <div class="row"><div><div class="eyebrow">Confirm &amp; Edit Card</div><h2 style="margin:2px 0 0;font-size:20px">${scan.editing ? esc(itemTitle(scan.editing)) : scan.manual ? 'Manual entry' : scan.exportText ? 'Review Dino Export' : 'Review extracted stats'}</h2></div><span class="spacer"></span>${scan.editing ? '' : scanClearBtn()}
+      ${scan.editing || scan.exportText ? '' : `<div class="seg"><button type="button" data-action="draft-type" data-type="dino" class="${isDino ? 'active' : ''}">Dino</button><button type="button" data-action="draft-type" data-type="blueprint" class="${d.type === 'blueprint' ? 'active' : ''}">Blueprint</button><button type="button" data-action="draft-type" data-type="chibi" class="${isChibi ? 'active' : ''}">Chibi</button></div>`}</div>
     ${scan.editing && d.server_mode !== scan.editing.server_mode ? `<div class="note" style="margin-top:10px">⚠️ <span>Items can't transfer between environments in-game, so change this only to fix a data entry mistake. An entry whose environment was changed does not rank on Official leaderboards.</span></div>` : ''}
     ${scan.message ? `<div class="note info" style="margin-top:10px">ℹ️ <span>${esc(scan.message)}</span></div>` : ''}
     ${scan.warnings.map(w => `<div class="note" style="margin-top:8px">⚠️ <span>${esc(w)}</span></div>`).join('')}
-    <div class="row" style="margin-top:10px"><span class="pill neutral">Will save as: ${saveLabel()}</span>${modePill(d.server_mode)}
+    <div class="row" style="margin-top:10px"><span class="pill neutral" id="will-save">Will save as: ${saveLabel()}</span>${modePill(d.server_mode)}
       ${scan.lowConf.length ? `<span class="pill locked">${todo ? todo + ' low-confidence field' + (todo > 1 ? 's' : '') + ' to verify' : 'All flagged fields confirmed'}</span>` : ''}</div>
     ${scan.image ? `<div class="preview proof-preview" style="max-width:420px">${proofZoomHtml(scan.image, 'Scan proof')}<span class="pill ver-verified_scan tag">Proof photo</span></div>` : (scan.editing && scan.editing.source_image_url ? `<div class="preview proof-preview" style="max-width:420px">${proofZoomHtml(scan.editing.source_image_url, 'Scan proof')}<span class="pill ver-verified_scan tag">Proof photo</span></div>` : '')}
+    ${scan.exportText ? exportFactsHtml(d, true) : ''}
     ${specific}${common}
     <div class="row" style="margin-top:16px"><button class="btn success" type="button" id="save-draft-btn" data-action="save-draft" ${scan.saving ? 'disabled' : ''}>${saveBtnText(found)}</button><button class="btn ghost" type="button" id="discard-draft-btn" data-action="discard-draft">${discardBtnText(found)}</button>${scan.editing ? '' : scanClearBtn()}</div>
   </div>`;
@@ -1731,12 +1808,53 @@ function compressImage(file) {
     img.src = url;
   });
 }
+// Dino ID, mutation counters and colour regions read from the export.
+function exportFactsHtml(d, review) {
+  const rows = [];
+  if (d.dino_id_1) rows.push(['Dino ID', esc(d.dino_id_1 + ' · ' + d.dino_id_2)]);
+  if (d.mutations_male != null || d.mutations_female != null) rows.push(['Mutations', '♂ ' + esc(d.mutations_male || 0) + ' · ♀ ' + esc(d.mutations_female || 0)]);
+  if (d.color_regions && d.color_regions.some(c => c !== null)) rows.push(['Colors', '<span class="color-regions">' + d.color_regions.map((c, n) => c === null ? '' : '<span class="color-region" title="Region ' + n + '">' + (String(c).startsWith('#') ? '<i style="background:' + esc(c) + '"></i>' : '') + '<small>' + n + (String(c).startsWith('#') ? '' : ': ' + esc(c)) + '</small></span>').join('') + '</span>']);
+  if (!rows.length && !review) return '';
+  return '<div class="export-facts" data-export-facts><div class="section-title">📄 Steam Dino Export</div>' +
+    (review ? '<p class="small muted">Read on this device, no AI scan used. Check the server below (the file does not say which one).</p>' : '') +
+    '<dl class="kv">' + rows.map(r => '<dt>' + r[0] + '</dt><dd>' + r[1] + '</dd>').join('') + '</dl></div>';
+}
+
+// ASA Export Dino file: parsed in the browser, so it works while AI scanning is paused.
+async function handleIni(file) {
+  if (!authUser || !file) return;
+  if (scan.saving) { toast('Wait for the save to finish'); return; }
+  let res;
+  try { res = file.size > 500000 ? { ok: false, message: ArkDinoExport.INVALID_MESSAGE } : ArkDinoExport.parse(await file.arrayBuffer()); }
+  catch { res = { ok: false, message: 'Could not read ' + file.name + '.' }; }
+  const editing = scan.editing && scan.draft && scan.editing.type === 'dino';
+  if (!res.ok) {
+    if (editing) { scan.message = res.message; } else { if (scanCtrl) clearScanState(); scan = { ...freshScan(), failed: true, message: res.message }; }
+    toast(res.message); if (route.view === 'scan') render(); return;
+  }
+  const d = res.data, exportText = ArkDinoExport.compact(ArkDinoExport.decode(await file.arrayBuffer()));
+  const filled = Object.fromEntries(Object.entries(d).filter(([k, v]) => !(k === 'nickname' && !v) && !(k === 'stat_points' && !v) && !(k === 'traits' && !v.length)));
+  if (editing) {
+    const other = (scan.editing.species || '').toLowerCase() !== d.species.toLowerCase() || (ArkDupes.dinoKey(scan.editing) && ArkDupes.dinoKey(scan.editing) !== ArkDupes.dinoKey({ type: 'dino', ...d }));
+    scan.draft = { ...scan.draft, ...filled, type: 'dino' };
+    Object.assign(scan, { exportText, exportData: d, scanId: null, image: null, imageId: null, imageName: '', original: clone(scan.draft), manual: false, lowConf: [], warnings: other ? ['This export looks like a different creature than the entry you are editing.'] : [], message: 'Imported ' + file.name + ' — review, then Save changes.' });
+    render(); return;
+  }
+  if (scanCtrl) clearScanState();
+  const draft = { ...blankDraft('dino'), ...d, type: 'dino' };
+  scan = { ...freshScan(), draft, original: clone(draft), manual: false, exportText, exportData: d, imageName: file.name };
+  if (route.view === 'scan') { render(); window.scrollTo(0, 0); } else location.hash = '#scan';
+  recheckDupes();
+}
+
 async function handleFile(file) {
-  if (!authUser || !file || !file.type.startsWith('image/')) { toast('Please choose an image'); return; }
+  if (file && DINO_EXPORT_NAME_RE.test(file.name || '')) return handleIni(file);
+  if (!authUser || !file || !file.type.startsWith('image/')) { toast('Please choose an image or a Dino Export .ini'); return; }
   try {
     const image = await compressImage(file);
     if (scan.editing && scan.draft) {
       scan.image = image; scan.imageName = file.name || 'rescan.jpg'; scan.imageId = null; scan.hint = scan.editing.type;
+      scan.exportText = ''; scan.exportData = null;
       render(); if (!aiPaused()) await runScan(); return;
     }
     scan = { ...freshScan(), hint: scan.hint, image, imageName: file.name || 'photo.jpg' };
@@ -1765,6 +1883,7 @@ async function saveDraft() {
     : { item_name:d.item_name, category:d.category, quality_tier:d.quality_tier, stats:d.stats, clipped_tooltip:d.clipped_tooltip, notes: d.notes || '',
         crafting_materials: draftMaterials(d) };
   Object.assign(body, { server_name:d.server_name, map:d.map, server_mode:d.server_mode, cluster_name: isUnofficial(d.server_mode) ? d.cluster_name || '' : '' });
+  if (current.exportText && d.type === 'dino') body.export_ini = current.exportText;
   if (current.editing) body.action = 'edit';
   if (!current.editing || isMine(current.editing)) {
     const wantTribe = d.access === 'tribe' && d.server_mode !== 'single_player';
@@ -1791,7 +1910,7 @@ async function saveDraft() {
       data.mine = [{ ...saved, image_sha256: current.sha || undefined }, ...data.mine.filter(i => i.id !== saved.id)];
     }
     scan = freshScan();
-    toast('Saved · ' + VERIF[saved.verification]);
+    toast('Saved · ' + verLabel(saved));
     go('vault');
     watchAfterScanChange();
   } catch (e) { current.saving = false; toast(e.message); render(); }
@@ -1825,25 +1944,25 @@ function renderLeaderboards() {
   const mode = prefs.lbTab, type = prefs.lbType;
   const lb = data.lb && data.lb.mode === mode && data.lb.item_type === type ? data.lb : { rows:[], subjects:[], stats:[], subject:'', stat:'' };
   const unit = statUnit(type, lb.stat);
-  return `<div class="page-head"><div><div class="eyebrow">Leaderboards · Official Only</div><h1>${esc(MODES[mode])} Rankings</h1><p>Top scanned ${type === 'dino' ? 'dinos' : 'blueprints'} on Official servers</p></div></div>
+  return `<div class="page-head"><div><div class="eyebrow">Leaderboards · Official Only</div><h1>${esc(MODES[mode])} Rankings</h1><p>Top verified ${type === 'dino' ? 'dinos' : 'blueprints'} on Official servers</p></div></div>
   <div class="tabs"><button type="button" class="pve ${mode === 'official_pve' ? 'active' : ''}" data-action="lb-tab" data-tab="official_pve">🟢 OFFICIAL PVE</button><button type="button" class="pvp ${mode === 'official_pvp' ? 'active' : ''}" data-action="lb-tab" data-tab="official_pvp">🔴 OFFICIAL PVP</button></div>
   <div class="filters" style="grid-template-columns:repeat(3,minmax(0,1fr))">
     <div class="seg" style="grid-column:1/-1;justify-self:start"><button type="button" data-action="lb-type" data-type="dino" class="${type === 'dino' ? 'active' : ''}">Dinos</button><button type="button" data-action="lb-type" data-type="blueprint" class="${type === 'blueprint' ? 'active' : ''}">Blueprints</button></div>
     <label class="f">${type === 'dino' ? 'Species' : 'Blueprint item'}<select data-lb="lbSubject">${lb.subjects.map(s => opt(s, s, lb.subject)).join('')}</select></label>
     <label class="f">Stat<select data-lb="lbStat">${lb.stats.map(k => opt(k, statLabel(type, k), lb.stat)).join('')}</select></label>
   </div>
-  <div class="note">⚖️ <span><b>Official servers only.</b> Entries must be public, AI-scanned and have a proof photo. Unofficial, Single Player and manual entries never rank. Re-uploads of the same screenshot or creature count once.</span></div>
+  <div class="note">⚖️ <span><b>Official servers only.</b> Entries must be public and backed by an AI scan with a proof photo or by a Steam Dino Export. Unofficial, Single Player and manual entries never rank. Re-uploads of the same screenshot, Dino ID or creature count once; more checkmarks win ties.</span></div>
   ${lb.rows.length ? `<div style="overflow-x:auto"><table class="lb"><thead><tr><th>Rank</th><th>${esc(statLabel(type, lb.stat))}</th><th>${type === 'dino' ? 'Species' : 'Item'}</th><th class="hide-sm">Player / Tribe</th><th class="hide-sm">Verification</th><th>Proof</th><th></th></tr></thead><tbody>
     ${lb.rows.map((r, n) => `<tr class="${n < 3 ? 'top' + (n + 1) : ''} ${isMine(r) ? 'mine' : ''}">
       <td class="rank">#${n + 1}</td>
       <td class="val">${fmtNum(statValue(r, lb.stat))}${unit}</td>
-      <td><b>${esc(itemTitle(r))}</b>${r.nickname ? ` <span class="muted small">“${esc(r.nickname)}”</span>` : ''}${r.type === 'dino' ? ` <span class="muted small">Lv. ${esc(r.level)}</span>` : ` ${tierPill(r.quality_tier)}`} ${deceasedPill(r)}${samplePill(r)}<div class="small muted">🗺️ ${esc(r.map)}${r.show_server_publicly && r.server_name ? ' · ' + esc(r.server_name) : ''}</div><div class="small muted">${esc(r.owner_handle)}${r.tribe_name ? ' · ' + esc(r.tribe_name) : ''}</div><div class="only-mobile" style="margin-top:4px">${verPill(r.verification)}</div></td>
+      <td><b>${esc(itemTitle(r))}</b>${r.nickname ? ` <span class="muted small">“${esc(r.nickname)}”</span>` : ''}${r.type === 'dino' ? ` <span class="muted small">Lv. ${esc(r.level)}</span>` : ` ${tierPill(r.quality_tier)}`} ${deceasedPill(r)}${samplePill(r)}<div class="small muted">🗺️ ${esc(r.map)}${r.show_server_publicly && r.server_name ? ' · ' + esc(r.server_name) : ''}</div><div class="small muted">${esc(r.owner_handle)}${r.tribe_name ? ' · ' + esc(r.tribe_name) : ''}</div><div class="only-mobile" style="margin-top:4px">${verPill(r)}</div></td>
       <td class="hide-sm">${esc(r.owner_handle)}<div class="small muted">${esc(r.tribe_name || 'Solo')}</div></td>
-      <td class="hide-sm">${verPill(r.verification)}</td>
-      <td><button class="btn sm" type="button" data-action="proof" data-id="${esc(r.id)}">🖼️ View</button></td>
+      <td class="hide-sm">${verPill(r)}</td>
+      <td>${r.source_image_url ? `<button class="btn sm" type="button" data-action="proof" data-id="${esc(r.id)}">🖼️ View</button>` : `<button class="btn sm" type="button" data-action="detail" data-id="${esc(r.id)}">📄 Export</button>`}</td>
       <td>${flagButton(r)}</td>
     </tr>`).join('')}
-  </tbody></table></div>` : '<div class="empty">No ranked entries yet. Public, AI-scanned Official items show up here.</div>'}`;
+  </tbody></table></div>` : '<div class="empty">No ranked entries yet. Public, verified Official items show up here.</div>'}`;
 }
 
 /* ---------------- account ---------------- */
@@ -2092,7 +2211,7 @@ function closeModal() { $('#modal-root').innerHTML = ''; document.body.style.ove
 function detailModal(id) {
   const i = findItem(id); if (!i) return;
   openModal(typeName(i) + ' Details', `
-    <div class="row">${deceasedPill(i)}${leadPill(i)}${modePill(i.server_mode)}${clusterPill(i)}${verPill(i.verification)}${visPills(i)}${typePill(i)}${samplePill(i)}${bestValuePill(i)}</div>
+    <div class="row">${deceasedPill(i)}${leadPill(i)}${modePill(i.server_mode)}${clusterPill(i)}${verPill(i)}${visPills(i)}${typePill(i)}${samplePill(i)}${bestValuePill(i)}</div>
     ${i.env_changed && i.server_mode.startsWith('official_') ? '<div class="note" style="margin-top:10px">⚠️ <span>Not ranked: the environment was changed after this entry was added.</span></div>' : ''}
     <div style="margin-top:10px">${headHtml(i)}</div>
     <dl class="kv" style="margin-top:12px">
@@ -2106,10 +2225,11 @@ function detailModal(id) {
     ${i.type === 'blueprint' && bpMaterials(i).length ? `<div class="section-title">Crafting costs${i.clipped_tooltip ? ' · clipped tooltip' : ''}</div>${costTableHtml(i)}` : ''}
     ${i.notes ? `<div class="section-title">Personal notes</div><div class="item-note full">${esc(i.notes)}</div>` : ''}
     ${isMine(i) ? `<label class="check" style="margin-top:12px"><input type="checkbox" data-show-server="${esc(i.id)}" ${i.show_server_publicly ? 'checked' : ''}> Show server name publicly</label>` : ''}
+    ${i.type === 'dino' ? exportFactsHtml(i, false) : ''}
     <div class="section-title">Proof photo</div>
     ${i.source_image_url ? proofZoomHtml(i.source_image_url, 'Original scan proof') : '<div class="empty">No photo attached.</div>'}
     <div class="row" style="margin-top:14px">
-      ${canEdit(i) ? `<button class="btn sm" type="button" data-action="edit" data-id="${esc(i.id)}">✎ Edit</button>${i.source_image_url && i.verification !== 'verified_scan' ? `<button class="btn sm primary" type="button" data-action="reverify-item" data-id="${esc(i.id)}"${aiOff()}>🔍 Re-verify Proof</button>` : ''}${i.type === 'dino' ? `<button class="btn sm" type="button" data-action="item-deceased" data-id="${esc(i.id)}">${i.deceased ? '♻️ Mark Alive' : '💀 Mark Deceased'}</button>` : ''}<button class="btn sm" type="button" data-action="move" data-id="${esc(i.id)}">⇄ Move Server</button>` : ''}
+      ${canEdit(i) ? `<button class="btn sm" type="button" data-action="edit" data-id="${esc(i.id)}">✎ Edit</button>${i.source_image_url && !hasSource(i, 'photo') ? `<button class="btn sm primary" type="button" data-action="reverify-item" data-id="${esc(i.id)}"${aiOff()}>🔍 Re-verify Proof</button>` : ''}${i.type === 'dino' ? `<button class="btn sm" type="button" data-action="item-deceased" data-id="${esc(i.id)}">${i.deceased ? '♻️ Mark Alive' : '💀 Mark Deceased'}</button>` : ''}<button class="btn sm" type="button" data-action="move" data-id="${esc(i.id)}">⇄ Move Server</button>` : ''}
       <button class="btn sm" type="button" data-action="share" data-id="${esc(i.id)}">🔗 Copy Share Card</button>
       <span class="spacer"></span>
       ${canDelete(i) ? `<button class="btn sm danger" type="button" data-action="delete" data-id="${esc(i.id)}">Delete</button>` : ''}
@@ -2117,7 +2237,7 @@ function detailModal(id) {
 }
 function proofModal(id) {
   const i = findItem(id); if (!i || !i.source_image_url) return;
-  openModal('Scan Proof', `<div class="row" style="margin-bottom:10px">${verPill(i.verification)}${modePill(i.server_mode)}<span class="small muted">${esc(itemTitle(i))} · ${esc(i.owner_handle)}</span></div>${proofZoomHtml(i.source_image_url, 'Original scan proof')}`);
+  openModal('Scan Proof', `<div class="row" style="margin-bottom:10px">${verPill(i)}${modePill(i.server_mode)}<span class="small muted">${esc(itemTitle(i))} · ${esc(i.owner_handle)}</span></div>${proofZoomHtml(i.source_image_url, 'Original scan proof')}`);
 }
 function moveModal(id) {
   const i = findItem(id); if (!i || !canEdit(i)) return;
@@ -2227,8 +2347,8 @@ const actions = {
         if (r.verified) {
           toast('✅ Verified against saved proof photo!');
           if (scan.editing && scan.editing.id === id && r.item) { scan.editing = r.item; scan.draft = { ...scan.draft, verification: r.item.verification }; }
-          await loadAll();
-          if ($('#modal-root')?.innerHTML) itemModal(id); else render();
+          await refresh();
+          if ($('#modal-root')?.innerHTML) detailModal(id); else render();
         } else {
           const detail = (r.mismatches || []).map(m => `${m.field}: claimed "${m.claimed}", image shows "${m.seen}"`).join(' · ');
           const msg = detail || r.summary || 'Could not confirm edited values against the saved proof photo.';
@@ -2279,6 +2399,7 @@ const actions = {
   'toggle-hide-deceased': () => { vaultFilters.hideDeceased = !vaultFilters.hideDeceased; render(); },
   'camera': () => { implantTarget = null; $('#file-camera').click(); },
   'upload': () => { implantTarget = null; $('#file-upload').click(); },
+  'upload-ini': () => { implantTarget = null; $('#file-ini').click(); },
   'run-scan': () => runScan(),
   'ai-quota-manual': () => { closeModal(); if (route.view === 'scan' && scan.editing) { toast('Edit the stats below and save — manual edits work while AI scanning is paused.'); return; } scan = { ...freshScan(), manual: true, draft: blankDraft('dino'), original: null }; if (location.hash !== '#scan') location.hash = '#scan'; render(); window.scrollTo(0, 0); },
   'retry-server-info': () => { scan.hint = 'server_info'; scan.failed = false; scan.message = ''; runScan(); },
@@ -2287,7 +2408,7 @@ const actions = {
   'discord-sync': () => syncDiscord(),
   'remove-verified': (el, id) => removeVerified(id),
   'open-help': (el) => openHelpGuide(el.dataset.tab),
-  'manual': (el) => { scan.manual = true; scan.scanId = null; scan.draft = blankDraft(el.dataset.type); scan.original = null; scan.lowConf = []; scan.warnings = []; scan.message = ''; render(); },
+  'manual': (el) => { scan.exportText = ''; scan.exportData = null; scan.manual = true; scan.scanId = null; scan.draft = blankDraft(el.dataset.type); scan.original = null; scan.lowConf = []; scan.warnings = []; scan.message = ''; render(); },
   'draft-type': (el) => {
     const t = el.dataset.type; const d = scan.draft; if (!d || d.type === t) return;
     const keep = { server_name: d.server_name, cluster_name: d.cluster_name, map: d.map, server_mode: d.server_mode, access: d.access, share_ref: d.share_ref, is_public: d.is_public, tribe_id: d.tribe_id, show_server_publicly: d.show_server_publicly, notes: d.notes || '' };
@@ -2580,9 +2701,9 @@ document.addEventListener('change', (e) => {
     setTimeout(() => { if (route.view === 'scan' && !(document.activeElement && document.activeElement.dataset.draft)) render(); else updateSaveLabel(); }, 150);
   }
 });
-function updateSaveLabel() { const el = $('#app .panel .pill.neutral'); if (el && scan.draft) el.textContent = 'Will save as: ' + saveLabel(); }
+function updateSaveLabel() { const el = $('#will-save'); if (el && scan.draft) el.textContent = 'Will save as: ' + saveLabel(); }
 
-['file-camera','file-upload'].forEach(id => $('#' + id).addEventListener('change', (e) => {
+['file-camera','file-upload','file-ini'].forEach(id => $('#' + id).addEventListener('change', (e) => {
   const f = e.target.files[0]; e.target.value = '';
   if (implantTarget) { const target = implantTarget; implantTarget = null; handleImplantFile(f, target); return; }
   handleFile(f);
@@ -2601,6 +2722,7 @@ window.addEventListener('hashchange', () => {
   const joining = captureJoin();
   if (!authUser) return;
   closeModal(); parseHash(); render(); window.scrollTo(0, 0);
+  if (route.view === 'scan') watchAfterScanChange(); // exports queued while on another tab open now
   (joining ? processJoin() : Promise.resolve()).then(refresh);
 });
 

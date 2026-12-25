@@ -671,3 +671,11 @@ body.lightbox-open{overflow:hidden}
 .mat-paste summary{cursor:pointer;color:#94a3b8}
 .mat-paste textarea{width:100%;margin:6px 0}
 select[data-bp-sort],select[data-bp-material]{min-width:0;max-width:100%}
+
+/* stacked verification (v20261225-17) */
+.pill.ver-badge.ver-verified_scan.ver-multi{color:#fde68a;border-color:#d4a017;background:linear-gradient(90deg,rgba(16,185,129,.30),rgba(245,179,36,.28));box-shadow:0 0 0 1px rgba(250,204,21,.28) inset}
+.export-facts{margin-top:10px}
+.color-regions{display:flex;flex-wrap:wrap;gap:8px}
+.color-region{display:inline-flex;align-items:center;gap:4px}
+.color-region i{width:16px;height:16px;border-radius:4px;border:1px solid var(--border2);display:inline-block}
+.watch-thumb:not(img){display:grid;place-items:center;font-size:18px}

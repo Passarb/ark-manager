@@ -1,6 +1,6 @@
 import { requireAuth, json, fail } from './_helpers.js';
 import { rankingIds, precedence } from './_leaderboard.js';
-import { PUBLIC_SELECT, toPublicItem, statsOf, DSTATS, BP_STATS, OFFICIAL } from './_items.js';
+import { PUBLIC_SELECT, toItem, isRankable, toPublicItem, statsOf, DSTATS, BP_STATS, OFFICIAL } from './_items.js';
 
 export async function onRequestGet({ request, env }) {
   const { user, response } = await requireAuth(request, env);
@@ -10,12 +10,13 @@ export async function onRequestGet({ request, env }) {
   if (!OFFICIAL.includes(mode)) return fail(400, 'Leaderboards are Official PvE / PvP only');
   const type = q.get('item_type') === 'blueprint' ? 'blueprint' : 'dino';
 
-  // Official, public, scan-backed with a proof image. Nothing else is ever ranked.
+  // Official, public, and backed by a scan with a proof image or by a Steam Dino Export. Nothing else is ever ranked.
   const found = (await env.DB.prepare(
-    PUBLIC_SELECT + " AND i.server_mode = ?2 AND i.item_type = ?3 AND i.verification IN ('verified_scan','edited_scan') AND i.image_id IS NOT NULL AND COALESCE(i.origin_mode, i.server_mode) = i.server_mode ORDER BY i.created_at, i.id LIMIT 2000"
+    PUBLIC_SELECT + " AND i.server_mode = ?2 AND i.item_type = ?3 AND i.verification IN ('verified_scan','edited_scan') AND (i.image_id IS NOT NULL OR i.data_json LIKE '%dino_export%') AND COALESCE(i.origin_mode, i.server_mode) = i.server_mode ORDER BY i.created_at, i.id LIMIT 2000"
   ).bind(user.id, mode, type).all()).results;
-  const keep = await rankingIds(env, found);
-  const rows = found.filter((r) => keep.has(r.id)).map(toPublicItem);
+  const eligible = found.filter((r) => isRankable(toItem(r)));
+  const keep = await rankingIds(env, eligible);
+  const rows = eligible.filter((r) => keep.has(r.id)).map(toPublicItem);
 
   const nameOf = (i) => (i.type === 'dino' ? i.species : i.item_name);
   const names = new Map();

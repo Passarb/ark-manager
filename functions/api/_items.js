@@ -46,7 +46,23 @@ export function cleanMap(mode, v) {
 export const MODES = ['official_pve', 'official_pvp', 'unofficial_pve', 'unofficial_pvp', 'single_player'];
 export const OFFICIAL = ['official_pve', 'official_pvp'];
 export const TIERS = ['Primitive', 'Ramshackle', 'Apprentice', 'Journeyman', 'Mastercraft', 'Ascendant'];
-export const CAPTURE = ['inventory', 'tek_binoculars', 'gene_scanner', 'cryopod'];
+export const CAPTURE = ['inventory', 'tek_binoculars', 'gene_scanner', 'cryopod', 'dino_export'];
+// Proof sources that can each earn a checkmark. Add new ones here (and in dupes/app labels).
+export const SOURCES = ['photo', 'dino_export'];
+export const orderedSources = (list) => SOURCES.filter((s) => (list || []).includes(s));
+// Sources backing a stored row. Rows saved before this feature count a verified scan as a photo proof.
+export function sourcesOf(verification, data) {
+  if (verification !== 'verified_scan') return [];
+  const stored = orderedSources(Array.isArray(data.verification_sources) ? data.verification_sources : []);
+  return stored.length ? stored : ['photo'];
+}
+// Server-written facts from a Steam Dino Export (never taken from a request body).
+const EXPORT_FIELDS = ['dino_id_1', 'dino_id_2', 'export_sha256', 'color_regions', 'mutations_male', 'mutations_female'];
+export const exportFields = (data) => Object.fromEntries(EXPORT_FIELDS.filter((k) => data[k] !== undefined && data[k] !== null && data[k] !== '').map((k) => [k, data[k]]));
+export function provenance(verification, data) {
+  const prior = verification === 'edited_scan' ? orderedSources(data.prior_sources) : [];
+  return { ...exportFields(data), verification_sources: sourcesOf(verification, data), ...(prior.length ? { prior_sources: prior } : {}) };
+}
 export const CATS = ['armor', 'saddle', 'weapon', 'tool'];
 export const DSTATS = ['hp', 'stamina', 'oxygen', 'food', 'weight', 'melee'];
 export const BP_STATS = {
@@ -261,6 +277,7 @@ export function parseData(row) {
 export function toItem(row) {
   return {
     ...cleanData(row.item_type, parseData(row)),
+    ...provenance(row.verification, parseData(row)),
     id: row.id,
     type: row.item_type,
     owner_id: row.owner_id,
@@ -294,6 +311,9 @@ export function toPublicItem(row) {
   delete item.tribe_id;
   delete item.notes;
   delete item.image_sha256;
+  delete item.dino_id_1;
+  delete item.dino_id_2;
+  delete item.export_sha256;
   item.flag_count = row.flag_count || 0;
   item.flagged_by_me = !!row.flagged_by_me;
   return item;
@@ -311,4 +331,4 @@ export const PUBLIC_SELECT = `SELECT i.*,
 export const statsOf = (item) => (item.type === 'dino' ? item.final_stats : item.stats) || {};
 
 export const isRankable = (item) =>
-  item.type !== 'chibi' && OFFICIAL.includes(item.server_mode) && !item.env_changed && item.verification !== 'manual' && !!item.image_id;
+  item.type !== 'chibi' && OFFICIAL.includes(item.server_mode) && !item.env_changed && item.verification !== 'manual' && (!!item.image_id || (item.verification_sources || []).includes('dino_export'));

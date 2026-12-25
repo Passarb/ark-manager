@@ -1,6 +1,7 @@
 import { requireAuth, json, fail, readJson, now, deleteImageIfUnused } from '../_helpers.js';
 import { membershipOf, resolveItemTribe } from '../tribes/_tribes.js';
-import { MAPS, cleanMap, MODES, VISIBILITY, str, cleanData, statSignature, parseData, toItem, clusterFor, sameCluster, sameServer, serverNameFor, TRANSFER_ERROR } from '../_items.js';
+import { readExport, resolveVerification, closeStats } from '../_verification.js';
+import { MAPS, cleanMap, MODES, VISIBILITY, str, cleanData, statSignature, parseData, toItem, clusterFor, sameCluster, sameServer, serverNameFor, exportFields, TRANSFER_ERROR } from '../_items.js';
 
 async function load(env, user, id) {
   const row = await env.DB.prepare('SELECT * FROM items WHERE id = ?').bind(id).first();
@@ -93,11 +94,18 @@ export async function onRequestPatch({ request, env, params }) {
       try { scClean = cleanData(type, JSON.parse(sc.result_json)); } catch {}
     }
   }
-  if (scClean) {
-    next.verification = statSignature(type, scClean) === statSignature(type, merged) ? 'verified_scan' : 'edited_scan';
-  } else if (next.verification === 'verified_scan' && (modeChanged || nextImageId !== row.image_id || statSignature(type, before) !== statSignature(type, merged))) {
-    next.verification = 'edited_scan';
+  let exp = null;
+  if (type === 'dino' && isEdit && b.export_ini) {
+    exp = await readExport(b.export_ini);
+    if (exp.error) return fail(400, exp.error);
   }
+  const beforeData = parseData(row);
+  const proof = resolveVerification({ type, data: merged, before, beforeRow: { verification: row.verification, data: beforeData }, scan: scClean, exp,
+    sameStats: !modeChanged && statSignature(type, before) === statSignature(type, merged), samePhoto: nextImageId === row.image_id });
+  next.verification = proof.verification;
+  // Export facts stay with the entry until it turns into a different creature (new species or a new export).
+  const kept = exp ? exp.fields : (type === 'dino' && before.species.toLowerCase() === proof.data.species.toLowerCase()) || closeStats(before, proof.data) ? exportFields(beforeData) : {};
+  const stored = { ...proof.data, ...kept, verification_sources: proof.verification_sources, ...(proof.prior_sources ? { prior_sources: proof.prior_sources } : {}) };
 
   // Tribe binding: explicit tribe_id, or re-checked against the (possibly changed) visibility / environment / cluster.
   let tribeId = row.tribe_id, tribeName = row.tribe_name;
@@ -124,7 +132,7 @@ export async function onRequestPatch({ request, env, params }) {
 
   await env.DB.prepare(
     'UPDATE items SET visibility=?, server_mode=?, server_name=?, map=?, show_server_publicly=?, verification=?, data_json=?, updated_at=?, cluster_name=?, origin_mode=COALESCE(origin_mode, ?), tribe_id=?, tribe_name=?, image_id=? WHERE id=?'
-  ).bind(next.visibility, next.server_mode, next.server_name, next.map, next.show_server_publicly, next.verification, JSON.stringify(merged), now(), next.cluster_name, row.server_mode, tribeId, tribeName, nextImageId, row.id).run();
+  ).bind(next.visibility, next.server_mode, next.server_name, next.map, next.show_server_publicly, next.verification, JSON.stringify(stored), now(), next.cluster_name, row.server_mode, tribeId, tribeName, nextImageId, row.id).run();
   if (nextImageId !== row.image_id && row.image_id) await deleteImageIfUnused(env, row.image_id);
   const updated = await env.DB.prepare('SELECT * FROM items WHERE id = ?').bind(row.id).first();
   return json({ item: toItem(updated) });

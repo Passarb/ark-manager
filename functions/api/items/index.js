@@ -1,6 +1,7 @@
 import { requireAuth, json, fail, readJson, now, newId } from '../_helpers.js';
 import { MAPS, cleanMap, MODES, VISIBILITY, str, cleanData, statSignature, toItem, clusterFor, serverNameFor, shaColumn } from '../_items.js';
 import { memberships, resolveItemTribe, activeLink } from '../tribes/_tribes.js';
+import { readExport, resolveVerification } from '../_verification.js';
 
 export async function onRequestGet({ request, env }) {
   const { user, response } = await requireAuth(request, env);
@@ -60,15 +61,25 @@ export async function onRequestPost({ request, env }) {
     if (!image) return fail(400, 'Unknown image');
   }
 
-  // "verified_scan" / "edited_scan" only when this user's AI scan of this exact image backs the entry.
-  let verification = 'manual';
+  // A checkmark needs proof the server can read itself: this user's AI scan of this exact image,
+  // and / or the Steam Dino Export file.
+  let scanned = null;
   if (b.scan_id && image) {
     const scan = await env.DB.prepare('SELECT result_json, image_sha256 FROM scans WHERE id = ? AND user_id = ?').bind(str(b.scan_id, 60), user.id).first();
     if (scan && scan.result_json && scan.image_sha256 === image.sha256) {
       const result = JSON.parse(scan.result_json);
-      verification = result.type === type && statSignature(type, cleanData(type, result)) === statSignature(type, data) ? 'verified_scan' : 'edited_scan';
+      // A scan of something else never matches, but still marks the entry as edited.
+      scanned = result.type === type ? cleanData(type, result) : cleanData(type, {});
     }
   }
+  let exp = null;
+  if (type === 'dino' && b.export_ini) {
+    exp = await readExport(b.export_ini);
+    if (exp.error) return fail(400, exp.error);
+  }
+  const proof = resolveVerification({ type, data, before: null, beforeRow: null, scan: scanned, exp });
+  const stored = { ...proof.data, ...(exp ? exp.fields : {}), verification_sources: proof.verification_sources };
+  const verification = proof.verification;
 
   const cluster = clusterFor(b.server_mode, b.cluster_name);
   // Unspecified access: share with the tribe you play with on this server, else keep it private.
@@ -85,7 +96,7 @@ export async function onRequestPost({ request, env }) {
      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,0,?,?,?,?,?)`
   ).bind(id, type, user.id, '@' + user.username, bind.tribe ? bind.tribe.tribe_id : null, bind.tribe ? bind.tribe.name : null,
     visibility, b.server_mode, server, b.map,
-    b.show_server_publicly === true ? 1 : 0, verification, image ? image.id : null, JSON.stringify(data), t, t, cluster, b.server_mode).run();
+    b.show_server_publicly === true ? 1 : 0, verification, image ? image.id : null, JSON.stringify(stored), t, t, cluster, b.server_mode).run();
   const row = await env.DB.prepare('SELECT * FROM items WHERE id = ?').bind(id).first();
   return json({ item: toItem(row) }, 201);
 }
