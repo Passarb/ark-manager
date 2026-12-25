@@ -1,0 +1,1136 @@
+{
+  "source": "https://ark.wiki.gg/wiki/Chibi-Pets + 2026 ASA Event Pages",
+  "verified_at": "2026-12-24",
+  "xp_thresholds": [
+    {
+      "level": 1,
+      "xp_needed": 0,
+      "xp_total": 0,
+      "bonus_levels": 0
+    },
+    {
+      "level": 2,
+      "xp_needed": 30000,
+      "xp_total": 30000,
+      "bonus_levels": 1
+    },
+    {
+      "level": 3,
+      "xp_needed": 105000,
+      "xp_total": 135000,
+      "bonus_levels": 2
+    },
+    {
+      "level": 4,
+      "xp_needed": 405000,
+      "xp_total": 540000,
+      "bonus_levels": 3
+    },
+    {
+      "level": 5,
+      "xp_needed": 465000,
+      "xp_total": 1005000,
+      "bonus_levels": 4
+    },
+    {
+      "level": 6,
+      "xp_needed": 1020000,
+      "xp_total": 2025000,
+      "bonus_levels": 5
+    }
+  ],
+  "rarity_tiers": [
+    "common",
+    "uncommon",
+    "rare",
+    "very_rare",
+    "legendary"
+  ],
+  "count": 162,
+  "chibis": [
+    {
+      "id": "chibi_achatina",
+      "name": "Chibi-Achatina",
+      "rarity": "common",
+      "events": []
+    },
+    {
+      "id": "chibi_allosaurus",
+      "name": "Chibi-Allosaurus",
+      "rarity": "uncommon",
+      "events": []
+    },
+    {
+      "id": "chibi_ammonite",
+      "name": "Chibi-Ammonite",
+      "rarity": "common",
+      "events": [
+        "Summer Bash"
+      ]
+    },
+    {
+      "id": "chibi_anglerfish",
+      "name": "Chibi-Anglerfish",
+      "rarity": "common",
+      "events": [
+        "Fear Ascended"
+      ]
+    },
+    {
+      "id": "chibi_ankylosaurus",
+      "name": "Chibi-Ankylosaurus",
+      "rarity": "uncommon",
+      "events": []
+    },
+    {
+      "id": "chibi_araneo",
+      "name": "Chibi-Araneo",
+      "rarity": "uncommon",
+      "events": [
+        "Fear Ascended"
+      ]
+    },
+    {
+      "id": "chibi_archaeopteryx",
+      "name": "Chibi-Archaeopteryx",
+      "rarity": "common",
+      "events": []
+    },
+    {
+      "id": "chibi_argentavis",
+      "name": "Chibi-Argentavis",
+      "rarity": "uncommon",
+      "events": []
+    },
+    {
+      "id": "chibi_astrocetus",
+      "name": "Chibi-Astrocetus",
+      "rarity": "very_rare",
+      "events": [
+        "Summer Bash"
+      ]
+    },
+    {
+      "id": "chibi_baryonyx",
+      "name": "Chibi-Baryonyx",
+      "rarity": "uncommon",
+      "events": []
+    },
+    {
+      "id": "chibi_basilisk",
+      "name": "Chibi-Basilisk",
+      "rarity": "uncommon",
+      "events": []
+    },
+    {
+      "id": "chibi_beelzebufo",
+      "name": "Chibi-Beelzebufo",
+      "rarity": "common",
+      "events": []
+    },
+    {
+      "id": "chibi_brontosaurus",
+      "name": "Chibi-Brontosaurus",
+      "rarity": "uncommon",
+      "events": []
+    },
+    {
+      "id": "chibi_broodmother",
+      "name": "Chibi-Broodmother",
+      "rarity": "legendary",
+      "events": []
+    },
+    {
+      "id": "chibi_bulbdog",
+      "name": "Chibi-Bulbdog",
+      "rarity": "common",
+      "events": []
+    },
+    {
+      "id": "chibi_bunny",
+      "name": "Chibi-Bunny",
+      "rarity": "uncommon",
+      "events": [
+        "Eggcellent Adventure"
+      ]
+    },
+    {
+      "id": "chibi_burrowbuck",
+      "name": "Chibi-Burrowbuck",
+      "rarity": "unverified",
+      "events": [
+        "Winter Wonderland"
+      ]
+    },
+    {
+      "id": "chibi_carbonemys",
+      "name": "Chibi-Carbonemys",
+      "rarity": "common",
+      "events": []
+    },
+    {
+      "id": "chibi_carcharodontosaurus",
+      "name": "Chibi-Carcharodontosaurus",
+      "rarity": "very_rare",
+      "events": []
+    },
+    {
+      "id": "chibi_carno",
+      "name": "Chibi-Carno",
+      "rarity": "uncommon",
+      "events": []
+    },
+    {
+      "id": "chibi_castroides",
+      "name": "Chibi-Castroides",
+      "rarity": "uncommon",
+      "events": []
+    },
+    {
+      "id": "chibi_cat",
+      "name": "Chibi-Cat",
+      "rarity": "unverified",
+      "events": [
+        "Winter Wonderland"
+      ]
+    },
+    {
+      "id": "chibi_christmas_cat",
+      "name": "Chibi-Christmas Cat",
+      "rarity": "unverified",
+      "events": [
+        "Winter Wonderland"
+      ]
+    },
+    {
+      "id": "chibi_cnidaria",
+      "name": "Chibi-Cnidaria",
+      "rarity": "common",
+      "events": [
+        "Summer Bash"
+      ]
+    },
+    {
+      "id": "chibi_daeodon",
+      "name": "Chibi-Daeodon",
+      "rarity": "uncommon",
+      "events": []
+    },
+    {
+      "id": "chibi_deal_with_it_dodo",
+      "name": "Chibi-Deal With It Dodo",
+      "rarity": "rare",
+      "events": [
+        "Summer Bash"
+      ]
+    },
+    {
+      "id": "chibi_dilophosaur",
+      "name": "Chibi-Dilophosaur",
+      "rarity": "common",
+      "events": []
+    },
+    {
+      "id": "chibi_diplodocus",
+      "name": "Chibi-Diplodocus",
+      "rarity": "uncommon",
+      "events": []
+    },
+    {
+      "id": "chibi_direbear",
+      "name": "Chibi-Direbear",
+      "rarity": "uncommon",
+      "events": []
+    },
+    {
+      "id": "chibi_direwolf",
+      "name": "Chibi-Direwolf",
+      "rarity": "uncommon",
+      "events": []
+    },
+    {
+      "id": "chibi_dodo",
+      "name": "Chibi-Dodo",
+      "rarity": "common",
+      "events": []
+    },
+    {
+      "id": "chibi_doedicurus",
+      "name": "Chibi-Doedicurus",
+      "rarity": "uncommon",
+      "events": []
+    },
+    {
+      "id": "chibi_dunkleosteus",
+      "name": "Chibi-Dunkleosteus",
+      "rarity": "uncommon",
+      "events": []
+    },
+    {
+      "id": "chibi_easter_chick",
+      "name": "Chibi-Easter Chick",
+      "rarity": "rare",
+      "events": [
+        "Eggcellent Adventure"
+      ]
+    },
+    {
+      "id": "chibi_enforcer",
+      "name": "Chibi-Enforcer",
+      "rarity": "rare",
+      "events": []
+    },
+    {
+      "id": "chibi_equus",
+      "name": "Chibi-Equus",
+      "rarity": "uncommon",
+      "events": []
+    },
+    {
+      "id": "chibi_featherlight",
+      "name": "Chibi-Featherlight",
+      "rarity": "common",
+      "events": []
+    },
+    {
+      "id": "chibi_festive_bulbdog_green",
+      "name": "Chibi-Festive Bulbdog (Green)",
+      "rarity": "rare",
+      "events": [
+        "Winter Wonderland"
+      ]
+    },
+    {
+      "id": "chibi_festive_bulbdog_red",
+      "name": "Chibi-Festive Bulbdog (Red)",
+      "rarity": "rare",
+      "events": [
+        "Winter Wonderland"
+      ]
+    },
+    {
+      "id": "chibi_festive_featherlight_green",
+      "name": "Chibi-Festive Featherlight (Green)",
+      "rarity": "rare",
+      "events": [
+        "Winter Wonderland"
+      ]
+    },
+    {
+      "id": "chibi_festive_featherlight_red",
+      "name": "Chibi-Festive Featherlight (Red)",
+      "rarity": "rare",
+      "events": [
+        "Winter Wonderland"
+      ]
+    },
+    {
+      "id": "chibi_festive_glowtail_green",
+      "name": "Chibi-Festive Glowtail (Green)",
+      "rarity": "rare",
+      "events": [
+        "Winter Wonderland"
+      ]
+    },
+    {
+      "id": "chibi_festive_glowtail_red",
+      "name": "Chibi-Festive Glowtail (Red)",
+      "rarity": "rare",
+      "events": [
+        "Winter Wonderland"
+      ]
+    },
+    {
+      "id": "chibi_festive_shinehorn_green",
+      "name": "Chibi-Festive Shinehorn (Green)",
+      "rarity": "rare",
+      "events": [
+        "Winter Wonderland"
+      ]
+    },
+    {
+      "id": "chibi_festive_shinehorn_red",
+      "name": "Chibi-Festive Shinehorn (Red)",
+      "rarity": "rare",
+      "events": [
+        "Winter Wonderland"
+      ]
+    },
+    {
+      "id": "chibi_fire_wyvern",
+      "name": "Chibi-Fire Wyvern",
+      "rarity": "rare",
+      "events": []
+    },
+    {
+      "id": "chibi_fire_wyvern_zombie",
+      "name": "Chibi-Fire Wyvern Zombie",
+      "rarity": "very_rare",
+      "events": []
+    },
+    {
+      "id": "chibi_gacha",
+      "name": "Chibi-Gacha",
+      "rarity": "rare",
+      "events": []
+    },
+    {
+      "id": "chibi_gacha_claus",
+      "name": "Chibi-Gacha Claus",
+      "rarity": "rare",
+      "events": [
+        "Winter Wonderland"
+      ]
+    },
+    {
+      "id": "chibi_gallimimus",
+      "name": "Chibi-Gallimimus",
+      "rarity": "uncommon",
+      "events": []
+    },
+    {
+      "id": "chibi_gasbags",
+      "name": "Chibi-Gasbags",
+      "rarity": "uncommon",
+      "events": []
+    },
+    {
+      "id": "chibi_ghost_basilisk",
+      "name": "Chibi-Ghost Basilisk",
+      "rarity": "very_rare",
+      "events": [
+        "Fear Ascended"
+      ]
+    },
+    {
+      "id": "chibi_ghost_bulbdog",
+      "name": "Chibi-Ghost Bulbdog",
+      "rarity": "very_rare",
+      "events": []
+    },
+    {
+      "id": "chibi_ghost_direwolf",
+      "name": "Chibi-Ghost Direwolf",
+      "rarity": "very_rare",
+      "events": [
+        "Fear Ascended"
+      ]
+    },
+    {
+      "id": "chibi_ghost_mantis",
+      "name": "Chibi-Ghost Mantis",
+      "rarity": "very_rare",
+      "events": [
+        "Fear Ascended"
+      ]
+    },
+    {
+      "id": "chibi_ghost_rex",
+      "name": "Chibi-Ghost Rex",
+      "rarity": "very_rare",
+      "events": [
+        "Fear Ascended"
+      ]
+    },
+    {
+      "id": "chibi_gigadesmodus",
+      "name": "Chibi-Gigadesmodus",
+      "rarity": "legendary",
+      "events": [
+        "Fear Ascended"
+      ]
+    },
+    {
+      "id": "chibi_giganotosaurus",
+      "name": "Chibi-Giganotosaurus",
+      "rarity": "very_rare",
+      "events": []
+    },
+    {
+      "id": "chibi_gigantopithecus",
+      "name": "Chibi-Gigantopithecus",
+      "rarity": "uncommon",
+      "events": []
+    },
+    {
+      "id": "chibi_glowtail",
+      "name": "Chibi-Glowtail",
+      "rarity": "common",
+      "events": []
+    },
+    {
+      "id": "chibi_grendel",
+      "name": "Chibi-Grendel",
+      "rarity": "very_rare",
+      "events": [
+        "Fear Ascended"
+      ]
+    },
+    {
+      "id": "chibi_hyanadeer",
+      "name": "Chibi-Hyanadeer",
+      "rarity": "rare",
+      "events": [
+        "Winter Wonderland"
+      ]
+    },
+    {
+      "id": "chibi_iguanodon",
+      "name": "Chibi-Iguanodon",
+      "rarity": "uncommon",
+      "events": []
+    },
+    {
+      "id": "chibi_jerboa",
+      "name": "Chibi-Jerboa",
+      "rarity": "rare",
+      "events": []
+    },
+    {
+      "id": "chibi_jerbunny",
+      "name": "Chibi-Jerbunny",
+      "rarity": "rare",
+      "events": [
+        "Eggcellent Adventure"
+      ]
+    },
+    {
+      "id": "chibi_kairuku",
+      "name": "Chibi-Kairuku",
+      "rarity": "common",
+      "events": []
+    },
+    {
+      "id": "chibi_kaprosuchus",
+      "name": "Chibi-Kaprosuchus",
+      "rarity": "uncommon",
+      "events": []
+    },
+    {
+      "id": "chibi_karkinos",
+      "name": "Chibi-Karkinos",
+      "rarity": "common",
+      "events": []
+    },
+    {
+      "id": "chibi_kentrosaurus",
+      "name": "Chibi-Kentrosaurus",
+      "rarity": "uncommon",
+      "events": []
+    },
+    {
+      "id": "chibi_lightning_wyvern",
+      "name": "Chibi-Lightning Wyvern",
+      "rarity": "rare",
+      "events": []
+    },
+    {
+      "id": "chibi_lightning_wyvern_zombie",
+      "name": "Chibi-Lightning Wyvern Zombie",
+      "rarity": "very_rare",
+      "events": []
+    },
+    {
+      "id": "chibi_lovebird",
+      "name": "Chibi-Lovebird",
+      "rarity": "very_rare",
+      "events": [
+        "Love Ascended"
+      ]
+    },
+    {
+      "id": "chibi_lymantria",
+      "name": "Chibi-Lymantria",
+      "rarity": "common",
+      "events": []
+    },
+    {
+      "id": "chibi_mammoth",
+      "name": "Chibi-Mammoth",
+      "rarity": "uncommon",
+      "events": []
+    },
+    {
+      "id": "chibi_managarmr",
+      "name": "Chibi-Managarmr",
+      "rarity": "rare",
+      "events": []
+    },
+    {
+      "id": "chibi_manta",
+      "name": "Chibi-Manta",
+      "rarity": "uncommon",
+      "events": [
+        "Summer Bash"
+      ]
+    },
+    {
+      "id": "chibi_mantis",
+      "name": "Chibi-Mantis",
+      "rarity": "common",
+      "events": []
+    },
+    {
+      "id": "chibi_megalania",
+      "name": "Chibi-Megalania",
+      "rarity": "uncommon",
+      "events": []
+    },
+    {
+      "id": "chibi_megaloceros",
+      "name": "Chibi-Megaloceros",
+      "rarity": "uncommon",
+      "events": []
+    },
+    {
+      "id": "chibi_megalodon",
+      "name": "Chibi-Megalodon",
+      "rarity": "uncommon",
+      "events": []
+    },
+    {
+      "id": "chibi_megaraptor",
+      "name": "Chibi-Megaraptor",
+      "rarity": "rare",
+      "events": [
+        "Fear Ascended"
+      ]
+    },
+    {
+      "id": "chibi_megatherium",
+      "name": "Chibi-Megatherium",
+      "rarity": "uncommon",
+      "events": []
+    },
+    {
+      "id": "chibi_mesopithecus",
+      "name": "Chibi-Mesopithecus",
+      "rarity": "common",
+      "events": []
+    },
+    {
+      "id": "chibi_microraptor",
+      "name": "Chibi-Microraptor",
+      "rarity": "common",
+      "events": []
+    },
+    {
+      "id": "chibi_mosasaurus",
+      "name": "Chibi-Mosasaurus",
+      "rarity": "rare",
+      "events": []
+    },
+    {
+      "id": "chibi_moschops",
+      "name": "Chibi-Moschops",
+      "rarity": "common",
+      "events": []
+    },
+    {
+      "id": "chibi_onyc",
+      "name": "Chibi-Onyc",
+      "rarity": "uncommon",
+      "events": []
+    },
+    {
+      "id": "chibi_ossidon",
+      "name": "Chibi-Ossidon",
+      "rarity": "unverified",
+      "events": [
+        "Winter Wonderland"
+      ]
+    },
+    {
+      "id": "chibi_otter",
+      "name": "Chibi-Otter",
+      "rarity": "common",
+      "events": []
+    },
+    {
+      "id": "chibi_oviraptor",
+      "name": "Chibi-Oviraptor",
+      "rarity": "common",
+      "events": []
+    },
+    {
+      "id": "chibi_ovus",
+      "name": "Chibi-Ovus",
+      "rarity": "common",
+      "events": []
+    },
+    {
+      "id": "chibi_pachy",
+      "name": "Chibi-Pachy",
+      "rarity": "common",
+      "events": []
+    },
+    {
+      "id": "chibi_paraceratherium",
+      "name": "Chibi-Paraceratherium",
+      "rarity": "uncommon",
+      "events": []
+    },
+    {
+      "id": "chibi_parasaur",
+      "name": "Chibi-Parasaur",
+      "rarity": "common",
+      "events": []
+    },
+    {
+      "id": "chibi_party_ankylosaurus",
+      "name": "Chibi-Party Ankylosaurus",
+      "rarity": "uncommon",
+      "events": []
+    },
+    {
+      "id": "chibi_party_dodo",
+      "name": "Chibi-Party Dodo",
+      "rarity": "common",
+      "events": []
+    },
+    {
+      "id": "chibi_party_pego",
+      "name": "Chibi-Party Pego",
+      "rarity": "common",
+      "events": []
+    },
+    {
+      "id": "chibi_party_rex",
+      "name": "Chibi-Party Rex",
+      "rarity": "rare",
+      "events": []
+    },
+    {
+      "id": "chibi_party_sabertooth",
+      "name": "Chibi-Party Sabertooth",
+      "rarity": "uncommon",
+      "events": []
+    },
+    {
+      "id": "chibi_pelagornis",
+      "name": "Chibi-Pelagornis",
+      "rarity": "common",
+      "events": []
+    },
+    {
+      "id": "chibi_phiomia",
+      "name": "Chibi-Phiomia",
+      "rarity": "common",
+      "events": []
+    },
+    {
+      "id": "chibi_phoenix",
+      "name": "Chibi-Phoenix",
+      "rarity": "very_rare",
+      "events": []
+    },
+    {
+      "id": "chibi_plesiosaur",
+      "name": "Chibi-Plesiosaur",
+      "rarity": "rare",
+      "events": [
+        "Summer Bash"
+      ]
+    },
+    {
+      "id": "chibi_poison_wyvern",
+      "name": "Chibi-Poison Wyvern",
+      "rarity": "rare",
+      "events": []
+    },
+    {
+      "id": "chibi_poison_wyvern_zombie",
+      "name": "Chibi-Poison Wyvern Zombie",
+      "rarity": "very_rare",
+      "events": []
+    },
+    {
+      "id": "chibi_procoptodon",
+      "name": "Chibi-Procoptodon",
+      "rarity": "uncommon",
+      "events": []
+    },
+    {
+      "id": "chibi_pteranodon",
+      "name": "Chibi-Pteranodon",
+      "rarity": "common",
+      "events": []
+    },
+    {
+      "id": "chibi_pulmonoscorpius",
+      "name": "Chibi-Pulmonoscorpius",
+      "rarity": "common",
+      "events": []
+    },
+    {
+      "id": "chibi_pumpkin_bulbdog",
+      "name": "Chibi-Pumpkin Bulbdog",
+      "rarity": "very_rare",
+      "events": []
+    },
+    {
+      "id": "chibi_purlovia",
+      "name": "Chibi-Purlovia",
+      "rarity": "uncommon",
+      "events": []
+    },
+    {
+      "id": "chibi_queen_bee",
+      "name": "Chibi-Queen Bee",
+      "rarity": "uncommon",
+      "events": []
+    },
+    {
+      "id": "chibi_quetzal",
+      "name": "Chibi-Quetzal",
+      "rarity": "rare",
+      "events": []
+    },
+    {
+      "id": "chibi_raptor",
+      "name": "Chibi-Raptor",
+      "rarity": "common",
+      "events": []
+    },
+    {
+      "id": "chibi_raptor_claus",
+      "name": "Chibi-Raptor Claus",
+      "rarity": "rare",
+      "events": [
+        "Winter Wonderland"
+      ]
+    },
+    {
+      "id": "chibi_reaper",
+      "name": "Chibi-Reaper",
+      "rarity": "uncommon",
+      "events": []
+    },
+    {
+      "id": "chibi_red_nosed_umbra",
+      "name": "Chibi-Red Nosed Umbra",
+      "rarity": "unverified",
+      "events": [
+        "Winter Wonderland"
+      ]
+    },
+    {
+      "id": "chibi_reindeer",
+      "name": "Chibi-Reindeer",
+      "rarity": "uncommon",
+      "events": [
+        "Winter Wonderland"
+      ]
+    },
+    {
+      "id": "chibi_rex",
+      "name": "Chibi-Rex",
+      "rarity": "rare",
+      "events": []
+    },
+    {
+      "id": "chibi_rhino",
+      "name": "Chibi-Rhino",
+      "rarity": "uncommon",
+      "events": []
+    },
+    {
+      "id": "chibi_rock_drake",
+      "name": "Chibi-Rock Drake",
+      "rarity": "very_rare",
+      "events": []
+    },
+    {
+      "id": "chibi_rock_elemental",
+      "name": "Chibi-Rock Elemental",
+      "rarity": "uncommon",
+      "events": []
+    },
+    {
+      "id": "chibi_roll_rat",
+      "name": "Chibi-Roll Rat",
+      "rarity": "common",
+      "events": []
+    },
+    {
+      "id": "chibi_sabertooth",
+      "name": "Chibi-Sabertooth",
+      "rarity": "uncommon",
+      "events": []
+    },
+    {
+      "id": "chibi_sarco",
+      "name": "Chibi-Sarco",
+      "rarity": "uncommon",
+      "events": []
+    },
+    {
+      "id": "chibi_seeker",
+      "name": "Chibi-Seeker",
+      "rarity": "rare",
+      "events": []
+    },
+    {
+      "id": "chibi_shinehorn",
+      "name": "Chibi-Shinehorn",
+      "rarity": "common",
+      "events": []
+    },
+    {
+      "id": "chibi_skeletal_brontosaurus",
+      "name": "Chibi-Skeletal Brontosaurus",
+      "rarity": "very_rare",
+      "events": [
+        "Fear Ascended"
+      ]
+    },
+    {
+      "id": "chibi_skeletal_carno",
+      "name": "Chibi-Skeletal Carno",
+      "rarity": "very_rare",
+      "events": [
+        "Fear Ascended"
+      ]
+    },
+    {
+      "id": "chibi_skeletal_giganotosaurus",
+      "name": "Chibi-Skeletal Giganotosaurus",
+      "rarity": "very_rare",
+      "events": [
+        "Fear Ascended"
+      ]
+    },
+    {
+      "id": "chibi_skeletal_jerboa",
+      "name": "Chibi-Skeletal Jerboa",
+      "rarity": "very_rare",
+      "events": [
+        "Fear Ascended"
+      ]
+    },
+    {
+      "id": "chibi_skeletal_quetzal",
+      "name": "Chibi-Skeletal Quetzal",
+      "rarity": "very_rare",
+      "events": [
+        "Fear Ascended"
+      ]
+    },
+    {
+      "id": "chibi_skeletal_raptor",
+      "name": "Chibi-Skeletal Raptor",
+      "rarity": "very_rare",
+      "events": [
+        "Fear Ascended"
+      ]
+    },
+    {
+      "id": "chibi_skeletal_rex",
+      "name": "Chibi-Skeletal Rex",
+      "rarity": "very_rare",
+      "events": [
+        "Fear Ascended"
+      ]
+    },
+    {
+      "id": "chibi_skeletal_stego",
+      "name": "Chibi-Skeletal Stego",
+      "rarity": "very_rare",
+      "events": [
+        "Fear Ascended"
+      ]
+    },
+    {
+      "id": "chibi_skeletal_trike",
+      "name": "Chibi-Skeletal Trike",
+      "rarity": "very_rare",
+      "events": [
+        "Fear Ascended"
+      ]
+    },
+    {
+      "id": "chibi_skeletal_wyvern",
+      "name": "Chibi-Skeletal Wyvern",
+      "rarity": "very_rare",
+      "events": [
+        "Fear Ascended"
+      ]
+    },
+    {
+      "id": "chibi_snow_owl",
+      "name": "Chibi-Snow Owl",
+      "rarity": "very_rare",
+      "events": []
+    },
+    {
+      "id": "chibi_spino",
+      "name": "Chibi-Spino",
+      "rarity": "rare",
+      "events": []
+    },
+    {
+      "id": "chibi_spooky_bulbdog",
+      "name": "Chibi-Spooky Bulbdog",
+      "rarity": "very_rare",
+      "events": [
+        "Fear Ascended"
+      ]
+    },
+    {
+      "id": "chibi_spring_shinehorn",
+      "name": "Chibi-Spring Shinehorn",
+      "rarity": "common",
+      "events": [
+        "Eggcellent Adventure"
+      ]
+    },
+    {
+      "id": "chibi_stego",
+      "name": "Chibi-Stego",
+      "rarity": "uncommon",
+      "events": []
+    },
+    {
+      "id": "chibi_straw_hat_otter",
+      "name": "Chibi-Straw Hat Otter",
+      "rarity": "rare",
+      "events": [
+        "Summer Bash"
+      ]
+    },
+    {
+      "id": "chibi_tapejara",
+      "name": "Chibi-Tapejara",
+      "rarity": "uncommon",
+      "events": []
+    },
+    {
+      "id": "chibi_tek_raptor",
+      "name": "Chibi-Tek Raptor",
+      "rarity": "legendary",
+      "events": []
+    },
+    {
+      "id": "chibi_terror_bird",
+      "name": "Chibi-Terror Bird",
+      "rarity": "common",
+      "events": []
+    },
+    {
+      "id": "chibi_therizino",
+      "name": "Chibi-Therizino",
+      "rarity": "rare",
+      "events": []
+    },
+    {
+      "id": "chibi_thorny_dragon",
+      "name": "Chibi-Thorny Dragon",
+      "rarity": "uncommon",
+      "events": []
+    },
+    {
+      "id": "chibi_thylacoleo",
+      "name": "Chibi-Thylacoleo",
+      "rarity": "rare",
+      "events": []
+    },
+    {
+      "id": "chibi_trike",
+      "name": "Chibi-Trike",
+      "rarity": "common",
+      "events": []
+    },
+    {
+      "id": "chibi_troodon",
+      "name": "Chibi-Troodon",
+      "rarity": "common",
+      "events": []
+    },
+    {
+      "id": "chibi_turkey",
+      "name": "Chibi-Turkey",
+      "rarity": "rare",
+      "events": [
+        "Turkey Trial"
+      ]
+    },
+    {
+      "id": "chibi_tusoteuthis",
+      "name": "Chibi-Tusoteuthis",
+      "rarity": "rare",
+      "events": []
+    },
+    {
+      "id": "chibi_umbra",
+      "name": "Chibi-Umbra",
+      "rarity": "unverified",
+      "events": [
+        "Winter Wonderland"
+      ]
+    },
+    {
+      "id": "chibi_unicorn",
+      "name": "Chibi-Unicorn",
+      "rarity": "legendary",
+      "events": []
+    },
+    {
+      "id": "chibi_velonasaur",
+      "name": "Chibi-Velonasaur",
+      "rarity": "rare",
+      "events": []
+    },
+    {
+      "id": "chibi_vulture",
+      "name": "Chibi-Vulture",
+      "rarity": "common",
+      "events": [
+        "Fear Ascended"
+      ]
+    },
+    {
+      "id": "chibi_witching_owl",
+      "name": "Chibi-Witching Owl",
+      "rarity": "very_rare",
+      "events": [
+        "Fear Ascended"
+      ]
+    },
+    {
+      "id": "chibi_yi_ling",
+      "name": "Chibi-Yi Ling",
+      "rarity": "unverified",
+      "events": [
+        "Winter Wonderland"
+      ]
+    },
+    {
+      "id": "chibi_yutyrannus",
+      "name": "Chibi-Yutyrannus",
+      "rarity": "rare",
+      "events": []
+    },
+    {
+      "id": "pair_o_saurs_chibi",
+      "name": "Pair-o-Saurs Chibi",
+      "rarity": "rare",
+      "events": [
+        "Love Ascended"
+      ]
+    },
+    {
+      "id": "teeny_tiny_titano",
+      "name": "Teeny Tiny Titano",
+      "rarity": "very_rare",
+      "events": []
+    },
+    {
+      "id": "white_collar_kairuku_chibi",
+      "name": "White-Collar Kairuku Chibi",
+      "rarity": "very_rare",
+      "events": [
+        "Winter Wonderland"
+      ]
+    }
+  ]
+}

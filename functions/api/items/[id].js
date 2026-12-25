@@ -39,6 +39,8 @@ export async function onRequestPatch({ request, env, params }) {
   if (type === 'dino' && !merged.species) return fail(400, 'Species is required');
   if (type === 'blueprint' && !merged.item_name) return fail(400, 'Item name is required');
 
+  if (type === 'chibi' && !merged.chibi_name) return fail(400, 'Chibi name is required');
+
   const next = {
     visibility: row.visibility,
     server_mode: row.server_mode,

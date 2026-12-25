@@ -431,3 +431,26 @@ img.avatar{object-fit:cover;background:var(--surface3);padding:0}
 .lvl-bar3 .lvl-tick[style*="left:100"]{margin-left:-2px}
 .lvl-foot{display:flex;justify-content:space-between;gap:8px;flex-wrap:nowrap;white-space:nowrap;margin-top:6px;font-size:11px;color:#7c8ba3}
 .cap-box .lvl-legend{margin-top:8px}
+
+/* Chibis: rarity colours follow the in-game icon backgrounds */
+:root{--r-common:#4ade80;--r-uncommon:#60a5fa;--r-rare:#c084fc;--r-very_rare:#facc15;--r-legendary:#f472b6;--r-unverified:#22d3ee}
+.pill.rar-common{color:var(--r-common);border-color:#237a43;background:rgba(74,222,128,.10)}
+.pill.rar-uncommon{color:#93c5fd;border-color:#1e4fa3;background:rgba(59,130,246,.12)}
+.pill.rar-rare{color:#d8b4fe;border-color:#6b21a8;background:rgba(168,85,247,.12)}
+.pill.rar-very_rare{color:var(--r-very_rare);border-color:#8a6d0b;background:rgba(250,204,21,.10)}
+.pill.rar-legendary{color:#f9a8d4;border-color:#9d2463;background:rgba(236,72,153,.12)}
+.pill.rar-unverified{color:#a5f3fc;border-style:dashed;border-color:#0e7490;background:rgba(34,211,238,.10)}
+.type-pills{display:flex;width:fit-content;max-width:100%;overflow-x:auto;margin-bottom:10px}
+.type-pills button{white-space:nowrap}
+.chk-progress{margin-bottom:12px}
+.chk-filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:10px}
+.chk-filters .search,.chk-filters .seg{grid-column:1/-1;justify-self:stretch}
+.chk-filters .seg button{flex:1}
+@media (min-width:960px){.chk-filters{grid-template-columns:minmax(220px,2fr) auto minmax(150px,1fr) minmax(170px,1fr)}.chk-filters .search,.chk-filters .seg{grid-column:auto}}
+.chk-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:8px}
+.chk{display:flex;flex-direction:column;align-items:flex-start;gap:6px;text-align:left;min-width:0;padding:10px;border-radius:12px;border:1px solid var(--border);background:var(--surface)}
+.chk:hover{border-color:var(--border2)}
+.chk.have{border-color:#1f7a55;background:rgba(34,197,94,.08)}
+.chk .row{gap:4px}
+.chk .pill{font-size:9.5px;padding:2px 7px}
+.chk-name{font-weight:800;font-size:13px;overflow-wrap:anywhere}

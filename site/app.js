@@ -6,7 +6,7 @@ const ME = { owner_id:null, owner_handle:'', name:'', username:'', role:'Member'
 
 /* ---------------- Discord auth ---------------- */
 let authUser = null;
-const APP_VERSION = '20261224-25';
+const APP_VERSION = '20261224-26';
 const AUTH_ERRORS = {
   not_allowed: "This Discord account isn't on the beta allowlist. Public sign-ups are currently closed.",
   cancelled: 'Discord sign-in was cancelled. Nothing was changed — you can try again.',
@@ -194,7 +194,7 @@ if (!MODES[prefs.activeServer.server_mode]) prefs.activeServer.server_mode = 'un
 function savePrefs() { try { localStorage.setItem(PREF_KEY, JSON.stringify(prefs)); } catch {} }
 
 /* ---------------- server data ---------------- */
-const emptyData = () => ({ mine:[], tribeItems:[], servers:[], userServers:[], officialServers:[], officialByName:new Map(), officialMaps:[], officialLoaded:false, showcase:[], lb:null, tribe:{ tribe:null, members:[], invites:[] }, tribes:[], characters:[], tribeCharacters:[], progression:null, admin:null, feedback:[], feedbackFilter:"all", scanInfo:null, loaded:new Set() });
+const emptyData = () => ({ chibi:null, mine:[], tribeItems:[], servers:[], userServers:[], officialServers:[], officialByName:new Map(), officialMaps:[], officialLoaded:false, showcase:[], lb:null, tribe:{ tribe:null, members:[], invites:[] }, tribes:[], characters:[], tribeCharacters:[], progression:null, admin:null, feedback:[], feedbackFilter:"all", scanInfo:null, loaded:new Set() });
 let data = emptyData();
 let pending = 0, loadSeq = 0;
 
@@ -275,8 +275,8 @@ const loadTribe = async () => {
   items.knownServers.forEach(s => { if (!data.servers.some(x => x.server_name === s.server_name)) data.servers.push(s); });
 };
 const loaders = {
-  vault: async () => { await loadSolo(); await loadTribe(); },
-  scan: async () => { const [, info] = await Promise.all([loadSolo(), loadTribe(), api('/api/scan'), data.progression ? null : api('/api/progression').then(p => { data.progression = p; })]); data.scanInfo = info; },
+  vault: async () => { await Promise.all([loadSolo(), loadChibis()]); await loadTribe(); },
+  scan: async () => { const [, info] = await Promise.all([loadSolo(), loadTribe(), api('/api/scan'), data.progression ? null : api('/api/progression').then(p => { data.progression = p; }), loadChibis()]); data.scanInfo = info; },
   showcase: async () => { const [r] = await Promise.all([api('/api/showcase'), loadSolo()]); data.showcase = r.items; },
   leaderboards: async () => {
     const q = new URLSearchParams({ mode: prefs.lbTab, item_type: prefs.lbType, subject: prefs.lbSubject || '', stat: prefs.lbStat || '' });
@@ -305,7 +305,71 @@ const isMine = (i) => i.owner_id === ME.owner_id;
 const tribeRole = (i) => { const t = i.tribe_id && tribeById(i.tribe_id); return t && i.visibility !== 'private' && !i.sample ? t.my_role : null; };
 const canEdit = (i) => isMine(i) || ['Owner','Admin'].includes(tribeRole(i));
 const canDelete = (i) => isMine(i) || tribeRole(i) === 'Owner';
-const itemTitle = (i) => i.type === 'dino' ? i.species : i.item_name;
+const itemTitle = (i) => i.type === 'dino' ? i.species : i.type === 'chibi' ? i.chibi_name : i.item_name;
+
+/* ---------------- chibis ---------------- */
+const CHIBI_RARITIES = ['Common','Uncommon','Rare','Very Rare','Legendary'];
+const CHIBI_XP = [0, 30000, 135000, 540000, 1005000, 2025000]; // total XP at levels 1-6
+const rarityKey = (r) => String(r || '').toLowerCase().replace(/ /g, '_');
+const rarityLabel = (k) => CHIBI_RARITIES.find(r => rarityKey(r) === k) || 'New · TBD';
+const rarityPill = (r) => `<span class="pill rar-${esc(rarityKey(r))}">${esc(rarityLabel(rarityKey(r)))}</span>`;
+const chibiKey = (n) => String(n || '').toLowerCase().split(/[^a-z0-9]+/).filter(w => w && w !== 'chibi' && w !== 'pet').join('');
+const chibiCatalog = () => data.chibi ? data.chibi.chibis : [];
+const chibiByName = (n) => chibiCatalog().find(c => chibiKey(c.name) === chibiKey(n)) || null;
+const chibiEvents = () => [...new Set(chibiCatalog().flatMap(c => c.events || []))].sort();
+const vaultChibiKeys = () => new Set(data.mine.filter(i => i.type === 'chibi' && !i.sample).map(i => chibiKey(i.chibi_name)));
+async function loadChibis() {
+  try { const r = await api('/api/chibis/checklist'); data.chibi = { chibis: r.chibis, owned: new Set(r.owned) }; } catch (e) { console.warn(e); }
+}
+async function toggleChibiOwned(id) {
+  const c = data.chibi; if (!c) return;
+  const owned = !c.owned.has(id);
+  const apply = (on) => { if (on) c.owned.add(id); else c.owned.delete(id); render(); };
+  apply(owned);
+  try { await api('/api/chibis/checklist', { method: 'POST', body: { chibi_id: id, owned } }); }
+  catch (e) { apply(!owned); toast(e.message); }
+}
+function chibiStatsHtml(i) {
+  const lv = Number(i.level) || 1;
+  const next = lv < 6 ? CHIBI_XP[lv] : null;
+  const stat = (k, v, pct) => `<div class="stat"><div class="k"><span>${k}</span></div><div class="v">${v}</div>${pct === undefined ? '' : `<div class="bar"><i style="width:${pct}%;--barc:#22d3ee"></i></div>`}</div>`;
+  return `<div class="statgrid">${stat('Level', 'Lv ' + lv + '/6', Math.round(lv / 6 * 100))}${i.xp === null || i.xp === undefined ? '' : stat('XP', fmtNum(i.xp) + (next ? `<small class="faint"> / ${fmtNum(next)}</small>` : ''))}${stat('Quantity', '×' + fmtNum(i.quantity || 1))}</div>
+    ${i.event_source || i.colors ? `<div class="traits">${i.event_source ? `<span class="trait">🎉 ${esc(i.event_source)}</span>` : ''}${i.colors ? `<span class="trait">🎨 ${esc(i.colors)}</span>` : ''}</div>` : ''}`;
+}
+const qtyPill = (i) => i.type === 'chibi' && i.quantity > 1 ? `<span class="pill neutral">×${esc(i.quantity)}</span>` : '';
+const leadPill = (i) => i.type === 'blueprint' ? tierPill(i.quality_tier) : i.type === 'chibi' ? rarityPill(i.rarity) + qtyPill(i) : '';
+const bodyStats = (i) => i.type === 'dino' ? dinoStatsHtml(i) + traitsHtml(i) : i.type === 'chibi' ? chibiStatsHtml(i) : bpStatsHtml(i);
+const statsTitle = (i) => i.type === 'dino' ? 'Final stats' : i.type === 'chibi' ? 'Chibi-Pet' : 'Item stats';
+const typeName = (i) => i.type === 'dino' ? 'Dino' : i.type === 'chibi' ? 'Chibi' : 'Blueprint';
+const typePills = (scope, cur) => `<div class="seg type-pills">${[['all','All'],['dino','Dinos'],['blueprint','Blueprints'],['chibi','Chibis']].map(([k, l]) => `<button type="button" data-action="type-filter" data-scope-filter="${scope}" data-type="${k}" class="${cur === k ? 'active' : ''}">${l}</button>`).join('')}</div>`;
+
+function chibiProgress() {
+  const inVault = vaultChibiKeys(); const owned = data.chibi ? data.chibi.owned : new Set();
+  const rows = chibiCatalog().map(c => { const vault = inVault.has(chibiKey(c.name)); const manual = owned.has(c.id); return { ...c, vault, manual, have: vault || manual }; });
+  const have = rows.filter(r => r.have).length;
+  return { rows, have, total: rows.length, pct: rows.length ? Math.round(have / rows.length * 100) : 0 };
+}
+function renderChecklist(p) {
+  if (!p.total) return '<div class="empty">Could not load the Chibi list. Reload to try again.</div>';
+  const f = checkFilters; const q = f.q.trim().toLowerCase();
+  const list = p.rows.filter(c => (f.status === 'all' || (f.status === 'owned') === c.have) && (!f.rarity || c.rarity === f.rarity)
+    && (!f.event || (f.event === 'none' ? !(c.events || []).length : (c.events || []).includes(f.event))) && (!q || c.name.toLowerCase().includes(q)));
+  return `<div class="panel chk-progress"><div class="row" style="justify-content:space-between"><b>${p.have} / ${p.total} unique Chibis collected</b><span class="muted">${p.pct}%</span></div>
+      <div class="lvl-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${p.total}" aria-valuenow="${p.have}"><i style="width:${p.pct}%"></i></div>
+      <div class="small muted" style="margin-top:8px">Chibis in your vault count automatically. Tap any Chibi to tick it as Owned; ticks sync to your account.</div></div>
+    <div class="chk-filters">
+      <div class="search"><input type="text" placeholder="Search Chibis…" value="${esc(f.q)}" data-filter="q" data-scope-filter="check"></div>
+      <div class="seg">${[['all','All'],['owned','Owned'],['missing','Missing']].map(([k, l]) => `<button type="button" data-action="check-status" data-status="${k}" class="${f.status === k ? 'active' : ''}">${l}</button>`).join('')}</div>
+      <select data-filter="rarity" data-scope-filter="check" aria-label="Rarity">${opt('','Any rarity',f.rarity)}${CHIBI_RARITIES.map(r => opt(rarityKey(r), r, f.rarity)).join('')}${opt('unverified','New · TBD',f.rarity)}</select>
+      <select data-filter="event" data-scope-filter="check" aria-label="Event">${opt('','Any event',f.event)}${chibiEvents().map(e => opt(e, e, f.event)).join('')}${opt('none','No event listed',f.event)}</select>
+    </div>
+    <div class="row small muted" style="margin-bottom:10px">${list.length} shown</div>
+    ${list.length ? `<div class="chk-grid">${list.map(c => `<button type="button" class="chk ${c.have ? 'have' : ''}" data-action="chibi-own" data-id="${esc(c.id)}" aria-pressed="${c.manual}" title="${c.manual ? 'Remove the Owned tick' : 'Tick as Owned'}">
+      <span class="chk-name">${esc(c.name)}</span>
+      <span class="row">${rarityPill(c.rarity)}${c.vault ? '<span class="pill vis-public">In Vault</span>' : ''}${c.manual ? '<span class="pill ver-verified_scan">✓ Owned</span>' : ''}</span>
+      ${(c.events || []).length ? `<span class="small faint">${esc(c.events.join(' · '))}</span>` : ''}
+    </button>`).join('')}</div>` : '<div class="empty">No Chibis match these filters.</div>'}`;
+}
 
 /* ---------------- badges ---------------- */
 const clusterNames = (lists) => [...new Map(lists.flat().filter(x => x && x.cluster_name).map(x => [clusterKey(x.cluster_name), x.cluster_name])).values()].sort();
@@ -393,10 +457,10 @@ const visPill = (v) => `<span class="pill vis-${esc(v)}">${VIS_ICON[v] || ''} ${
 const itemScope = (i) => i.tribe_id ? 'tribe' : 'private';
 const visPills = (i) => visPill(itemScope(i)) + (i.visibility === 'public' ? visPill('public') : '');
 const samplePill = (i) => i.sample ? '<span class="pill locked">Sample</span>' : '';
-const typePill = (i) => i.type === 'dino'
+const typePill = (i) => i.type === 'chibi' ? '<span class="pill neutral">Chibi-Pet</span>' : i.type === 'dino'
   ? `<span class="pill neutral">Dino · ${esc(CAPTURE[i.capture_source] || 'Inventory')}</span>`
   : `<span class="pill neutral">Blueprint · ${esc(CATS[i.category])}</span>`;
-const accentFor = (i) => i.type === 'blueprint' ? `var(--t-${tierKey(i.quality_tier)})` : i.server_mode.endsWith('_pvp') ? 'var(--red)' : 'var(--green)';
+const accentFor = (i) => i.type === 'chibi' ? `var(--r-${rarityKey(i.rarity)})` : i.type === 'blueprint' ? `var(--t-${tierKey(i.quality_tier)})` : i.server_mode.endsWith('_pvp') ? 'var(--red)' : 'var(--green)';
 
 /* ---------------- stat rendering ---------------- */
 function dinoStatsHtml(d, highlight) {
@@ -416,7 +480,9 @@ function bpStatsHtml(b, highlight) {
 }
 const traitsHtml = (d) => (d.traits && d.traits.length) ? `<div class="traits">${d.traits.map(t => `<span class="trait">${esc(t)}</span>`).join('')}</div>` : '';
 const costRows = (c) => Object.entries(c).map(([k, v]) => `<div class="row small" style="justify-content:space-between;padding:3px 0"><span>${esc(k)}</span><b>${fmtNum(v)}</b></div>`).join('');
-const headHtml = (i) => i.type === 'dino'
+const headHtml = (i) => i.type === 'chibi'
+  ? `<h3>${esc(i.chibi_name)} <small>Chibi-Pet · Lv ${esc(i.level)}/6</small></h3>`
+  : i.type === 'dino'
   ? `<h3>${esc(i.species)}<small>Lv. ${esc(i.level)} · ${i.sex === 'F' ? 'Female' : 'Male'} · ${esc(i.imprint_pct ?? 0)}% Imprint</small></h3>${i.nickname ? `<div class="nick">“${esc(i.nickname)}”</div>` : ''}`
   : `<h3>${esc(i.item_name)}<small>Blueprint · ${esc(CATS[i.category])}</small></h3>`;
 
@@ -426,10 +492,10 @@ function itemCard(i) {
   const dead = i.type === 'dino' && !!i.deceased;
   return `<article class="item${dead ? ' deceased' : ''}" style="--accent:${accentFor(i)}">
     <div class="item-body" data-action="detail" data-id="${esc(i.id)}">
-      <div class="item-top">${deceasedPill(i)}${i.type === 'blueprint' ? tierPill(i.quality_tier) : ''}${modePill(i.server_mode)}${clusterPill(i)}${verPill(i.verification)}${visPills(i)}${samplePill(i)}</div>
+      <div class="item-top">${deceasedPill(i)}${leadPill(i)}${modePill(i.server_mode)}${clusterPill(i)}${verPill(i.verification)}${visPills(i)}${samplePill(i)}</div>
       ${headHtml(i)}
       <div class="meta">${i.server_name ? `<span>🖥️ <b>${esc(i.server_name)}</b></span>` : ''}<span>🗺️ <b>${esc(i.map)}</b></span><span>${esc(i.owner_handle)}${i.tribe_name ? ' · ' + esc(i.tribe_name) : ''}</span></div>
-      ${i.type === 'dino' ? dinoStatsHtml(i) + traitsHtml(i) : bpStatsHtml(i)}
+      ${bodyStats(i)}
       ${i.notes ? `<div class="item-note">📝 ${esc(i.notes)}</div>` : ''}
     </div>
     <div class="item-actions">
@@ -463,10 +529,10 @@ function shareCard(i) {
   const serverLine = i.show_server_publicly && i.server_name ? ` · 🖥️ ${esc(i.server_name)}` : ' · 🖥️ <span class="faint">server hidden</span>';
   return `<article class="share" style="--accent:${accentFor(i)}">
     <div class="share-in">
-      <div class="row"><div class="row">${deceasedPill(i)}${i.type === 'blueprint' ? tierPill(i.quality_tier) : ''}${modePill(i.server_mode)}${clusterPill(i)}${verPill(i.verification)}${typePill(i)}${samplePill(i)}</div><span class="spacer"></span>${i.rank ? `<span class="pill rank">#${esc(i.rank.position)} ${esc(MODES[i.rank.mode])} · ${esc(statLabel(i.type, i.rank.stat))}</span>` : ''}</div>
+      <div class="row"><div class="row">${deceasedPill(i)}${leadPill(i)}${modePill(i.server_mode)}${clusterPill(i)}${verPill(i.verification)}${typePill(i)}${samplePill(i)}</div><span class="spacer"></span>${i.rank ? `<span class="pill rank">#${esc(i.rank.position)} ${esc(MODES[i.rank.mode])} · ${esc(statLabel(i.type, i.rank.stat))}</span>` : ''}</div>
       ${headHtml(i)}
       <div class="share-cols">
-        <div><div class="section-title">${i.type === 'dino' ? 'Final Stats' + (i.stat_points ? ' &amp; Wild / Mutated Points' : '') : 'Item Stats'}</div>${i.type === 'dino' ? dinoStatsHtml(i) + traitsHtml(i) : bpStatsHtml(i)}</div>
+        <div><div class="section-title">${statsTitle(i)}${i.type === 'dino' && i.stat_points ? ' &amp; Wild / Mutated Points' : ''}</div>${bodyStats(i)}</div>
         <div>${i.type === 'blueprint' && i.crafting_costs ? `<div class="section-title">Crafting Costs${i.clipped_tooltip ? ' · Clipped tooltip' : ''}</div><div class="panel" style="padding:8px 10px">${costRows(i.crafting_costs)}</div>` : ''}
           <div class="section-title">Proof</div>${proofThumb(i)}</div>
       </div>
@@ -477,8 +543,11 @@ function shareCard(i) {
 }
 
 function shareText(i) {
-  const lines = [`🦖 Ark Manager · ${i.type === 'dino' ? 'Dino' : 'Blueprint'} Card${i.sample ? ' (sample)' : ''}`];
-  if (i.type === 'dino') {
+  const lines = [`🦖 Ark Manager · ${typeName(i)} Card${i.sample ? ' (sample)' : ''}`];
+  if (i.type === 'chibi') {
+    lines.push(`${i.chibi_name} · ${i.rarity} · Lv ${i.level}/6${i.xp === null ? '' : ` · ${fmtNum(i.xp)} XP`}${i.quantity > 1 ? ` · ×${i.quantity}` : ''}`);
+    if (i.event_source || i.colors) lines.push([i.event_source, i.colors].filter(Boolean).join(' · '));
+  } else if (i.type === 'dino') {
     lines.push(`${i.species}${i.nickname ? ` “${i.nickname}”` : ''} · Lv. ${i.level} · ${i.sex === 'F' ? 'Female' : 'Male'} · ${i.imprint_pct ?? 0}% Imprint`);
     lines.push(DSTATS.map(([k, l]) => `${l}: ${fmtNum(i.final_stats[k])}${k === 'melee' ? '%' : ''}`).join(' | '));
     if (i.traits && i.traits.length) lines.push('Traits: ' + i.traits.join(', '));
@@ -521,7 +590,9 @@ async function processJoin() {
 }
 
 /* ---------------- filters ---------------- */
-const vaultFilters = { q:'', type:'all', server:'', map:'', mode:'', cluster:'', tier:'', vis:'', hideDeceased:false };
+const checkFilters = { q:'', status:'all', rarity:'', event:'' };
+let chibiView = 'mine'; // 'mine' | 'checklist', shown when the Chibis filter is on
+const vaultFilters = { q:'', rarity:'', type:'all', server:'', map:'', mode:'', cluster:'', tier:'', vis:'', hideDeceased:false };
 const showcaseFilters = { q:'', type:'all', mode:'', cluster:'', map:'' };
 function opt(v, label, cur) { return `<option value="${esc(v)}" ${String(cur) === String(v) ? 'selected' : ''}>${esc(label)}</option>`; }
 const knownServers = () => data.servers;
@@ -560,34 +631,40 @@ function renderVault() {
   list = list.filter(i =>
     !(f.hideDeceased && i.type === 'dino' && i.deceased) &&
     (f.type === 'all' || i.type === f.type) && (!f.server || i.server_name === f.server) && (!f.map || i.map === f.map) && envMatch(i.server_mode, f.mode) && (!f.cluster || clusterKey(i.cluster_name) === clusterKey(f.cluster)) &&
-    (!f.tier || i.quality_tier === f.tier) && (!f.vis || (f.vis === 'public' ? i.visibility === 'public' : itemScope(i) === f.vis)) &&
-    (!q || [itemTitle(i), i.nickname, i.notes, i.server_name, i.cluster_name, i.map, i.owner_handle, (i.traits || []).join(' '), i.quality_tier].join(' ').toLowerCase().includes(q)));
+    (!f.tier || i.quality_tier === f.tier) && (!f.rarity || i.rarity === f.rarity) && (!f.vis || (f.vis === 'public' ? i.visibility === 'public' : itemScope(i) === f.vis)) &&
+    (!q || [itemTitle(i), i.nickname, i.notes, i.server_name, i.cluster_name, i.map, i.owner_handle, (i.traits || []).join(' '), i.quality_tier, i.rarity, i.event_source, i.colors].join(' ').toLowerCase().includes(q)));
   list.sort((a, b) => Number(!!(a.type === 'dino' && a.deceased)) - Number(!!(b.type === 'dino' && b.deceased)));
   const clusters = !f.mode || f.mode === 'unofficial' ? clusterNames([scope === 'solo' ? data.mine : data.tribeItems]) : [];
   const mine = data.mine;
-  const counts = { dino: mine.filter(i => i.type === 'dino').length, deceased: mine.filter(i => i.type === 'dino' && i.deceased).length, bp: mine.filter(i => i.type === 'blueprint').length, servers: new Set(mine.map(i => i.server_name)).size };
+  const counts = { dino: mine.filter(i => i.type === 'dino').length, deceased: mine.filter(i => i.type === 'dino' && i.deceased).length, bp: mine.filter(i => i.type === 'blueprint').length, chibi: mine.filter(i => i.type === 'chibi').length, servers: new Set(mine.map(i => i.server_name)).size };
   const total = (scope === 'solo' ? data.mine : data.tribeItems).length;
   const empty = scope === 'tribe' && !t ? `<div class="empty">You're not in a tribe yet. <a class="btn sm" href="#tribe">Create or join one</a></div>`
-    : !total ? `<div class="empty"><p><b>Your vault is empty.</b> Scan your first dino or blueprint.</p><a class="btn primary" href="#scan">📷 Scan / Add</a> <button class="btn ghost" type="button" data-action="seed">Load Sample Items</button></div>`
+    : !total ? `<div class="empty"><p><b>Your vault is empty.</b> Scan your first dino, blueprint or Chibi.</p><a class="btn primary" href="#scan">📷 Scan / Add</a> <button class="btn ghost" type="button" data-action="seed">Load Sample Items</button></div>`
     : `<div class="empty">No items match these filters. <button class="btn sm" type="button" data-action="clear-filters">Clear filters</button></div>`;
-  return `
+  const chibiMode = f.type === 'chibi';
+  const progress = chibiMode ? chibiProgress() : null;
+  const chibiToggle = chibiMode ? `<div class="seg type-pills"><button type="button" data-action="chibi-view" data-view="mine" class="${chibiView === 'mine' ? 'active' : ''}">My Chibis</button><button type="button" data-action="chibi-view" data-view="checklist" class="${chibiView === 'checklist' ? 'active' : ''}">Collection Checklist (${progress.have} / ${progress.total})</button></div>` : '';
+  const head = `
   <div class="page-head"><div><div class="eyebrow">My Vault</div><h1>${scope === 'solo' ? 'Solo Vault' : 'Tribe Vault' + (t ? ' · ' + esc(t.name) : '')}</h1>
-    <p>${counts.dino} dinos${counts.deceased ? ` (${counts.deceased} deceased)` : ''} · ${counts.bp} blueprints · across ${counts.servers} servers</p></div>
+    <p>${counts.dino} dinos${counts.deceased ? ` (${counts.deceased} deceased)` : ''} · ${counts.bp} blueprints · ${counts.chibi} chibis · across ${counts.servers} servers</p></div>
     <div class="row"><div class="seg"><button type="button" data-action="scope" data-scope="solo" class="${scope === 'solo' ? 'active' : ''}">Solo</button><button type="button" data-action="scope" data-scope="tribe" class="${scope === 'tribe' ? 'active' : ''}">Tribe</button></div>
     <a class="btn primary" href="#scan">📷 Scan / Add</a></div></div>
   ${switcher}
+  ${typePills('vault', f.type)}
+  ${chibiToggle}`;
+  if (chibiMode && chibiView === 'checklist') return head + renderChecklist(progress);
+  return head + `
   <div class="filters">
     <div class="search"><input type="text" placeholder="Search species, nickname, notes, server, trait…"value="${esc(f.q)}" data-filter="q" data-scope-filter="vault"></div>
-    <select data-filter="type" data-scope-filter="vault">${opt('all','All types',f.type)}${opt('dino','Dinos',f.type)}${opt('blueprint','Blueprints',f.type)}</select>
     <select data-filter="server" data-scope-filter="vault">${opt('','All servers',f.server)}${[...new Set(knownServers().map(s => s.server_name))].map(n => opt(n, n, f.server)).join('')}</select>
     <select data-filter="map" data-scope-filter="vault">${opt('','All maps',f.map)}${allMaps(f.map).map(m => opt(m, m, f.map)).join('')}</select>
     <select data-filter="mode" data-scope-filter="vault">${ENV_FILTERS.map(([k, v]) => opt(k, v, f.mode)).join('')}</select>
     ${clusters.length ? `<select data-filter="cluster" data-scope-filter="vault">${opt('','All clusters',f.cluster)}${clusters.map(c => opt(c, 'Cluster: ' + c, f.cluster)).join('')}</select>` : ''}
-    <select data-filter="tier" data-scope-filter="vault">${opt('','Any quality tier',f.tier)}${TIERS.map(x => opt(x, x, f.tier)).join('')}</select>
+    ${chibiMode ? `<select data-filter="rarity" data-scope-filter="vault">${opt('','Any rarity',f.rarity)}${CHIBI_RARITIES.map(x => opt(x, x, f.rarity)).join('')}</select>` : `<select data-filter="tier" data-scope-filter="vault">${opt('','Any quality tier',f.tier)}${TIERS.map(x => opt(x, x, f.tier)).join('')}</select>`}
     <select data-filter="vis" data-scope-filter="vault">${opt('','Any access',f.vis)}${opt('tribe','Tribe',f.vis)}${opt('private','Private',f.vis)}${opt('public','Public',f.vis)}</select>
     ${scopeDeceased ? `<button type="button" class="btn sm ${f.hideDeceased ? 'primary' : 'ghost'}" data-action="toggle-hide-deceased">${f.hideDeceased ? `👁️ Show Deceased (${scopeDeceased})` : `💀 Hide Deceased (${scopeDeceased})`}</button>` : ''}
   </div>
-  <div class="legend">${TIERS.map(x => `<span style="color:var(--t-${tierKey(x)})">${x}</span>`).join('')}</div>
+  <div class="legend">${chibiMode ? CHIBI_RARITIES.map(x => `<span style="color:var(--r-${rarityKey(x)})">${x}</span>`).join('') : TIERS.map(x => `<span style="color:var(--t-${tierKey(x)})">${x}</span>`).join('')}</div>
   <div class="row small muted" style="margin-bottom:10px">${list.length} item${list.length === 1 ? '' : 's'} shown ${scope === 'tribe' ? '· tribe view shows tribe/public items plus your own' : ''}</div>
   ${list.length ? `<div class="cards">${list.map(itemCard).join('')}</div>` : empty}`;
 }
@@ -626,13 +703,14 @@ function renderScan() {
         </div>
         ${scan.image ? `<div class="preview"><img src="${scan.image}" alt="Selected scan preview"><span class="pill ver-verified_scan tag">Preview · ${esc(scan.imageName || 'image')}</span>${scan.scanning ? '<div class="scanline"></div><div class="scanning">ANALYZING STAT SCREEN…</div>' : ''}</div>` : ''}
         <div class="row" style="margin-top:12px">
-          <select data-scan-hint style="width:auto">${opt('','Auto-detect',scan.hint)}${opt('dino','Dino',scan.hint)}${opt('blueprint','Blueprint',scan.hint)}${opt('implant','Survivor Implant (character)',scan.hint)}</select>
+          <select data-scan-hint style="width:auto">${opt('','Auto-detect',scan.hint)}${opt('dino','Dino',scan.hint)}${opt('blueprint','Blueprint',scan.hint)}${opt('chibi','Chibi-Pet',scan.hint)}${opt('implant','Survivor Implant (character)',scan.hint)}</select>
           <button class="btn success" type="button" data-action="run-scan" ${(!scan.image || scan.scanning) ? 'disabled' : ''}>✨ Scan with AI</button>
         </div>
         <hr class="sep">
         <div class="row"><span class="small muted">Or enter stats by hand:</span><span class="spacer"></span>
           <button class="btn sm" type="button" data-action="manual" data-type="dino">✍️ Manual Dino</button>
           <button class="btn sm" type="button" data-action="manual" data-type="blueprint">✍️ Manual Blueprint</button>
+          <button class="btn sm" type="button" data-action="manual" data-type="chibi">✍️ Manual Chibi</button>
           <button class="btn sm" type="button" data-action="new-character-implant">🧬 Scan Survivor Implant</button></div>
       </div>
       <div class="panel">
@@ -645,7 +723,7 @@ function renderScan() {
       </div>
     </div>`;
   }
-  return `<div class="page-head"><div><div class="eyebrow">${scan.editing ? 'Edit Item' : 'Scan / Add Item'}</div><h1>${scan.editing ? 'Edit stats' : 'Scan a Dino, Blueprint or Survivor Implant'}</h1><p>Confirm &amp; edit before saving</p></div></div>
+  return `<div class="page-head"><div><div class="eyebrow">${scan.editing ? 'Edit Item' : 'Scan / Add Item'}</div><h1>${scan.editing ? 'Edit stats' : 'Scan a Dino, Blueprint, Chibi or Survivor Implant'}</h1><p>Confirm &amp; edit before saving</p></div></div>
   ${scan.editing ? '' : activeServerBar()}${body}`;
 }
 
@@ -665,7 +743,7 @@ function saveLabel() {
 }
 
 function confirmCard() {
-  const d = scan.draft; const isDino = d.type === 'dino'; const own = !scan.editing || isMine(scan.editing);
+  const d = scan.draft; const isDino = d.type === 'dino'; const isChibi = d.type === 'chibi'; const own = !scan.editing || isMine(scan.editing);
   const rescanBar = scan.editing ? `<div class="note info" style="margin-bottom:12px;align-items:center;flex-wrap:wrap;gap:8px"><span>🔄 <b>Re-scan with AI</b> — upload a clearer screenshot to re-read stats &amp; refresh scan proof (keeps your server, tribe &amp; notes).</span><span class="spacer"></span><button class="btn sm" type="button" data-action="camera" ${scan.scanning ? 'disabled' : ''}>📷 Re-scan Photo</button><button class="btn sm" type="button" data-action="upload" ${scan.scanning ? 'disabled' : ''}>🖼️ Upload Screenshot</button>${scan.editing.source_image_url && scan.editing.verification !== 'verified_scan' ? `<button class="btn sm primary" type="button" data-action="reverify-item" data-id="${esc(scan.editing.id)}">🔍 Re-verify Saved Proof</button>` : ''}${scan.scanning ? '<span class="small muted">Analyzing…</span>' : ''}</div>` : '';
   const common = `
     <div class="section-title">Personal notes (optional)</div>
@@ -698,6 +776,17 @@ function confirmCard() {
     </div>
     <div class="section-title">Traits (comma separated, optional)</div><input type="text" value="${esc([].concat(d.traits || []).join(', '))}" data-draft="traits" placeholder="e.g. Mutable Melee +2, Vampiric">
     <label class="check" style="margin-top:10px"><input type="checkbox" data-draft="deceased" ${d.deceased ? 'checked' : ''}> 💀 Deceased <span class="faint small">(keep in vault, greyed out)</span></label>`;
+  } else if (isChibi) {
+    const known = chibiByName(d.chibi_name);
+    specific = `<div class="section-title">Chibi-Pet</div><div class="grid-form">
+      ${fld('Chibi name', 'chibi_name', `<input type="text" list="chibi-names" maxlength="80" value="${esc(d.chibi_name)}" data-draft="chibi_name" placeholder="e.g. Chibi-Rex"><datalist id="chibi-names">${chibiCatalog().map(c => `<option value="${esc(c.name)}">`).join('')}</datalist>`)}
+      ${fld('Rarity', 'rarity', `<select data-draft="rarity">${CHIBI_RARITIES.map(x => opt(x, x, d.rarity)).join('')}</select>`)}
+      ${fld('Level (1–6)', 'level', `<select data-draft="level">${[1,2,3,4,5,6].map(n => opt(n, 'Lv ' + n, d.level)).join('')}</select>`)}
+      ${fld('XP (optional)', 'xp', `<input type="number" min="0" step="1" value="${esc(d.xp ?? '')}" data-draft="xp">`)}
+      <label class="f">Quantity<input type="number" min="1" step="1" value="${esc(d.quantity)}" data-draft="quantity"></label>
+      <label class="f">Event (optional)<input type="text" list="chibi-events" maxlength="60" value="${esc(d.event_source || '')}" data-draft="event_source" placeholder="${esc(known && known.events.length ? known.events.join(', ') : 'e.g. Winter Wonderland')}"><datalist id="chibi-events">${[...chibiEvents(), 'Base'].map(e => `<option value="${esc(e)}">`).join('')}</datalist></label>
+      <label class="f full">Colors (optional)<input type="text" maxlength="120" value="${esc(d.colors || '')}" data-draft="colors"></label>
+    </div>`;
   } else {
     specific = `<div class="section-title">Blueprint</div><div class="grid-form">
       ${fld('Item name', 'item_name', `<input type="text" value="${esc(d.item_name)}" data-draft="item_name">`)}
@@ -716,7 +805,7 @@ function confirmCard() {
   const todo = scan.lowConf.filter(f => !scan.confirmed.has(f)).length;
   return `<div class="panel">${rescanBar}
     <div class="row"><div><div class="eyebrow">Confirm &amp; Edit Card</div><h2 style="margin:2px 0 0;font-size:20px">${scan.editing ? esc(itemTitle(scan.editing)) : scan.manual ? 'Manual entry' : 'Review extracted stats'}</h2></div><span class="spacer"></span>
-      ${scan.editing ? '' : `<div class="seg"><button type="button" data-action="draft-type" data-type="dino" class="${isDino ? 'active' : ''}">Dino</button><button type="button" data-action="draft-type" data-type="blueprint" class="${!isDino ? 'active' : ''}">Blueprint</button></div>`}</div>
+      ${scan.editing ? '' : `<div class="seg"><button type="button" data-action="draft-type" data-type="dino" class="${isDino ? 'active' : ''}">Dino</button><button type="button" data-action="draft-type" data-type="blueprint" class="${d.type === 'blueprint' ? 'active' : ''}">Blueprint</button><button type="button" data-action="draft-type" data-type="chibi" class="${isChibi ? 'active' : ''}">Chibi</button></div>`}</div>
     ${scan.editing && d.server_mode !== scan.editing.server_mode ? `<div class="note" style="margin-top:10px">⚠️ <span>Items can't transfer between environments in-game, so change this only to fix a data entry mistake. An entry whose environment was changed does not rank on Official leaderboards.</span></div>` : ''}
     ${scan.message ? `<div class="note info" style="margin-top:10px">ℹ️ <span>${esc(scan.message)}</span></div>` : ''}
     ${scan.warnings.map(w => `<div class="note" style="margin-top:8px">⚠️ <span>${esc(w)}</span></div>`).join('')}
@@ -731,7 +820,8 @@ function confirmCard() {
 function scanEdited() {
   const d = scan.draft, o = scan.original;
   if (!d || !o) return false;
-  if (['species','level','item_name','quality_tier','category'].some(k => String(d[k] ?? '').toLowerCase() !== String(o[k] ?? '').toLowerCase())) return true;
+  if (['species','level','item_name','quality_tier','category','chibi_name','rarity','xp'].some(k => String(d[k] ?? '').toLowerCase() !== String(o[k] ?? '').toLowerCase())) return true;
+  if (d.type === 'chibi') return false;
   if (d.type === 'dino') return DSTATS.some(([k]) => Number(d.final_stats[k]) !== Number(o.final_stats[k]));
   return (BP_STATS_BY_CAT[d.category] || []).some(k => Number((d.stats || {})[k]) !== Number((o.stats || {})[k]));
 }
@@ -740,6 +830,7 @@ function blankDraft(type) {
   const fit = prefs.activeServer.server_mode !== 'single_player' ? fittingTribes(prefs.activeServer.server_mode, prefs.activeServer.cluster_name) : [];
   const defaultTribe = fit.length === 1 ? fit[0].id : (prefs.vaultTribe && fit.some(t => t.id === prefs.vaultTribe) ? prefs.vaultTribe : '');
   const base = { type, ...prefs.activeServer, access: fit.length ? 'tribe' : 'private', is_public: !!prefs.defaultPublic, tribe_id: defaultTribe, show_server_publicly: false, notes: '' };
+  if (type === 'chibi') return { ...base, chibi_name:'', rarity:'Common', level:1, xp:'', quantity:1, event_source:'', colors:'' };
   return type === 'dino'
     ? { ...base, species:'', nickname:'', level:'', sex:'F', imprint_pct:0, capture_source:'inventory', final_stats:{hp:'',stamina:'',oxygen:'',food:'',weight:'',melee:''}, traits:[], deceased:false }
     : { ...base, item_name:'', category:'saddle', quality_tier:'Journeyman', stats:{}, crafting_costs:null, clipped_tooltip:false };
@@ -759,6 +850,7 @@ async function runScan() {
     } else if (r.ok) {
       if (scan.editing && scan.draft) {
         const keep = { server_name: scan.draft.server_name, map: scan.draft.map, server_mode: scan.draft.server_mode, cluster_name: scan.draft.cluster_name, access: scan.draft.access, is_public: scan.draft.is_public, tribe_id: scan.draft.tribe_id, show_server_publicly: scan.draft.show_server_publicly, notes: scan.draft.notes || '', deceased: !!scan.draft.deceased };
+        if (scan.editing.type === 'chibi') Object.assign(keep, { quantity: scan.draft.quantity, event_source: scan.draft.event_source, colors: r.draft.colors || scan.draft.colors, xp: r.draft.xp ?? scan.draft.xp });
         scan.draft = { ...scan.draft, ...r.draft, ...keep, type: scan.editing.type };
         scan.original = clone(scan.draft); scan.scanId = r.scan_id; scan.manual = false;
         scan.lowConf = r.low_confidence || []; scan.warnings = r.warnings || [];
@@ -819,8 +911,11 @@ async function saveDraft() {
   if (current.saving) return;
   if (d.type === 'dino' && !String(d.species).trim()) { toast('Species is required'); return; }
   if (d.type === 'blueprint' && !String(d.item_name).trim()) { toast('Item name is required'); return; }
+  if (d.type === 'chibi' && !String(d.chibi_name).trim()) { toast('Chibi name is required'); return; }
   if (d.server_mode !== 'single_player' && !String(d.server_name).trim()) { toast('Server name is required'); return; }
-  const body = d.type === 'dino'
+  const body = d.type === 'chibi'
+    ? Object.fromEntries(['chibi_name','rarity','level','xp','quantity','event_source','colors','notes'].map(k => [k, d[k]]))
+    : d.type === 'dino'
     ? Object.fromEntries(['species','nickname','level','sex','imprint_pct','capture_source','final_stats','stat_points','traits','deceased','notes'].map(k => [k, d[k]]))
     : { item_name:d.item_name, category:d.category, quality_tier:d.quality_tier, stats:d.stats, clipped_tooltip:d.clipped_tooltip, notes: d.notes || '',
         crafting_costs: typeof d.crafting_costs_text === 'string' ? parseCosts(d.crafting_costs_text) : d.crafting_costs };
@@ -870,12 +965,12 @@ function editItem(id) {
 function renderShowcase() {
   const f = showcaseFilters; const q = f.q.trim().toLowerCase();
   const list = data.showcase.filter(i => (f.type === 'all' || i.type === f.type) && envMatch(i.server_mode, f.mode) && (!f.cluster || clusterKey(i.cluster_name) === clusterKey(f.cluster)) && (!f.map || i.map === f.map) &&
-    (!q || [itemTitle(i), i.nickname, i.cluster_name, i.map, i.owner_handle, i.tribe_name, i.quality_tier].join(' ').toLowerCase().includes(q)));
+    (!q || [itemTitle(i), i.nickname, i.cluster_name, i.map, i.owner_handle, i.tribe_name, i.quality_tier, i.rarity, i.event_source].join(' ').toLowerCase().includes(q)));
   if (route.arg) list.sort((a, b) => (b.id === route.arg) - (a.id === route.arg));
   return `<div class="page-head"><div><div class="eyebrow">Community Showcase</div><h1>Public Stat Cards</h1><p>Cards from public vaults. Server names stay hidden unless the owner opts in.</p></div></div>
+  ${typePills('showcase', f.type)}
   <div class="filters">
     <div class="search"><input type="text" placeholder="Search showcase…" value="${esc(f.q)}" data-filter="q" data-scope-filter="showcase"></div>
-    <select data-filter="type" data-scope-filter="showcase">${opt('all','All types',f.type)}${opt('dino','Dinos',f.type)}${opt('blueprint','Blueprints',f.type)}</select>
     <select data-filter="mode" data-scope-filter="showcase">${ENV_FILTERS.map(([k, v]) => opt(k, v, f.mode)).join('')}</select>
     ${(!f.mode || f.mode === 'unofficial') && clusterNames([data.showcase]).length ? `<select data-filter="cluster" data-scope-filter="showcase">${opt('','All clusters',f.cluster)}${clusterNames([data.showcase]).map(c => opt(c, 'Cluster: ' + c, f.cluster)).join('')}</select>` : ''}
     <select data-filter="map" data-scope-filter="showcase">${opt('','All maps',f.map)}${allMaps(f.map).map(m => opt(m, m, f.map)).join('')}</select>
@@ -1020,7 +1115,7 @@ function renderAccount() {
         <dl class="kv">
           <dt>Discord ID</dt><dd><code>${esc(ME.owner_id)}</code></dd>
           <dt>Tribes</dt><dd>${myTribes().length ? myTribes().map(x => esc(x.name) + ' <span class="faint">(' + esc(MODES[x.environment]) + ')</span>').join(', ') : '—'}</dd>
-          <dt>Your items</dt><dd>${mine.length} (${mine.filter(i => i.type === 'dino').length} dinos, ${mine.filter(i => i.type === 'blueprint').length} blueprints)${samples ? ' · ' + samples + ' sample' : ''}</dd>
+          <dt>Your items</dt><dd>${mine.length} (${mine.filter(i => i.type === 'dino').length} dinos, ${mine.filter(i => i.type === 'blueprint').length} blueprints, ${mine.filter(i => i.type === 'chibi').length} chibis)${samples ? ' · ' + samples + ' sample' : ''}</dd>
           <dt>AI reader</dt><dd>${esc(data.scanInfo ? data.scanInfo.label || 'Not set up' : '—')}</dd>
         </dl>
         <hr class="sep">
@@ -1067,8 +1162,8 @@ function closeModal() { $('#modal-root').innerHTML = ''; document.body.style.ove
 
 function detailModal(id) {
   const i = findItem(id); if (!i) return;
-  openModal(i.type === 'dino' ? 'Dino Details' : 'Blueprint Details', `
-    <div class="row">${deceasedPill(i)}${i.type === 'blueprint' ? tierPill(i.quality_tier) : ''}${modePill(i.server_mode)}${clusterPill(i)}${verPill(i.verification)}${visPills(i)}${typePill(i)}${samplePill(i)}</div>
+  openModal(typeName(i) + ' Details', `
+    <div class="row">${deceasedPill(i)}${leadPill(i)}${modePill(i.server_mode)}${clusterPill(i)}${verPill(i.verification)}${visPills(i)}${typePill(i)}${samplePill(i)}</div>
     ${i.env_changed && i.server_mode.startsWith('official_') ? '<div class="note" style="margin-top:10px">⚠️ <span>Not ranked: the environment was changed after this entry was added.</span></div>' : ''}
     <div style="margin-top:10px">${headHtml(i)}</div>
     <dl class="kv" style="margin-top:12px">
@@ -1078,7 +1173,7 @@ function detailModal(id) {
       <dt>Owner</dt><dd>${esc(i.owner_handle)}</dd>
       <dt>Tribe</dt><dd>${esc(i.tribe_name || '—')}</dd>
     </dl>
-    <div class="section-title">${i.type === 'dino' ? 'Final stats' : 'Item stats'}</div>${i.type === 'dino' ? dinoStatsHtml(i) + traitsHtml(i) : bpStatsHtml(i)}
+    <div class="section-title">${statsTitle(i)}</div>${bodyStats(i)}
     ${i.type === 'blueprint' && i.crafting_costs ? `<div class="section-title">Crafting costs${i.clipped_tooltip ? ' · clipped tooltip' : ''}</div>${costRows(i.crafting_costs)}` : ''}
     ${i.notes ? `<div class="section-title">Personal notes</div><div class="item-note full">${esc(i.notes)}</div>` : ''}
     ${isMine(i) ? `<label class="check" style="margin-top:12px"><input type="checkbox" data-show-server="${esc(i.id)}" ${i.show_server_publicly ? 'checked' : ''}> Show server name publicly</label>` : ''}
@@ -1147,7 +1242,13 @@ function setDraftField(path, value) {
   if (scan.lowConf.includes(key)) scan.confirmed.add(key);
 }
 
+const filtersFor = (scope) => scope === 'vault' ? vaultFilters : scope === 'check' ? checkFilters : showcaseFilters;
+
 const actions = {
+  'type-filter': (el) => { const f = filtersFor(el.dataset.scopeFilter); f.type = el.dataset.type; if (el.dataset.scopeFilter === 'vault') { f.tier = ''; f.rarity = ''; } render(); },
+  'chibi-view': (el) => { chibiView = el.dataset.view; render(); },
+  'check-status': (el) => { checkFilters.status = el.dataset.status; render(); },
+  'chibi-own': (el, id) => toggleChibiOwned(id),
   'detail': (el, id) => detailModal(id),
   'proof': (el, id) => proofModal(id),
   'edit': (el, id) => editItem(id),
@@ -1208,7 +1309,7 @@ const actions = {
   'delete': (el, id) => { if (confirm('Delete this item and its photo?')) run(async () => { await api('/api/items/' + id, { method:'DELETE' }); closeModal(); toast('Deleted'); await refresh(); }); },
   'share': (el, id) => { const i = findItem(id); if (i) copyText(shareText(i), 'Share card text + link copied'); },
   'scope': (el) => { prefs.vaultScope = el.dataset.scope; if (prefs.vaultScope === 'tribe' && !prefs.vaultTribe && myTribes().length === 1) prefs.vaultTribe = myTribes()[0].id; savePrefs(); if (prefs.vaultScope === 'tribe') run(async () => { await loadTribe(); render(); }); else render(); },
-  'clear-filters': () => { Object.assign(vaultFilters, { q:'', type:'all', server:'', map:'', mode:'', cluster:'', tier:'', vis:'', hideDeceased:false }); render(); },
+  'clear-filters': () => { Object.assign(vaultFilters, { q:'', rarity:'', type:'all', server:'', map:'', mode:'', cluster:'', tier:'', vis:'', hideDeceased:false }); render(); },
   'toggle-hide-deceased': () => { vaultFilters.hideDeceased = !vaultFilters.hideDeceased; render(); },
   'camera': () => $('#file-camera').click(),
   'upload': () => $('#file-upload').click(),
@@ -1389,7 +1490,7 @@ document.addEventListener('input', (e) => {
   if (t.dataset.char && charEdit && t.tagName !== 'SELECT') { charEdit[t.dataset.char] = t.value; if (t.dataset.char === 'level') refreshCap(); return; }
   if (t.dataset.implant && scan.draft && t.tagName !== 'SELECT') { scan.draft[t.dataset.implant] = t.value; if (t.dataset.implant === 'level') refreshCap(); return; }
   if (t.dataset.filter && t.tagName === 'INPUT') {
-    const f = t.dataset.scopeFilter === 'vault' ? vaultFilters : showcaseFilters;
+    const f = filtersFor(t.dataset.scopeFilter);
     f[t.dataset.filter] = t.value; const pos = t.selectionStart; render();
     const again = $(`[data-filter="${t.dataset.filter}"][data-scope-filter="${t.dataset.scopeFilter}"]`); if (again) { again.focus(); try { again.setSelectionRange(pos, pos); } catch {} }
     return;
@@ -1399,7 +1500,7 @@ document.addEventListener('input', (e) => {
 
 document.addEventListener('change', (e) => {
   const t = e.target;
-  if (t.dataset.filter && t.tagName === 'SELECT') { const f = t.dataset.scopeFilter === 'vault' ? vaultFilters : showcaseFilters; f[t.dataset.filter] = t.value; if (t.dataset.filter === 'mode') f.cluster = ''; render(); return; }
+  if (t.dataset.filter && t.tagName === 'SELECT') { const f = filtersFor(t.dataset.scopeFilter); f[t.dataset.filter] = t.value; if (t.dataset.filter === 'mode') f.cluster = ''; render(); return; }
   if (t.id === 'fav-mode') {
     const m = t.value;
     const cw = $('#fav-cluster-wrap'); if (cw) cw.style.display = isUnofficial(m) ? '' : 'none';
@@ -1468,6 +1569,7 @@ document.addEventListener('change', (e) => {
     if (['server_mode','server_name'].includes(t.dataset.draft)) applyLocationChange(scan.draft, t.dataset.draft, t.value);
     else setDraftField(t.dataset.draft, t.type === 'checkbox' ? t.checked : t.value);
     if (t.dataset.draft === 'category') { const s = {}; BP_STATS_BY_CAT[t.value].forEach(k => s[k] = (scan.draft.stats || {})[k] ?? ''); scan.draft.stats = s; }
+    if (t.dataset.draft === 'chibi_name') { const c = chibiByName(t.value); if (c) { scan.draft.chibi_name = c.name; const r = CHIBI_RARITIES.find(x => rarityKey(x) === c.rarity); if (r && scan.manual) scan.draft.rarity = r; t.value = c.name; const sel = $('[data-draft="rarity"]'); if (sel) sel.value = scan.draft.rarity; } }
     if (t.tagName === 'SELECT' || t.type === 'checkbox') { render(); return; }
     // Re-render on the next tick so a click on Save right after typing is not swallowed.
     setTimeout(() => { if (route.view === 'scan' && !(document.activeElement && document.activeElement.dataset.draft)) render(); else updateSaveLabel(); }, 150);

@@ -1,4 +1,6 @@
 // Item validation and shaping shared by the item, showcase, leaderboard and scan routes.
+import { CHIBI_RARITIES, findChibi, rarityName } from './_chibis.js';
+
 export const MAPS = [
   'The Island', 'Scorched Earth', 'The Center', 'Aberration', 'Extinction',
   'Astraeos', 'Ragnarok', 'Valguero', 'Lost Colony', 'Genesis: Part 1',
@@ -88,7 +90,7 @@ function costs(v) {
   return Object.keys(out).length ? out : null;
 }
 
-// Normalises the dino / blueprint specific fields.
+// Normalises the dino / blueprint / chibi specific fields.
 export function cleanData(type, src) {
   const s = src || {};
   if (type === 'dino') {
@@ -108,6 +110,25 @@ export function cleanData(type, src) {
       notes: str(s.notes, 1000),
     };
   }
+  if (type === 'chibi') {
+    const name = str(s.chibi_name);
+    const colors = str(s.colors, 120);
+    const known = findChibi(name, colors);
+    const whole = (v, min, max, fallback) => {
+      const n = parseInt(String(v ?? '').replace(/[,\s]/g, ''), 10);
+      return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback;
+    };
+    return {
+      chibi_name: known ? known.name : name,
+      rarity: rarityName(s.rarity) || rarityName(known && known.rarity) || CHIBI_RARITIES[0],
+      level: whole(s.level, 1, 6, 1),
+      xp: whole(s.xp, 0, 10000000, null),
+      quantity: whole(s.quantity, 1, 9999, 1),
+      event_source: str(s.event_source, 60),
+      colors,
+      notes: str(s.notes, 1000),
+    };
+  }
   const category = pick(s.category, CATS, 'saddle');
   const stats = s.stats || {};
   return {
@@ -123,6 +144,7 @@ export function cleanData(type, src) {
 
 // Fields whose change means a scan was edited by hand.
 export function statSignature(type, d) {
+  if (type === 'chibi') return JSON.stringify([d.chibi_name.toLowerCase(), d.rarity, d.level, d.xp]);
   if (type === 'dino') return JSON.stringify([d.species.toLowerCase(), d.level, DSTATS.map((k) => d.final_stats[k]), DSTATS.map((k) => d.stat_points?.[k] ? [d.stat_points[k].wild, d.stat_points[k].mutated] : null)]);
   return JSON.stringify([d.item_name.toLowerCase(), d.category, d.quality_tier, BP_STATS[d.category].map((k) => d.stats[k])]);
 }
@@ -178,4 +200,4 @@ export const PUBLIC_SELECT = `SELECT i.*,
 export const statsOf = (item) => (item.type === 'dino' ? item.final_stats : item.stats) || {};
 
 export const isRankable = (item) =>
-  OFFICIAL.includes(item.server_mode) && !item.env_changed && item.verification !== 'manual' && !!item.image_id;
+  item.type !== 'chibi' && OFFICIAL.includes(item.server_mode) && !item.env_changed && item.verification !== 'manual' && !!item.image_id;

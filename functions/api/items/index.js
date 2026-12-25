@@ -43,10 +43,11 @@ export async function onRequestPost({ request, env }) {
   const b = await readJson(request, 100000);
   if (!b) return fail(400, 'Invalid JSON body');
   const type = b.item_type || b.type;
-  if (type !== 'dino' && type !== 'blueprint') return fail(400, 'item_type must be dino or blueprint');
+  if (!['dino', 'blueprint', 'chibi'].includes(type)) return fail(400, 'item_type must be dino, blueprint or chibi');
   const data = cleanData(type, b);
   if (type === 'dino' && !data.species) return fail(400, 'Species is required');
   if (type === 'blueprint' && !data.item_name) return fail(400, 'Item name is required');
+  if (type === 'chibi' && !data.chibi_name) return fail(400, 'Chibi name is required');
   if (!MODES.includes(b.server_mode)) return fail(400, 'Unknown environment');
   b.map = cleanMap(b.server_mode, b.map);
   if (!b.map) return fail(400, 'Unknown map');
@@ -75,7 +76,7 @@ export async function onRequestPost({ request, env }) {
   if (bind.error) return fail(400, bind.error);
   if (visibility === 'tribe' && !bind.tribe) return fail(400, 'Tribe items can only be shared in Official or Unofficial environments where you have a tribe');
 
-  const id = newId(type === 'dino' ? 'dino' : 'bp');
+  const id = newId(type === 'blueprint' ? 'bp' : type);
   const t = now();
   await env.DB.prepare(
     `INSERT INTO items (id, item_type, owner_id, owner_handle, tribe_id, tribe_name, visibility, server_mode, server_name, map, show_server_publicly, verification, image_id, is_sample, data_json, created_at, updated_at, cluster_name, origin_mode)
