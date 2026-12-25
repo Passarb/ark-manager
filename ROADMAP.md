@@ -54,10 +54,10 @@ Release notes for every version are in [`site/changelog.json`](site/changelog.js
 
 ## Discord Expansion (Post-Beta)
 
-15. **Discord slash commands & live server rosters** (serverless Discord HTTP Interactions on Cloudflare Pages — zero always-on server cost):
-    - **`/whois <@member | character>`:** Look up a Discord member's verified Ark Manager characters, tribes, active servers, and platform badges (respecting privacy settings).
-    - **`/roster [server]`:** List verified players and tribes currently on a server right inside Discord.
-    - **Auto-updated pinned server roster embeds:** Keep a single pinned roster embed refreshed inside each verified server channel (such as `#na-pve-dragontopia6575`) whenever players verify or join/leave a tribe.
+15. **Discord `#directory`, slash commands & live server rosters** (serverless Discord HTTP Interactions on Cloudflare Pages — zero always-on server cost):
+    - **Read-only `#directory` channel (Yellow Pages):** Auto-updated index of active Official servers, Unofficial clusters, tribes, and breeders (built around cluster admins, breeders, and tribes, and easy to tune later).
+    - **Auto-updated pinned server/cluster roster embeds (White Pages):** Keep a single pinned roster embed refreshed inside each verified server or cluster channel (such as `#na-pve-dragontopia6575`) whenever players verify or join/leave a tribe.
+    - **`/roster [server]` & optional `/whois`:** Quick Discord lookups (private/ephemeral by default so they don't clutter chat; individual `/whois` kept optional and adjustable).
     - **Optional Gateway bot later:** Only if real-time presence or chat event listeners are ever needed.
 16. **"Add to your Discord"** for external tribe and cluster servers, using scoped multi-guild commands kept separate from the main Ark Manager Discord.
 
