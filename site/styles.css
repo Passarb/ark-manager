@@ -410,3 +410,24 @@ img.avatar{object-fit:cover;background:var(--surface3);padding:0}
 .pending-req .avatar.sm { width: 32px; height: 32px; border-radius: 50%; object-fit: cover; flex-shrink: 0; }
 .feedback-btn { white-space: nowrap; }
 @media (max-width: 640px) { .feedback-btn { padding: 6px 8px; font-size: 12px; } }
+
+
+/* Three-tier character level bar: current level / unlocked cap / game max */
+.lvl-legend{display:flex;flex-wrap:wrap;align-items:center;gap:3px 10px;font-size:12.5px;color:var(--muted)}
+.lvl-k{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+.lvl-k b{color:var(--text);font-weight:800}
+.lvl-k i{width:8px;height:8px;border-radius:50%;display:inline-block;flex:0 0 auto}
+.k-now i{background:linear-gradient(90deg,#14b8a6,#22d3ee);box-shadow:0 0 6px rgba(34,211,238,.6)}
+.k-unl i{background:#a78bfa}
+.k-game i{background:#1a2940;box-shadow:inset 0 0 0 1.5px #64748b}
+.lvl-pct{margin-left:auto;font-size:11.5px;white-space:nowrap;color:#94a3b8}
+.lvl-over{margin-left:auto;color:#fcd34d;font-weight:700;white-space:nowrap}
+.lvl-bar3{position:relative;height:12px;border-radius:999px;background:#1a2940;box-shadow:inset 0 0 0 1px #243652;margin:10px 1px 0}
+.lvl-bar3 i{position:absolute;left:0;top:0;bottom:0;border-radius:999px;display:block}
+.lvl-bar3 .lvl-unl{background:linear-gradient(90deg,rgba(139,124,246,.42),rgba(167,139,250,.55));box-shadow:inset 0 0 0 1px rgba(196,181,253,.28)}
+.lvl-bar3 .lvl-now{background:linear-gradient(90deg,#14b8a6,#22d3ee);box-shadow:0 0 8px rgba(34,211,238,.35);min-width:4px}
+.lvl-bar3.over .lvl-now{background:linear-gradient(90deg,#f5b324,#f43f5e)}
+.lvl-tick{position:absolute;top:-4px;bottom:-4px;width:2px;margin-left:-1px;border-radius:1px;background:#ede9fe;box-shadow:0 0 0 1px rgba(7,11,18,.7)}
+.lvl-bar3 .lvl-tick[style*="left:100"]{margin-left:-2px}
+.lvl-foot{display:flex;justify-content:space-between;gap:8px;flex-wrap:nowrap;white-space:nowrap;margin-top:6px;font-size:11px;color:#7c8ba3}
+.cap-box .lvl-legend{margin-top:8px}

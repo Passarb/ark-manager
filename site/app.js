@@ -6,7 +6,7 @@ const ME = { owner_id:null, owner_handle:'', name:'', username:'', role:'Member'
 
 /* ---------------- Discord auth ---------------- */
 let authUser = null;
-const APP_VERSION = '20261224-24';
+const APP_VERSION = '20261224-25';
 const AUTH_ERRORS = {
   not_allowed: "This Discord account isn't on the beta allowlist. Public sign-ups are currently closed.",
   cancelled: 'Discord sign-in was cancelled. Nothing was changed — you can try again.',
@@ -1665,16 +1665,48 @@ function computeCap(c) {
   for (const n of p.explorer_note_sets) if ((c.explorer_notes || {})[n.id]) lines.push({ label: n.name, bonus: n.bonus });
   return { max: lines.reduce((s, x) => s + x.bonus, 0), lines };
 }
-const capBox = (c) => { const cap = computeCap(c); return '<div class="cap-box"><div class="small muted">Max level cap</div><div class="big" id="cap-value">' + cap.max + '</div><div class="cap-lines" id="cap-lines">' + cap.lines.map(l => '<span>' + esc(l.label) + ' <b>+' + l.bonus + '</b></span>').join('') + '</div></div>'; };
+const capBox = (c) => { const cap = computeCap(c); return '<div class="cap-box"><div class="small muted">Max level cap (unlocked)</div><div class="big" id="cap-value">' + cap.max + '</div><div id="cap-bar">' + levelBar(c, { unlocked: cap.max }) + '</div><div class="cap-lines" id="cap-lines">' + cap.lines.map(l => '<span>' + esc(l.label) + ' <b>+' + l.bonus + '</b></span>').join('') + '</div></div>'; };
 function unlockedTekgramsForBosses(bosses) {
   const p = prog(); const rank = p.diff_rank || { none:0, gamma:1, beta:2, alpha:3 }; const bs = bosses || {};
   return (p.tekgrams || []).filter(t => (t.unlocked_by || []).some(r => { const [id, md] = Array.isArray(r) ? r : [r, 'gamma']; return (rank[bs[id]] || 0) >= (rank[md] || 1); })).map(t => t.id);
 }
-function levelBar(c) {
-  const cap = c.max_level_cap || computeCap(c).max; const pct = Math.max(2, Math.min(100, c.level / cap * 100));
-  const over = c.level - cap;
-  const right = over > 0 ? '<span style="color:#fcd34d" title="Check Chibi, Explorer Notes, or Ascensions">+' + over + ' over cap</span>' : '<span>' + Math.round(c.level / cap * 100) + '%</span>';
-  return '<div class="lvl-row"><span>Level <b>' + esc(c.level) + '</b> / Max Cap <b>' + esc(cap) + '</b></span>' + right + '</div><div class="lvl-bar ' + (over > 0 ? 'over' : '') + '"><i style="width:' + pct + '%"></i></div>';
+// Total levels available in game: base cap + every tracked ascension at Alpha + every tracked bonus source maxed.
+// Derived from the /api/progression catalog so new DLC ascensions/bonuses are picked up automatically.
+function gameMaxLevel() {
+  const p = prog();
+  const alpha = Number((p.difficulty_bonus || {}).alpha) || 15;
+  let max = Number(p.base_level_cap) || 105;
+  for (const b of p.bosses || []) if (b.kind === 'ascension') max += alpha;
+  max += Number(p.chibi_max) || 0;
+  for (const n of p.explorer_note_sets || []) max += Number(n.bonus) || 0;
+  return max;
+}
+// Three-tier level bar: current level (front, teal), unlocked cap (middle, violet + tick), game max (full track).
+function levelBar(c, opts) {
+  const level = Math.max(0, Number(c.level) || 0);
+  const unlocked = Math.max(1, Number(opts && opts.unlocked) || Number(c.max_level_cap) || computeCap(c).max);
+  const gameMax = Math.max(gameMaxLevel(), unlocked);
+  const pct = (v) => Math.max(0, Math.min(100, v / gameMax * 100));
+  const nowW = pct(level), unlW = pct(unlocked);
+  const ofUnlocked = Math.round(level / unlocked * 100);
+  const ofGame = Math.round(level / gameMax * 100);
+  const over = level - unlocked;
+  const tip = 'Level ' + level + ' of ' + unlocked + ' unlocked (' + ofUnlocked + '% of unlocked) · ' + ofGame + '% of the ' + gameMax + ' levels available in game · ' + Math.max(0, unlocked - level) + ' to unlocked cap, ' + Math.max(0, gameMax - unlocked) + ' more unlockable';
+  const right = over > 0
+    ? '<span class="lvl-over" title="Check Chibi, Explorer Notes, or Ascensions">+' + over + ' over cap</span>'
+    : '<span class="lvl-pct" title="' + esc(tip) + '">' + ofUnlocked + '% of unlocked</span>';
+  return '<div class="lvl-legend" title="' + esc(tip) + '">' +
+      '<span class="lvl-k k-now"><i></i>Lv <b>' + esc(level) + '</b></span>' +
+      '<span class="lvl-k k-unl"><i></i>Unlocked <b>' + esc(unlocked) + '</b></span>' +
+      '<span class="lvl-k k-game"><i></i>Game max <b>' + esc(gameMax) + '</b></span>' +
+      (over > 0 ? '<span class="spacer"></span>' + right : '') +
+    '</div>' +
+    '<div class="lvl-bar3' + (over > 0 ? ' over' : '') + '" role="img" aria-label="' + esc(tip) + '" title="' + esc(tip) + '">' +
+      '<i class="lvl-unl" style="width:' + unlW.toFixed(2) + '%"></i>' +
+      '<i class="lvl-now" style="width:' + nowW.toFixed(2) + '%"></i>' +
+      '<b class="lvl-tick" style="left:' + unlW.toFixed(2) + '%"></b>' +
+    '</div>' +
+    '<div class="lvl-foot"><span>' + (over > 0 ? '' : ofUnlocked + '% of unlocked · ') + ofGame + '% of game max</span></div>';
 }
 function bossBadgesHtml(c) {
   const p = prog(); const chips = [];
@@ -1767,6 +1799,7 @@ function refreshCap() {
   const cap = computeCap(charEdit);
   const v = $('#cap-value'); if (v) v.textContent = cap.max;
   const l = $('#cap-lines'); if (l) l.innerHTML = cap.lines.map(x => '<span>' + esc(x.label) + ' <b>+' + x.bonus + '</b></span>').join('');
+  const bar = $('#cap-bar'); if (bar) bar.innerHTML = levelBar(charEdit, { unlocked: cap.max });
 }
 function charBody(c) {
   return { name: c.name, environment: c.environment, cluster_name: isUnofficial(c.environment) ? c.cluster_name || '' : '', server_name: c.server_name || '', map: c.map,
