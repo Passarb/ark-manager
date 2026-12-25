@@ -1,6 +1,16 @@
 {
   "releases": [
     {
+      "version": "20261225-05",
+      "date": "December 25, 2026",
+      "title": "Survivor ID fix",
+      "highlights": [
+        "Fixed: the Survivor ID (Sample # on the implant) read by an implant scan is now saved with your character.",
+        "Character Details has a new \"Re-scan Current Photo\" button that re-reads the implant photo already saved on the character, with no upload needed.",
+        "The \"What's New\" button moved into the top bar, right next to Feedback."
+      ]
+    },
+    {
       "version": "20261225-04",
       "date": "December 25, 2026",
       "title": "What's New",

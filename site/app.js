@@ -6,7 +6,7 @@ const ME = { owner_id:null, owner_handle:'', name:'', username:'', role:'Member'
 
 /* ---------------- Discord auth ---------------- */
 let authUser = null;
-const APP_VERSION = '20261225-04';
+const APP_VERSION = '20261225-05';
 const DISCORD_INVITE_URL = 'https://discord.gg/AykRTQhrcF';
 const AUTH_ERRORS = {
   not_allowed: "This Discord account isn't on the beta allowlist. Public sign-ups are currently closed.",
@@ -1485,6 +1485,7 @@ const actions = {
   'char-move-new': (el, id) => { const name = $('#cmv-name').value.trim(); moveChar(id, name, $('#cmv-map').value); },
   'char-implant-camera': () => { implantTarget = 'editor'; $('#file-camera').click(); },
   'char-implant-upload': () => { implantTarget = 'editor'; $('#file-upload').click(); },
+  'char-implant-rescan-current': () => rescanCurrentImplant(),
   'install': () => installApp(),
   'open-whats-new': () => openWhatsNew(),
   'check-update': () => checkForUpdate(true),
@@ -1914,6 +1915,7 @@ function renderCharacterEditor(id) {
     charEdit = { ...blankCharacter(), scanning: false, scanImage: null, lowConf: [], warnings: [], message: '' };
   }
   const c = charEdit; const p = prog(); const isNew = !c.id;
+  const hasImplantPhoto = !!(c.scanImage || c.implant_image_url || c.implant_image_id);
   const fit = fittingTribes(c.environment, c.cluster_name);
   const bossRow = (b) => { const cur = (c.bosses || {})[b.id] || 'none';
     return '<div class="boss-row"><div class="bn"><b>' + esc(b.name) + '</b><small>' + esc(b.map) + ' · ' + (b.kind === 'ascension' ? 'Ascension: +' + p.difficulty_bonus.gamma + ' / +' + p.difficulty_bonus.beta + ' / +' + p.difficulty_bonus.alpha : (b.kind === 'arena' ? 'Arena boss' : 'Guardian') + ' · Tekgrams only') + '</small></div>' +
@@ -1922,7 +1924,7 @@ function renderCharacterEditor(id) {
   return '<div class="page-head"><div><div class="eyebrow">Character Progress</div><h1>🧬 ' + (isNew ? 'New Character' : esc(c.name)) + '</h1><p>' + (isNew ? 'Track a survivor\'s level, ascensions and Tekgrams' : 'Edit progress') + '</p></div><a class="btn" href="#characters">← Back</a></div>' +
   '<div class="panel">' +
     '<div class="section-title" style="margin-top:0">Survivor Implant</div>' +
-    '<div class="row"><button class="btn" type="button" data-action="char-implant-camera">📷 ' + (isNew ? 'Scan Survivor Implant' : 'Re-scan Implant to Update') + '</button>' + (isNew ? '<button class="btn" type="button" data-action="char-implant-upload">🖼️ Upload Implant Photo</button>' : '') +
+    '<div class="row">' + (!isNew && hasImplantPhoto ? '<button class="btn" type="button" data-action="char-implant-rescan-current"' + (c.scanning ? ' disabled' : '') + '>🔄 Re-scan Current Photo</button>' : '') + '<button class="btn" type="button" data-action="char-implant-camera"' + (c.scanning ? ' disabled' : '') + '>📷 ' + (isNew ? 'Scan Survivor Implant' : 'Scan New Implant') + '</button>' + (isNew ? '<button class="btn" type="button" data-action="char-implant-upload">🖼️ Upload Implant Photo</button>' : '') +
       (c.scanning ? '<span class="small muted">Reading implant…</span>' : '') + '</div>' +
     (c.scanImage ? '<div class="preview" style="max-width:420px"><img src="' + c.scanImage + '" alt="Survivor Implant photo"><span class="pill ver-verified_scan tag">Implant photo</span></div>' : (c.implant_image_url ? '<div class="preview" style="max-width:420px"><img src="' + esc(c.implant_image_url) + '" alt="Survivor Implant photo"></div>' : '')) +
     (c.message ? '<div class="note info" style="margin-top:10px">ℹ️ <span>' + esc(c.message) + '</span></div>' : '') +
@@ -1962,7 +1964,7 @@ function refreshCap() {
   const bar = $('#cap-bar'); if (bar) bar.innerHTML = levelBar(charEdit, { unlocked: cap.max });
 }
 function charBody(c) {
-  return { name: c.name, environment: c.environment, cluster_name: isUnofficial(c.environment) ? c.cluster_name || '' : '', server_name: c.server_name || '', map: c.map,
+  return { name: c.name, sample_id: String(c.sample_id || '').trim(), environment: c.environment, cluster_name: isUnofficial(c.environment) ? c.cluster_name || '' : '', server_name: c.server_name || '', map: c.map,
     tribe_id: c.environment === 'single_player' ? '' : c.tribe_id || '', role: c.role, level: Number(c.level) || 1, chibi_bonus: Number(c.chibi_bonus) || 0,
     explorer_notes: c.explorer_notes || {}, bosses: c.bosses || {}, tekgrams: c.tekgrams || [], notes: c.notes || '', ...(c.implant_image_id ? { implant_image_id: c.implant_image_id } : {}) };
 }
@@ -2013,6 +2015,51 @@ async function handleImplantFile(file) {
     applyImplant(charEdit, r);
     charEdit.scanning = false; render();
   } catch (e) { if (charEdit) charEdit.scanning = false; toast(e.message); render(); }
+}
+function blobToDataUrl(blob) {
+  return new Promise((resolve, reject) => { const fr = new FileReader(); fr.onload = () => resolve(fr.result); fr.onerror = () => reject(new Error('Could not read the saved implant photo')); fr.readAsDataURL(blob); });
+}
+// Summarises what an implant scan changed on the editor, for the confirmation toast.
+function implantChangeSummary(before, c) {
+  const out = [];
+  if ((c.sample_id || '') !== (before.sample_id || '')) out.push('Survivor ID ' + (before.sample_id ? before.sample_id + ' → ' : '') + (c.sample_id || '(cleared)'));
+  else if (c.sample_id) out.push('Survivor ID ' + c.sample_id + ' (unchanged)');
+  if (String(c.level) !== String(before.level)) out.push('Level ' + before.level + ' → ' + c.level);
+  if ((c.name || '') !== (before.name || '')) out.push('Name ' + (c.name || ''));
+  const nb = Object.keys(c.bosses || {}).filter(k => (before.bosses || {})[k] !== c.bosses[k]).length;
+  if (nb) out.push(nb + ' boss' + (nb === 1 ? '' : 'es') + ' updated');
+  if (Number(c.chibi_bonus || 0) !== Number(before.chibi_bonus || 0)) out.push('Chibi levels ' + (c.chibi_bonus || 0));
+  const nn = Object.keys(c.explorer_notes || {}).filter(k => !(before.explorer_notes || {})[k]).length;
+  if (nn) out.push(nn + ' explorer note set' + (nn === 1 ? '' : 's') + ' added');
+  const nt = (c.tekgrams || []).filter(t => !(before.tekgrams || []).includes(t)).length;
+  if (nt) out.push(nt + ' Tekgram' + (nt === 1 ? '' : 's') + ' added');
+  return out;
+}
+// Re-runs the AI implant scan on the photo already attached to this character (no upload needed).
+async function rescanCurrentImplant() {
+  const c = charEdit; if (!c || c.scanning) return;
+  if (!c.scanImage && !c.implant_image_url && !c.implant_image_id) { toast('No saved implant photo to re-scan — use Scan New Implant'); return; }
+  c.scanning = true; c.message = ''; render();
+  try {
+    let image = c.scanImage;
+    if (!image) {
+      const res = await fetch(c.implant_image_url || ('/api/images/' + c.implant_image_id), { credentials: 'same-origin', cache: 'no-store' });
+      if (res.status === 401) throw new Error('Please sign in again');
+      if (!res.ok) throw new Error('Could not load the saved implant photo (' + res.status + ')');
+      image = await blobToDataUrl(await res.blob());
+    }
+    const before = clone({ sample_id: c.sample_id || '', level: c.level, name: c.name, bosses: c.bosses || {}, chibi_bonus: c.chibi_bonus || 0, explorer_notes: c.explorer_notes || {}, tekgrams: c.tekgrams || [] });
+    const r = await api('/api/scan', { method: 'POST', body: { dataUrl: image, hint: 'implant' } });
+    applyImplant(c, r);
+    c.scanning = false;
+    if (r.ok && r.item_type === 'implant') {
+      const changes = implantChangeSummary(before, c);
+      const summary = changes.length ? changes.join(' · ') : 'No changes from the saved values';
+      c.message = 'Re-scanned the current implant photo — ' + summary + '. Bosses & Tekgrams merged (existing higher clears preserved). Review and click Save changes.';
+      toast('Re-scanned current photo: ' + summary + '. Review and save.');
+    } else toast(c.message || 'Could not read the saved implant photo');
+    render();
+  } catch (e) { c.scanning = false; c.message = e.message || 'Re-scan failed'; toast(c.message); render(); }
 }
 function implantConfirmCard() {
   const d = scan.draft; const p = prog();

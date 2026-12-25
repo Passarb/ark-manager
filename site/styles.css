@@ -480,3 +480,55 @@ body.signed-out .status-row,body.auth-pending .status-row{display:none!important
 .whatsnew-release ul{margin:6px 0 0;padding-left:18px;line-height:1.55;font-size:13.5px;color:#dbe4ee}
 .whatsnew-release li+li{margin-top:3px}
 .pill.whatsnew-latest{color:#04121a;border-color:transparent;background:linear-gradient(135deg,#22d3ee,#38bdf8)}
+
+/* What's New pill lives in the top bar, right after Feedback */
+.topbar .version-pill{flex:none;padding:6px 10px;font-size:12.5px}
+.topbar .version-pill .vn-ver{display:none}
+@media (min-width:1440px){.topbar .version-pill .vn-ver{display:inline}}
+.topbar .feedback-btn+.version-pill{margin-left:-8px}
+.status-row{justify-content:flex-end}
+@media (max-width:959px){.topbar .feedback-btn+.version-pill{margin-left:-10px}}
+@media (max-width:640px){.topbar .version-pill{padding:6px 8px;font-size:12px}.topbar .version-pill .vn-new{display:none}}
+@media (max-width:420px){.topbar{gap:8px}.topbar .version-pill .vn-label{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}}
+
+/* Keep the top bar from overflowing between the desktop-nav breakpoint and wide screens */
+@media (min-width:960px) and (max-width:1359px){
+  .topbar{gap:8px}
+  .topnav{gap:0}
+  .topnav a{padding:8px 8px;font-size:13px}
+  .topbar .feedback-btn{padding-left:8px;padding-right:8px}
+  .topbar .version-pill{padding:6px 8px}
+  .topbar .feedback-btn+.version-pill{margin-left:-2px}
+}
+@media (max-width:480px){
+  .topbar{gap:6px;padding-left:10px;padding-right:10px}
+  .topbar .brand{gap:6px}
+  .topbar .feedback-btn{padding-left:7px;padding-right:7px}
+  .topbar .install-btn{padding-left:7px;padding-right:7px;font-size:12px}
+}
+@media (max-width:359px){
+  .topbar .brand-text{font-size:14px}
+  .topbar .feedback-btn{font-size:0;gap:0;padding-left:8px;padding-right:8px}
+  .topbar .feedback-btn::before{content:'💬';font-size:14px}
+  .topbar .install-btn{font-size:0;gap:0}
+  .topbar .install-btn::before{content:'📲';font-size:14px}
+}
+
+/* Narrow phones: What's New becomes a compact sparkle button so Feedback, Install and the account chip all fit */
+@media (max-width:559px){
+  .topbar .version-pill .vn-label{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+  .topbar .version-pill{padding:6px 9px}
+}
+@media (min-width:960px) and (max-width:1199px){.topbar .version-pill .vn-new{display:none}}
+
+@media (min-width:960px) and (max-width:1019px){.topnav a{padding:8px 6px}.topbar .brand-text small{font-size:9.5px}}
+/* Phones that also show the Install button: drop the Feedback label and keep the speech-bubble icon */
+@media (max-width:479px){
+  .topbar:has(.install-btn:not([hidden])) .feedback-btn{font-size:0;gap:0;padding-left:8px;padding-right:8px}
+  .topbar:has(.install-btn:not([hidden])) .feedback-btn::before{content:'💬';font-size:14px}
+}
+
+@media (max-width:379px){
+  .topbar .install-btn{font-size:0;gap:0;padding-left:8px;padding-right:8px}
+  .topbar .install-btn::before{content:'📲';font-size:14px}
+}
