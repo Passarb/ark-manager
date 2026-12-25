@@ -3,6 +3,7 @@
 import { requireAuth, json, fail, readJson, decodeDataUrl, checkImage, toDataUrl, sha256Hex, newId, now } from './_helpers.js';
 import { cleanData, DSTATS, BP_STATS, TIERS, str, num } from './_items.js';
 import { rarityName, findChibi } from './_chibis.js';
+import { SERVER_PROMPT, normaliseServerInfo } from './_serverinfo.js';
 import { BOSSES, DIFFICULTIES, EXPLORER_NOTE_SETS, cleanChibi, levelCap } from './_progression.js';
 
 const DAILY_LIMIT = 100;
@@ -251,8 +252,8 @@ export async function onRequestPost({ request, env }) {
   await env.DB.prepare('INSERT INTO scans (id, user_id, image_sha256, provider, created_at) VALUES (?,?,?,?,?)')
     .bind(scanId, user.id, await sha256Hex(img.bytes), p.name, now()).run();
 
-  const hint = ['dino', 'blueprint', 'chibi', 'implant'].includes(img.hint) ? img.hint : null;
-  const prompt = (hint === 'implant' ? IMPLANT_PROMPT : PROMPT + (hint ? '' : '\nIt may also be a Survivor Implant screen: then reply ' + JSON.stringify({ type: 'implant', survivor_name: '', level: 0, bosses: {}, low_confidence: [], warnings: [] }) + ' using the boss ids ' + BOSSES.map((b) => b.id).join(', ') + '.'))
+  const hint = ['dino', 'blueprint', 'chibi', 'implant', 'server_info'].includes(img.hint) ? img.hint : null;
+  const prompt = hint === 'server_info' ? SERVER_PROMPT : (hint === 'implant' ? IMPLANT_PROMPT : PROMPT + (hint ? '' : '\nIt may also be a Survivor Implant screen: then reply ' + JSON.stringify({ type: 'implant', survivor_name: '', level: 0, bosses: {}, low_confidence: [], warnings: [] }) + ' using the boss ids ' + BOSSES.map((b) => b.id).join(', ') + '.'))
     + (hint && hint !== 'implant' ? `\nThe user says this is a ${hint}.` : '');
   let out;
   try {
@@ -262,6 +263,13 @@ export async function onRequestPost({ request, env }) {
     return manual(`${p.label} could not read that picture — try a sharper shot or enter the stats by hand.`, { configured: true, provider: p.name });
   }
   const raw = out.data && typeof out.data === 'object' ? out.data : {};
+  if (hint === 'server_info') {
+    const server = normaliseServerInfo(raw);
+    if (!server) return manual('No Server Info panel was recognised. Open the pause menu in game and capture the panel showing "ARK Server Name".', { configured: true, provider: p.name });
+    await env.DB.prepare('UPDATE scans SET result_json = ? WHERE id = ?').bind(JSON.stringify({ type: 'server_info', ...server }), scanId).run();
+    return json({ ok: true, mode: 'ai', configured: true, provider: p.name, provider_label: p.label, model: out.model, scan_id: scanId,
+      item_type: 'server_info', draft: server, low_confidence: [], warnings: [] });
+  }
   const isImplant = hint === 'implant' || (hint !== 'dino' && hint !== 'blueprint' && hint !== 'chibi' && (raw.type === 'implant' || (raw.type !== 'dino' && raw.type !== 'blueprint' && raw.type !== 'chibi' && (raw.survivor_name || raw.bosses))));
   if (isImplant) {
     if (raw.type === 'dino' || raw.type === 'blueprint' || raw.type === 'chibi') return manual('That looks like a ' + raw.type + ' screen, not a Survivor Implant — switch the scan type or enter progress by hand.', { configured: true, provider: p.name });

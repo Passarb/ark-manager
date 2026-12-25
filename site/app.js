@@ -6,7 +6,7 @@ const ME = { owner_id:null, owner_handle:'', name:'', username:'', role:'Member'
 
 /* ---------------- Discord auth ---------------- */
 let authUser = null;
-const APP_VERSION = '20261225-05';
+const APP_VERSION = '20261225-06';
 const DISCORD_INVITE_URL = 'https://discord.gg/AykRTQhrcF';
 const AUTH_ERRORS = {
   not_allowed: "This Discord account isn't on the beta allowlist. Public sign-ups are currently closed.",
@@ -198,7 +198,7 @@ if (!MODES[prefs.activeServer.server_mode]) prefs.activeServer.server_mode = 'un
 function savePrefs() { try { localStorage.setItem(PREF_KEY, JSON.stringify(prefs)); } catch {} }
 
 /* ---------------- server data ---------------- */
-const emptyData = () => ({ chibi:null, mine:[], tribeItems:[], servers:[], userServers:[], officialServers:[], officialByName:new Map(), officialMaps:[], officialLoaded:false, showcase:[], lb:null, tribe:{ tribe:null, members:[], invites:[] }, tribes:[], characters:[], tribeCharacters:[], progression:null, admin:null, feedback:[], feedbackFilter:"all", scanInfo:null, loaded:new Set() });
+const emptyData = () => ({ verified:[], chibi:null, mine:[], tribeItems:[], servers:[], userServers:[], officialServers:[], officialByName:new Map(), officialMaps:[], officialLoaded:false, showcase:[], lb:null, tribe:{ tribe:null, members:[], invites:[] }, tribes:[], characters:[], tribeCharacters:[], progression:null, admin:null, feedback:[], feedbackFilter:"all", scanInfo:null, loaded:new Set() });
 let data = emptyData();
 let pending = 0, loadSeq = 0;
 
@@ -291,7 +291,7 @@ const loaders = {
   characters: async () => { await Promise.all([loadSolo(), loadTribe(), loadCharacters()]); },
   account: async () => {
     await loadSolo(); await loadTribe();
-    const [admin, info, fb] = await Promise.all([ME.isOwner ? api('/api/admin/allowlist') : null, api('/api/scan'), api('/api/feedback')]);
+    const [admin, info, fb] = await Promise.all([ME.isOwner ? api('/api/admin/allowlist') : null, api('/api/scan'), api('/api/feedback'), loadVerified()]);
     data.admin = admin; data.scanInfo = info; data.feedback = (fb && fb.items) || [];
   },
 };
@@ -689,17 +689,135 @@ function activeServerBar() {
     </div></div>`;
 }
 
+const loadVerified = async () => { try { const r = await api('/api/servers/verified'); data.verified = r.servers || []; } catch (e) { console.warn(e); } };
+const helpButton = (tab, label = '❓ Help Guide') => `<button class="btn sm ghost" type="button" data-action="open-help" data-tab="${tab}">${label}</button>`;
+const inviteLink = `<a href="${DISCORD_INVITE_URL}" target="_blank" rel="noopener">Join the Ark Manager Discord &nearr;</a>`;
+
+function verifyResultHtml(d, r) {
+  const ch = '#' + esc(r.channelName);
+  if (r.discordStatus === 'unlocked') return `<div class="note info verify-result">✓ Verified <b>${esc(d.server_name)}</b> and unlocked <b>${ch}</b> in Discord</div>
+    <div class="row" style="margin-top:12px"><a class="btn primary" href="${esc(r.channelUrl)}" target="_blank" rel="noopener">Open ${ch} &nearr;</a>`;
+  if (r.discordStatus === 'not_in_guild') return `<div class="note info verify-result">✓ Verified <b>${esc(d.server_name)}</b>! Join the Ark Manager Discord and click <b>Sync Discord Channels</b> to unlock <b>${ch}</b>.</div>
+    <div class="row" style="margin-top:12px"><a class="btn primary" href="${DISCORD_INVITE_URL}" target="_blank" rel="noopener">Join Discord &nearr;</a><button class="btn" type="button" data-action="discord-sync">🔄 Sync Discord Channels</button>`;
+  return `<div class="note verify-result">✓ Verified <b>${esc(d.server_name)}</b>. ${esc(r.message || 'Discord access could not be updated. Try Sync again shortly.')}</div>
+    <div class="row" style="margin-top:12px"><button class="btn primary" type="button" data-action="discord-sync">🔄 Sync Discord Channels</button>`;
+}
+function serverConfirmCard() {
+  const d = scan.draft;
+  const facts = [['Server Name', d.server_name], ['Mode', d.mode], ['Environment', d.environment], ['Map', d.map_name || 'Not shown']];
+  return `<div class="panel verify-panel">
+    <div class="section-title" style="margin-top:0">🛡️ ${scan.result ? 'Server verified' : '2 · Confirm your server'}</div>
+    <dl class="kv">${facts.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
+    ${scan.result ? verifyResultHtml(d, scan.result) + `<button class="btn ghost" type="button" data-action="discard-draft">Done</button><a class="btn ghost" href="#account">View verified servers</a></div>`
+      : `<p class="small muted">Read from your screenshot and locked. If something is wrong, scan a sharper picture.</p>
+      <div class="row"><button class="btn success" type="button" data-action="verify-server" ${scan.saving ? 'disabled' : ''}>${scan.saving ? 'Verifying…' : '🛡️ Verify &amp; Unlock Discord Channel'}</button><button class="btn ghost" type="button" data-action="discard-draft">Cancel</button></div>`}
+  </div>`;
+}
+const verifyServer = () => run(async () => {
+  const current = scan;
+  if (current.saving || !current.draft) return;
+  current.saving = true; render();
+  try {
+    const r = await api('/api/servers/verified', { method:'POST', body:{ scan_id: current.scanId, dataUrl: current.image } });
+    data.verified = r.servers || [];
+    current.result = r;
+    await loadUserServers();
+  } finally { current.saving = false; if (scan === current) render(); }
+});
+const syncDiscord = () => run(async () => {
+  const r = await api('/api/servers/discord-sync', { method:'POST', body:{} });
+  data.verified = r.servers || [];
+  if (scan.result) scan.result = r.results.find(x => x.serverKey === scan.draft.server_key) || scan.result;
+  render();
+  if (!r.total) toast('Verify a server first');
+  else if (!r.inGuild) toast('Join the Ark Manager Discord first, then Sync again');
+  else if (r.errors) toast(`Unlocked ${r.unlocked} of ${r.total} channels. Try Sync again for the rest.`);
+  else toast(`✓ ${r.unlocked} Discord channel${r.unlocked === 1 ? '' : 's'} unlocked`);
+});
+const removeVerified = (key) => {
+  const v = data.verified.find(x => x.server_key === key);
+  if (!v || !confirm(`Remove ${v.server_name}? This also removes your access to its private Discord channel. It stays in My Servers.`)) return;
+  run(async () => {
+    const r = await api('/api/servers/verified?key=' + encodeURIComponent(key), { method:'DELETE' });
+    data.verified = r.servers || [];
+    toast('Verified server removed'); render();
+  });
+};
+function verifiedServersCard() {
+  const list = data.verified || [];
+  return `<div class="panel" style="margin-top:16px">
+    <div class="row"><div class="section-title" style="margin:0">🛡️ Verified Servers &amp; Discord Channels <span class="faint">(${list.length})</span></div><span class="spacer"></span><button class="btn sm primary" type="button" data-action="start-verify">🛡️ Verify Server</button></div>
+    <p class="small muted" style="margin:6px 0 10px">Scan the in-game Server Info box to unlock that server's private Discord channel. <button type="button" class="linklike" data-action="open-help" data-tab="discord">How it works</button></p>
+    ${list.length ? `<div class="members">${list.map(v => `<div class="member verified-server">
+      <div style="min-width:0;flex:1"><b>${esc(v.server_name)}</b>
+        <div class="row" style="margin-top:4px;gap:6px"><span class="pill ver-badge ver-verified_scan">✓ Verified</span><span class="pill ${v.environment === 'Unofficial' ? 'neutral' : 'mode-official_' + esc(v.mode.toLowerCase())}">${esc(v.environment)}${v.environment === 'Unofficial' ? ' ' + esc(v.mode) : ''}</span>${v.map_name ? `<span class="pill neutral">${esc(v.map_name)}</span>` : ''}</div>
+        ${v.channel_url ? `<div class="small" style="margin-top:4px"><a href="${esc(v.channel_url)}" target="_blank" rel="noopener">#${esc(v.discord_channel_name)} &nearr;</a></div>` : '<div class="small muted" style="margin-top:4px">Channel not created yet. Use Sync.</div>'}
+      </div>
+      <button type="button" class="btn sm ghost" data-action="remove-verified" data-id="${esc(v.server_key)}">Remove</button>
+    </div>`).join('')}</div>
+    <div class="row" style="margin-top:10px"><button class="btn sm" type="button" data-action="discord-sync">🔄 Sync Discord Channels</button><span class="small muted">Not in the Discord yet? ${inviteLink}</span></div>` : '<p class="small muted" style="margin:0">No verified servers yet.</p>'}
+  </div>`;
+}
+
+/* ---------------- help guide ---------------- */
+const HELP_TABS = [['start','Quick Start'],['scanning','Scanning'],['discord','Discord'],['vault','Vault & Tribes'],['characters','Characters & Badges']];
+const helpList = (items, tag = 'ul') => `<${tag}>${items.map(i => `<li>${i}</li>`).join('')}</${tag}>`;
+const helpCard = (title, html) => `<section class="whatsnew-release"><h3>${title}</h3>${html}</section>`;
+const HELP = {
+  start: () => helpCard('Set up in 3 steps', helpList([
+    '<b>Scan your Survivor Implant.</b> Open your inventory in game and hover the implant so the whole tooltip shows (Sample #, bosses, Chibi levels, Explorer Notes). Scan it on the <b>Characters</b> tab.',
+    '<b>Scan Server Info.</b> Press <kbd>Esc</kbd> in game so the Server Info box shows, then scan it with <b>Scan → Server Info</b> or <b>Account → Verified Servers</b>. This adds your server and unlocks its private Discord channel.',
+    '<b>Build your Vault.</b> Scan dinos, blueprints and Chibis on the <b>Scan</b> tab.',
+  ], 'ol')),
+  scanning: () => helpCard('Dinos: which screen is best?', helpList([
+    '<b>Tek Binoculars: best for breeders and leaderboards.</b> The most detail in one view (stats, levels, mutations, imprint, color IDs). Wild/mutated points are saved when the screenshot shows them.',
+    '<b>Cryopod tooltip: best for fast bulk vaulting.</b> Level, sex, stat totals and mutations without releasing the dino, usually with less breakdown than Tek Binoculars.',
+    '<b>Inventory screen:</b> a good fallback when you have neither.',
+  ])) + helpCard('Everything else', helpList([
+    '<b>Blueprints and gear:</b> hover the item so the whole tooltip is clear (quality, armor or damage %, durability, crafting materials).',
+    '<b>Chibis:</b> hover the Chibi so its name, level and XP bar show. It goes to your Vault and is ticked off your 162-Chibi Collection Checklist.',
+    '<b>Server Info:</b> press <kbd>Esc</kbd> and capture the full box, including <i>ARK Server Name</i>, PvE/PvP and the map line.',
+  ])) + helpCard('Tip: paste instead of saving files', '<p class="small" style="margin:6px 0 0">On Windows, press <kbd>Win</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd> to snip the tooltip, then <kbd>Ctrl</kbd>+<kbd>V</kbd> on the Scan tab. Check the result before saving.</p>'),
+  discord: () => helpCard('Private server channels', helpList([
+    'A Server Info scan verifies your server and unlocks a channel only verified players of that server are given.',
+    `Joined Discord after verifying? Open <b>Account</b> and click <b>Sync Discord Channels</b>. ${inviteLink}`,
+    'Removing a verified server takes away your access to its channel. Scan again to get it back.',
+  ])),
+  vault: () => helpCard('Who can see your items', helpList([
+    'A new item is shared with your <b>Tribe</b> when you have one for that server type, otherwise it is <b>Private</b>. You can switch any time.',
+    'Turn on <b>Public</b> to show an item in <b>Showcase</b>. Set your default under <b>Account → Item Preferences</b>.',
+    '<b>Leaderboards</b> rank public Official PvE and PvP dinos and blueprints that were scanned and still have their proof picture. Manual entries are not ranked.',
+  ])) + helpCard('Keeping it tidy', helpList([
+    'Mark a dino <b>Deceased</b> to keep it, greyed out, in your Vault. A ranked dino stays on the leaderboard with a Deceased tag.',
+    '<b>Move Server</b> moves an item within the same environment (and cluster, for Unofficial).',
+  ])),
+  characters: () => helpCard('Level bar', '<p class="small" style="margin:6px 0 0">Shows three levels: your <b>current</b> level, your <b>unlocked cap</b>, and the <b>game max</b> (260).</p>' + helpList([
+    '<b>Re-scan Current Photo</b> reads the saved implant picture again.',
+    '<b>Scan New Implant</b> uploads a newer picture after you unlock more.',
+  ])) + helpCard('Verification badges', helpList([
+    '<b>✓ Verified:</b> matches the scanned screenshot.',
+    '<b>✎ User Modified:</b> changed after scanning. <b>Re-verify Proof</b> checks it against the saved screenshot.',
+    '<b>✍ Manual:</b> typed in by hand.',
+  ])),
+};
+function openHelpGuide(tab) {
+  const active = HELP[tab] ? tab : 'start';
+  openModal('❓ Help Guide', `<div class="help-tabs" role="tablist">${HELP_TABS.map(([k, l]) => `<button type="button" role="tab" aria-selected="${k === active}" class="btn sm ${k === active ? 'primary' : 'ghost'}" data-action="open-help" data-tab="${k}">${l}</button>`).join('')}</div>
+    <div class="whatsnew-list help-body">${HELP[active]()}</div>`);
+}
+
 function renderScan() {
   let body = '';
   const info = data.scanInfo;
-  if (scan.draft) body = scan.draft.type === 'implant' ? implantConfirmCard() : confirmCard();
+  const verifying = (scan.draft ? scan.draft.type : scan.hint) === 'server_info';
+  if (scan.draft) body = scan.draft.type === 'server_info' ? serverConfirmCard() : scan.draft.type === 'implant' ? implantConfirmCard() : confirmCard();
   else {
     body = `<div class="scan-layout">
       <div class="panel">
         <div class="section-title" style="margin-top:0">1 · Capture</div>
         <div class="drop" id="dropzone">
           <div class="big">📸</div>
-          <p style="margin:6px 0 12px"><b>Snap the ASA stat screen</b><br><span class="small muted">or drop a screenshot here</span></p>
+          <p style="margin:6px 0 12px"><b>${verifying ? 'Snap the in-game Server Info box' : 'Snap the ASA stat screen'}</b><br><span class="small muted">${verifying ? 'Press Esc in game, then drop, upload or paste (Ctrl+V) the screenshot' : 'or drop or paste (Ctrl+V) a screenshot here'}</span></p>
           <div class="row" style="justify-content:center">
             <button class="btn primary" type="button" data-action="camera">📷 Take Photo</button>
             <button class="btn" type="button" data-action="upload">🖼️ Upload Screenshot</button>
@@ -707,9 +825,11 @@ function renderScan() {
         </div>
         ${scan.image ? `<div class="preview"><img src="${scan.image}" alt="Selected scan preview"><span class="pill ver-verified_scan tag">Preview · ${esc(scan.imageName || 'image')}</span>${scan.scanning ? '<div class="scanline"></div><div class="scanning">ANALYZING STAT SCREEN…</div>' : ''}</div>` : ''}
         <div class="row" style="margin-top:12px">
-          <select data-scan-hint style="width:auto">${opt('','Auto-detect',scan.hint)}${opt('dino','Dino',scan.hint)}${opt('blueprint','Blueprint',scan.hint)}${opt('chibi','Chibi-Pet',scan.hint)}${opt('implant','Survivor Implant (character)',scan.hint)}</select>
+          <select data-scan-hint style="width:auto">${opt('','Auto-detect',scan.hint)}${opt('dino','Dino',scan.hint)}${opt('blueprint','Blueprint',scan.hint)}${opt('chibi','Chibi-Pet',scan.hint)}${opt('implant','Survivor Implant (character)',scan.hint)}${opt('server_info','Server Info (verify server)',scan.hint)}</select>
           <button class="btn success" type="button" data-action="run-scan" ${(!scan.image || scan.scanning) ? 'disabled' : ''}>✨ Scan with AI</button>
         </div>
+        ${verifying && scan.message ? `<div class="note" style="margin-top:10px">${esc(scan.message)}</div>` : ''}
+        ${verifying ? '' : '<div class="row" style="margin-top:10px"><button class="btn sm" type="button" data-action="start-verify">🛡️ Verify Server</button><span class="small muted">Unlock its private Discord channel</span></div>'}
         <hr class="sep">
         <div class="row"><span class="small muted">Or enter stats by hand:</span><span class="spacer"></span>
           <button class="btn sm" type="button" data-action="manual" data-type="dino">✍️ Manual Dino</button>
@@ -727,8 +847,8 @@ function renderScan() {
       </div>
     </div>`;
   }
-  return `<div class="page-head"><div><div class="eyebrow">${scan.editing ? 'Edit Item' : 'Scan / Add Item'}</div><h1>${scan.editing ? 'Edit stats' : 'Scan a Dino, Blueprint, Chibi or Survivor Implant'}</h1><p>Confirm &amp; edit before saving</p></div></div>
-  ${scan.editing ? '' : activeServerBar()}${body}`;
+  return `<div class="page-head"><div><div class="eyebrow">${scan.editing ? 'Edit Item' : 'Scan / Add Item'}</div><h1>${scan.editing ? 'Edit stats' : 'Scan a Dino, Blueprint, Chibi or Survivor Implant'}</h1><p>Confirm &amp; edit before saving</p></div>${helpButton('start')}</div>
+  ${scan.editing || verifying ? '' : activeServerBar()}${body}`;
 }
 
 function lowTag(field) {
@@ -848,7 +968,10 @@ async function runScan() {
     const r = await api('/api/scan', { method:'POST', body:{ dataUrl: current.image, hintType: current.hint || undefined } });
     if (scan !== current) return;
     scan.confirmed = new Set();
-    if (r.ok && r.item_type === 'implant') {
+    if (current.hint === 'server_info') {
+      if (r.ok) { scan.draft = { ...r.draft, type:'server_info' }; scan.scanId = r.scan_id; scan.result = null; scan.message = ''; }
+      else scan.message = r.message;
+    } else if (r.ok && r.item_type === 'implant') {
       scan.draft = implantDraftFrom(r); scan.original = null; scan.scanId = r.scan_id; scan.manual = false;
       scan.lowConf = r.low_confidence || []; scan.warnings = r.warnings || []; scan.message = '';
     } else if (r.ok) {
@@ -901,7 +1024,9 @@ async function handleFile(file) {
       render(); await runScan(); return;
     }
     scan = { ...freshScan(), hint: scan.hint, image, imageName: file.name || 'photo.jpg' };
-    render(); toast('Image ready — tap Scan with AI');
+    render();
+    if (scan.hint === 'server_info') await runScan();
+    else toast('Image ready — tap Scan with AI');
   } catch (e) { toast(e.message); }
 }
 
@@ -1111,7 +1236,7 @@ function myServersCard() {
 }
 function renderAccount() {
   const mine = data.mine; const samples = mine.filter(i => i.sample).length + data.characters.filter(c => c.sample).length;
-  return `<div class="page-head"><div><div class="eyebrow">Account</div><h1>${ME.isOwner ? 'Owner Account' : 'Your Account'}</h1><p>Discord sign-in</p></div></div>
+  return `<div class="page-head"><div><div class="eyebrow">Account</div><h1>${ME.isOwner ? 'Owner Account' : 'Your Account'}</h1><p>Discord sign-in</p></div>${helpButton('start')}</div>
   <div class="scan-layout">
     <div>
       <div class="panel">
@@ -1130,6 +1255,7 @@ function renderAccount() {
         <hr class="sep">
         <div class="row"><button class="version-pill account-version" type="button" data-action="open-whats-new" title="What's New" aria-haspopup="dialog"><span class="vn-spark" aria-hidden="true">✨</span><span class="vn-label">What's New</span><span class="vn-ver">v${esc(APP_VERSION)}</span><span class="vn-new" hidden>New</span></button><button class="btn sm" type="button" data-action="check-update">🔄 Check for Updates</button><button class="btn sm" type="button" data-action="seed">Load Sample Items</button>${samples ? '<button class="btn sm ghost" type="button" data-action="unseed">Remove Sample Items</button>' : ''}<span class="spacer"></span><button class="btn sm danger" type="button" data-action="signout">Sign Out</button></div>
       </div>
+      ${verifiedServersCard()}
       ${myServersCard()}
       ${feedbackCard()}
     </div>
@@ -1203,7 +1329,7 @@ function changelogHtml(releases) {
 }
 async function openWhatsNew() {
   markVersionSeen();
-  openModal("✨ What's New", '<div class="whatsnew-current"><span class="small muted">You\'re on version</span> <b>v' + esc(APP_VERSION) + '</b></div><div id="whatsnew-body" class="small muted">Loading recent changes…</div><div class="row" style="margin-top:14px"><span class="spacer"></span><button class="btn primary" type="button" data-action="close-modal-btn">Close</button></div>');
+  openModal("✨ What's New", '<div class="whatsnew-current"><span class="small muted">You\'re on version</span> <b>v' + esc(APP_VERSION) + '</b></div><div id="whatsnew-body" class="small muted">Loading recent changes…</div><div class="row" style="margin-top:14px">' + helpButton('start') + '<span class="spacer"></span><button class="btn primary" type="button" data-action="close-modal-btn">Close</button></div>');
   const releases = await loadChangelog();
   const body = document.getElementById('whatsnew-body');
   if (body) { body.className = ''; body.innerHTML = changelogHtml(releases); }
@@ -1371,6 +1497,11 @@ const actions = {
   'camera': () => $('#file-camera').click(),
   'upload': () => $('#file-upload').click(),
   'run-scan': () => runScan(),
+  'start-verify': () => { scan = { ...freshScan(), hint:'server_info' }; closeModal(); go('scan'); },
+  'verify-server': () => verifyServer(),
+  'discord-sync': () => syncDiscord(),
+  'remove-verified': (el, id) => removeVerified(id),
+  'open-help': (el) => openHelpGuide(el.dataset.tab),
   'manual': (el) => { scan.manual = true; scan.scanId = null; scan.draft = blankDraft(el.dataset.type); scan.original = null; scan.lowConf = []; scan.warnings = []; scan.message = ''; render(); },
   'draft-type': (el) => {
     const t = el.dataset.type; const d = scan.draft; if (!d || d.type === t) return;
@@ -1645,6 +1776,12 @@ document.addEventListener('dragover', (e) => { const dz = e.target.closest && e.
 document.addEventListener('dragleave', (e) => { const dz = e.target.closest && e.target.closest('#dropzone'); if (dz) dz.classList.remove('over'); });
 document.addEventListener('drop', (e) => { const dz = e.target.closest && e.target.closest('#dropzone'); if (dz) { e.preventDefault(); dz.classList.remove('over'); handleFile(e.dataTransfer.files[0]); } });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeModal(); });
+document.addEventListener('paste', (e) => {
+  if (!authUser || route.view !== 'scan' || scan.draft || $('#modal-root').innerHTML) return;
+  const item = [...((e.clipboardData && e.clipboardData.items) || [])].find(i => i.type.startsWith('image/'));
+  if (!item) return;
+  e.preventDefault(); handleFile(item.getAsFile());
+});
 window.addEventListener('hashchange', () => {
   const joining = captureJoin();
   if (!authUser) return;

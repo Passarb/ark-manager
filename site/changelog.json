@@ -1,6 +1,17 @@
 {
   "releases": [
     {
+      "version": "20261225-06",
+      "date": "December 25, 2026",
+      "title": "Verified servers, Discord channels and Help Guide",
+      "highlights": [
+        "Scan the in-game Server Info box (Scan tab, \"Verify Server\") to prove you play on a server. It is added to your favorites.",
+        "Each verified server unlocks its own private channel in the Ark Manager Discord. Use \"Sync Discord Channels\" on Account if you join the Discord later.",
+        "New \"Help Guide\" button on the Scan and Account tabs: quick setup, which screen to scan, Discord channels, Vault and Tribe visibility, and verification badges.",
+        "You can now paste screenshots (Ctrl+V) on the Scan tab."
+      ]
+    },
+    {
       "version": "20261225-05",
       "date": "December 25, 2026",
       "title": "Survivor ID fix",
