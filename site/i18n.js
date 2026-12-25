@@ -1,4 +1,4 @@
-/* Ark Manager translation data (v20261225-25). English is the source language. */
+/* Ark Manager translation data (v20261225-26). English is the source language. */
 window.ARK_I18N_DATA = 
 {
 "strings": {
@@ -655,7 +655,12 @@ window.ARK_I18N_DATA =
 "In": "En",
 "The": "El",
 "Set up in 3 steps": "Configura en 3 pasos",
-"Watch Folder": "Vigilar carpeta"
+"Watch Folder": "Vigilar carpeta",
+"📁 Import DinoExports Folder": "📁 Importar carpeta DinoExports",
+"Windows browsers (Brave, Chrome, Edge) block live folder-watch access to .ini files. Use Import DinoExports Folder to bring them in; dinos already in your Vault or queue are skipped.": "Los navegadores de Windows (Brave, Chrome, Edge) bloquean el acceso de la vigilancia de carpetas en vivo a los archivos .ini. Usa Importar carpeta DinoExports para traerlos; los dinos que ya están en tu bóveda o en la cola se omiten.",
+"Pick your DinoExports folder to import every .ini export in it (works in Windows Brave, Chrome and Edge)": "Elige tu carpeta DinoExports para importar todas las exportaciones .ini que contiene (funciona en Brave, Chrome y Edge de Windows)",
+"Steam PC: pick ShooterGame\\Saved\\DinoExports to import every .ini export in it at once": "Steam PC: elige ShooterGame\\Saved\\DinoExports para importar de una vez todas las exportaciones .ini que contiene",
+"Could not read the selected .ini files. Try again.": "No se pudieron leer los archivos .ini seleccionados. Inténtalo de nuevo."
 },
 "pt-BR": {
 "(PC)": "(PC)",
@@ -1310,7 +1315,12 @@ window.ARK_I18N_DATA =
 "In": "Em",
 "The": "O",
 "Set up in 3 steps": "Configure em 3 passos",
-"Watch Folder": "Monitorar pasta"
+"Watch Folder": "Monitorar pasta",
+"📁 Import DinoExports Folder": "📁 Importar pasta DinoExports",
+"Windows browsers (Brave, Chrome, Edge) block live folder-watch access to .ini files. Use Import DinoExports Folder to bring them in; dinos already in your Vault or queue are skipped.": "Os navegadores do Windows (Brave, Chrome, Edge) bloqueiam o acesso do monitoramento de pastas ao vivo aos arquivos .ini. Use Importar pasta DinoExports para trazê-los; dinos que já estão no seu cofre ou na fila são ignorados.",
+"Pick your DinoExports folder to import every .ini export in it (works in Windows Brave, Chrome and Edge)": "Escolha sua pasta DinoExports para importar todas as exportações .ini dela (funciona no Brave, Chrome e Edge do Windows)",
+"Steam PC: pick ShooterGame\\Saved\\DinoExports to import every .ini export in it at once": "Steam PC: escolha ShooterGame\\Saved\\DinoExports para importar de uma vez todas as exportações .ini dela",
+"Could not read the selected .ini files. Try again.": "Não foi possível ler os arquivos .ini selecionados. Tente de novo."
 },
 "fr": {
 "(PC)": "(PC)",
@@ -1965,7 +1975,12 @@ window.ARK_I18N_DATA =
 "In": "Dans",
 "The": "Le",
 "Set up in 3 steps": "Configurez en 3 étapes",
-"Watch Folder": "Surveiller un dossier"
+"Watch Folder": "Surveiller un dossier",
+"📁 Import DinoExports Folder": "📁 Importer le dossier DinoExports",
+"Windows browsers (Brave, Chrome, Edge) block live folder-watch access to .ini files. Use Import DinoExports Folder to bring them in; dinos already in your Vault or queue are skipped.": "Les navigateurs Windows (Brave, Chrome, Edge) bloquent l'accès de la surveillance de dossier en direct aux fichiers .ini. Utilisez Importer le dossier DinoExports pour les récupérer ; les dinos déjà présents dans votre coffre ou la file sont ignorés.",
+"Pick your DinoExports folder to import every .ini export in it (works in Windows Brave, Chrome and Edge)": "Choisissez votre dossier DinoExports pour importer tous les exports .ini qu'il contient (fonctionne dans Brave, Chrome et Edge sous Windows)",
+"Steam PC: pick ShooterGame\\Saved\\DinoExports to import every .ini export in it at once": "Steam PC : choisissez ShooterGame\\Saved\\DinoExports pour importer d'un coup tous les exports .ini qu'il contient",
+"Could not read the selected .ini files. Try again.": "Impossible de lire les fichiers .ini sélectionnés. Réessayez."
 },
 "de": {
 "(PC)": "(PC)",
@@ -2620,7 +2635,12 @@ window.ARK_I18N_DATA =
 "In": "In",
 "The": "Der",
 "Set up in 3 steps": "In 3 Schritten einrichten",
-"Watch Folder": "Ordner überwachen"
+"Watch Folder": "Ordner überwachen",
+"📁 Import DinoExports Folder": "📁 DinoExports-Ordner importieren",
+"Windows browsers (Brave, Chrome, Edge) block live folder-watch access to .ini files. Use Import DinoExports Folder to bring them in; dinos already in your Vault or queue are skipped.": "Windows-Browser (Brave, Chrome, Edge) blockieren den Live-Ordnerzugriff auf .ini-Dateien. Nutze „DinoExports-Ordner importieren“, um sie zu holen; Dinos, die schon in deinem Tresor oder der Warteschlange sind, werden übersprungen.",
+"Pick your DinoExports folder to import every .ini export in it (works in Windows Brave, Chrome and Edge)": "Wähle deinen DinoExports-Ordner, um alle .ini-Exporte darin zu importieren (funktioniert in Brave, Chrome und Edge unter Windows)",
+"Steam PC: pick ShooterGame\\Saved\\DinoExports to import every .ini export in it at once": "Steam PC: Wähle ShooterGame\\Saved\\DinoExports, um alle .ini-Exporte darin auf einmal zu importieren",
+"Could not read the selected .ini files. Try again.": "Die ausgewählten .ini-Dateien konnten nicht gelesen werden. Versuche es erneut."
 },
 "ru": {
 "(PC)": "(ПК)",
@@ -3275,7 +3295,12 @@ window.ARK_I18N_DATA =
 "In": "В",
 "The": "Этот",
 "Set up in 3 steps": "Настройка за 3 шага",
-"Watch Folder": "Слежение за папкой"
+"Watch Folder": "Слежение за папкой",
+"📁 Import DinoExports Folder": "📁 Импорт папки DinoExports",
+"Windows browsers (Brave, Chrome, Edge) block live folder-watch access to .ini files. Use Import DinoExports Folder to bring them in; dinos already in your Vault or queue are skipped.": "Браузеры в Windows (Brave, Chrome, Edge) блокируют доступ к файлам .ini при отслеживании папки. Используйте «Импорт папки DinoExports», чтобы добавить их; дино, уже имеющиеся в вашем хранилище или очереди, пропускаются.",
+"Pick your DinoExports folder to import every .ini export in it (works in Windows Brave, Chrome and Edge)": "Выберите папку DinoExports, чтобы импортировать все .ini-экспорты в ней (работает в Brave, Chrome и Edge в Windows)",
+"Steam PC: pick ShooterGame\\Saved\\DinoExports to import every .ini export in it at once": "Steam PC: выберите ShooterGame\\Saved\\DinoExports, чтобы импортировать сразу все .ini-экспорты в ней",
+"Could not read the selected .ini files. Try again.": "Не удалось прочитать выбранные файлы .ini. Попробуйте ещё раз."
 },
 "ja": {
 "(PC)": "(PC)",
@@ -3930,7 +3955,12 @@ window.ARK_I18N_DATA =
 "In": "で",
 "The": "この",
 "Set up in 3 steps": "3ステップで設定",
-"Watch Folder": "フォルダー監視"
+"Watch Folder": "フォルダー監視",
+"📁 Import DinoExports Folder": "📁 DinoExports フォルダをインポート",
+"Windows browsers (Brave, Chrome, Edge) block live folder-watch access to .ini files. Use Import DinoExports Folder to bring them in; dinos already in your Vault or queue are skipped.": "Windows のブラウザ（Brave、Chrome、Edge）は、フォルダ監視から .ini ファイルへのアクセスをブロックします。「DinoExports フォルダをインポート」を使って取り込んでください。すでに保管庫またはキューにある恐竜はスキップされます。",
+"Pick your DinoExports folder to import every .ini export in it (works in Windows Brave, Chrome and Edge)": "DinoExports フォルダを選ぶと、その中の .ini エクスポートをすべてインポートします（Windows の Brave、Chrome、Edge で動作します）",
+"Steam PC: pick ShooterGame\\Saved\\DinoExports to import every .ini export in it at once": "Steam PC: ShooterGame\\Saved\\DinoExports を選ぶと、その中の .ini エクスポートをまとめてインポートします",
+"Could not read the selected .ini files. Try again.": "選択した .ini ファイルを読み込めませんでした。もう一度お試しください。"
 },
 "ko": {
 "(PC)": "(PC)",
@@ -4585,7 +4615,12 @@ window.ARK_I18N_DATA =
 "In": "에서",
 "The": "해당",
 "Set up in 3 steps": "3단계로 설정",
-"Watch Folder": "폴더 감시"
+"Watch Folder": "폴더 감시",
+"📁 Import DinoExports Folder": "📁 DinoExports 폴더 가져오기",
+"Windows browsers (Brave, Chrome, Edge) block live folder-watch access to .ini files. Use Import DinoExports Folder to bring them in; dinos already in your Vault or queue are skipped.": "Windows 브라우저(Brave, Chrome, Edge)는 폴더 감시에서 .ini 파일에 접근하는 것을 차단합니다. DinoExports 폴더 가져오기를 사용해 가져오세요. 이미 보관함이나 대기열에 있는 공룡은 건너뜁니다.",
+"Pick your DinoExports folder to import every .ini export in it (works in Windows Brave, Chrome and Edge)": "DinoExports 폴더를 선택하면 그 안의 모든 .ini 내보내기를 가져옵니다(Windows의 Brave, Chrome, Edge에서 작동).",
+"Steam PC: pick ShooterGame\\Saved\\DinoExports to import every .ini export in it at once": "Steam PC: ShooterGame\\Saved\\DinoExports를 선택하면 그 안의 모든 .ini 내보내기를 한 번에 가져옵니다",
+"Could not read the selected .ini files. Try again.": "선택한 .ini 파일을 읽을 수 없습니다. 다시 시도하세요."
 },
 "zh-CN": {
 "(PC)": "(PC)",
@@ -5240,7 +5275,12 @@ window.ARK_I18N_DATA =
 "In": "在",
 "The": "该",
 "Set up in 3 steps": "3 步完成设置",
-"Watch Folder": "监视文件夹"
+"Watch Folder": "监视文件夹",
+"📁 Import DinoExports Folder": "📁 导入 DinoExports 文件夹",
+"Windows browsers (Brave, Chrome, Edge) block live folder-watch access to .ini files. Use Import DinoExports Folder to bring them in; dinos already in your Vault or queue are skipped.": "Windows 浏览器（Brave、Chrome、Edge）会阻止文件夹监视读取 .ini 文件。请使用“导入 DinoExports 文件夹”导入它们；已在你的保管库或队列中的恐龙会被跳过。",
+"Pick your DinoExports folder to import every .ini export in it (works in Windows Brave, Chrome and Edge)": "选择你的 DinoExports 文件夹，导入其中的所有 .ini 导出（适用于 Windows 上的 Brave、Chrome 和 Edge）",
+"Steam PC: pick ShooterGame\\Saved\\DinoExports to import every .ini export in it at once": "Steam PC：选择 ShooterGame\\Saved\\DinoExports，一次导入其中的所有 .ini 导出",
+"Could not read the selected .ini files. Try again.": "无法读取所选的 .ini 文件。请重试。"
 }
 },
 "patterns": {
@@ -8270,7 +8310,7 @@ window.ARK_I18N_DATA =
 ]
 }
 };
-/* Ark Manager i18n (v20261225-25): zero-build UI translations for 9 languages.
+/* Ark Manager i18n (v20261225-26): zero-build UI translations for 9 languages.
    English is the source language: the app keeps rendering English, and this module translates the
    rendered DOM (text nodes + placeholder/title/aria-label/alt attributes) into the active language.
    Switching languages restores the English originals and re-translates, with no page reload. */

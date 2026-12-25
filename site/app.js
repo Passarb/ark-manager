@@ -40,7 +40,7 @@ const aiOff = () => aiPaused() ? ' disabled aria-disabled="true" title="AI scann
 
 /* ---------------- Discord auth ---------------- */
 let authUser = null;
-const APP_VERSION = '20261225-25';
+const APP_VERSION = '20261225-26';
 const DISCORD_INVITE_URL = 'https://discord.gg/AykRTQhrcF';
 const AUTH_ERRORS = {
   not_allowed: "This Discord account isn't on the beta allowlist. Public sign-ups are currently closed.",
@@ -1436,8 +1436,11 @@ async function rescanDinoFolder(id, { initial = false } = {}) {
       r.queued++;
     }
     f.rescanStatus = rescanSummary(f.name, r);
+    f.iniWatchEmpty = r.total === 0;
+    f.iniImported = false;
   } catch (e) {
     console.warn(e);
+    f.iniWatchEmpty = false;
     f.rescanStatus = 'Could not read ' + f.name + '. Click Re-authorize or Resume and try again.';
   } finally {
     f.rescanning = false;
@@ -1445,6 +1448,73 @@ async function rescanDinoFolder(id, { initial = false } = {}) {
   refreshWatchUi();
   // Exports cost nothing to read: open the first queued one for review, like the poller does.
   if (r.queued) maybeAutoScanQueue();
+}
+
+/* ---- v20261225-26: Windows DinoExports folder import + multi-file .ini import with DinoID dedupe ----
+   Windows Chromium (Brave, Chrome, Edge) hides .ini files from showDirectoryPicker() folder handles
+   (crbug.com/380857453), so <input webkitdirectory>, the multi-file picker and drag-and-drop are used
+   instead. All three share the Rescan DinoID dedupe against Vault + queue + open Scan editor. */
+let dinoImportStatus = '';
+let dinoImportBusy = false;
+const WINDOWS_INI_NOTE = 'Windows browsers (Brave, Chrome, Edge) block live folder-watch access to .ini files. Use Import DinoExports Folder to bring them in; dinos already in your Vault or queue are skipped.';
+
+// Same dedupe rules as rescanDinoFolder(), for plain File objects (no folder handle needed).
+async function dedupeIniFiles(list, folderName) {
+  const r = { total: 0, queued: 0, vaultSkipped: 0, queueSkipped: 0, unreadable: 0, empty: 0 };
+  const files = [...(list || [])].filter(f => f && DINO_EXPORT_NAME_RE.test(f.name || ''));
+  r.total = files.length;
+  const known = await knownDinoKeys();
+  files.sort((a, b) => (a.lastModified || 0) - (b.lastModified || 0) || String(a.name).localeCompare(String(b.name)));
+  for (const file of files) {
+    if (!(file.size > 0)) { r.empty++; continue; }
+    const parsed = await parseIniKey(file);
+    if (!parsed.ok) { r.unreadable++; continue; }
+    const key = parsed.key;
+    const sameFileQueued = watch.queue.some(q => q.ini && q.name === file.name && q.lastModified === file.lastModified);
+    if (key && known.vault.has(key)) { r.vaultSkipped++; continue; }
+    if ((key && known.queued.has(key)) || sameFileQueued) { r.queueSkipped++; continue; }
+    watch.queue.push({ id: 'wq_' + (++watch.seq), name: file.name, ini: true, file, url: '', lastModified: file.lastModified, detectedAt: Date.now(), folderName, dinoKey: key });
+    if (key) known.queued.add(key);
+    r.queued++;
+  }
+  return r;
+}
+
+function showDinoImportStatus(msg) {
+  dinoImportStatus = msg;
+  const el = $('#dino-import-status');
+  if (el) { el.textContent = msg; el.hidden = !msg; }
+  if (msg) toast(msg);
+}
+
+// files: FileList from the folder picker, the multi-file picker, or a drop. label names the source.
+async function importDinoIniFiles(files, { folder = false } = {}) {
+  if (!authUser) return;
+  if (dinoImportBusy) return;
+  const all = [...(files || [])];
+  if (!all.length) return;
+  const rel = folder ? String(all[0].webkitRelativePath || '') : '';
+  const folderName = folder ? (rel.includes('/') ? rel.split('/')[0] : 'DinoExports') : 'Dino Exports';
+  dinoImportBusy = true;
+  let r;
+  try { r = await dedupeIniFiles(all, folderName); }
+  catch (e) { console.warn(e); dinoImportBusy = false; showDinoImportStatus('Could not read the selected .ini files. Try again.'); return; }
+  dinoImportBusy = false;
+  const summary = rescanSummary(folderName, r);
+  // Mirror the result onto a watched DinoExports row with the same name, if there is one.
+  if (folder) {
+    const row = watch.folders.find(f => isDinoExportFolder(f) && String(f.name).toLowerCase() === folderName.toLowerCase());
+    if (row) { row.rescanStatus = summary; row.iniWatchEmpty = false; row.iniImported = true; }
+  }
+  showDinoImportStatus(summary);
+  refreshWatchUi();
+  if (r.queued) maybeAutoScanQueue();
+}
+
+function pickDinoFolder() {
+  implantTarget = null;
+  const inp = $('#file-dino-folder');
+  if (inp) inp.click();
 }
 
 function highlightFolder(id) {
@@ -1639,6 +1709,7 @@ function folderRowHtml(f) {
     '<div class="watch-folder-actions">' + rescanBtn + btn + '<button class="btn sm ghost watch-folder-remove" type="button" data-action="watch-folder-remove" data-id="' + id + '" aria-label="Remove ' + esc(f.name) + '" title="Remove ' + esc(f.name) + '">×</button></div>' +
     (f.error ? '<div class="note watch-folder-error">⚠️ <span>' + esc(f.error) + '</span></div>' : '') +
     (dino && f.rescanStatus ? '<div class="small watch-folder-rescan-status" role="status" data-rescan-status>' + esc(f.rescanStatus) + '</div>' : '') +
+    (dino && f.iniWatchEmpty ? '<div class="small watch-folder-ini-fallback" data-ini-fallback><span>' + esc(WINDOWS_INI_NOTE) + '</span> <button class="btn sm primary" type="button" data-action="import-dino-folder" title="Pick your DinoExports folder to import every .ini export in it (works in Windows Brave, Chrome and Edge)">📁 Import DinoExports Folder</button></div>' : '') +
   '</li>';
 }
 
@@ -1728,6 +1799,7 @@ function renderScan() {
             <button class="btn primary" type="button" data-action="camera">📷 Take Photo</button>
             <button class="btn" type="button" data-action="upload">🖼️ Upload Screenshot</button>
             ${verifying ? '' : '<button class="btn" type="button" data-action="upload-ini" title="Steam PC: ShooterGame\\Saved\\DinoExports">📄 Import Dino .ini</button>'}
+            ${verifying ? '' : '<button class="btn" type="button" data-action="import-dino-folder" title="Steam PC: pick ShooterGame\\Saved\\DinoExports to import every .ini export in it at once">📁 Import DinoExports Folder</button>'}
           </div>
         </div>
         ${scan.image ? `<div class="preview">${proofZoomHtml(scan.image, 'Selected scan preview')}<span class="pill ver-verified_scan tag">Preview · ${esc(scan.imageName || 'image')}</span>${scan.scanning ? '<div class="scanline"></div><div class="scanning">ANALYZING STAT SCREEN…</div>' : ''}</div>` : ''}
@@ -1760,7 +1832,7 @@ function renderScan() {
     </div>`;
   }
   return aiQuotaBanner() + `<div class="page-head"><div><div class="eyebrow">${scan.editing ? 'Edit Item' : 'Scan / Add Item'}</div><h1>${scan.editing ? 'Edit stats' : 'Scan a Dino, Blueprint, Chibi, Survivor Implant or Server Info'}</h1><p>Confirm &amp; edit before saving</p></div>${helpButton('start')}</div>
-  ${scan.editing || verifying ? '' : activeServerBar()}${watchFolderHtml()}${body}`;
+  ${scan.editing || verifying ? '' : activeServerBar()}${watchFolderHtml()}${verifying ? '' : `<div class="small dino-import-status" id="dino-import-status" role="status" data-dino-import-status${dinoImportStatus ? '' : ' hidden'}>${esc(dinoImportStatus)}</div>`}${body}`;
 }
 
 function lowTag(field) {
@@ -2812,6 +2884,7 @@ const actions = {
   'camera': () => { implantTarget = null; $('#file-camera').click(); },
   'upload': () => { implantTarget = null; $('#file-upload').click(); },
   'upload-ini': () => { implantTarget = null; $('#file-ini').click(); },
+  'import-dino-folder': () => pickDinoFolder(),
   'run-scan': () => runScan(),
   'ai-quota-manual': () => { closeModal(); if (route.view === 'scan' && scan.editing) { toast('Edit the stats below and save — manual edits work while AI scanning is paused.'); return; } scan = { ...freshScan(), manual: true, draft: blankDraft('dino'), original: null }; if (location.hash !== '#scan') location.hash = '#scan'; render(); window.scrollTo(0, 0); },
   'retry-server-info': () => { scan.hint = 'server_info'; scan.failed = false; scan.message = ''; runScan(); },
@@ -3217,13 +3290,24 @@ document.addEventListener('change', (e) => {
 function updateSaveLabel() { const el = $('#will-save'); if (el && scan.draft) el.textContent = 'Will save as: ' + saveLabel(); }
 
 ['file-camera','file-upload','file-ini'].forEach(id => $('#' + id).addEventListener('change', (e) => {
-  const f = e.target.files[0]; e.target.value = '';
+  const picked = [...(e.target.files || [])];
+  const f = picked[0]; e.target.value = '';
   if (implantTarget) { const target = implantTarget; implantTarget = null; handleImplantFile(f, target); return; }
+  // One .ini behaves as before; two or more run the shared DinoID dedupe + queue flow.
+  if (id === 'file-ini' && picked.length > 1) { importDinoIniFiles(picked); return; }
   handleFile(f);
 }));
+$('#file-dino-folder').addEventListener('change', (e) => {
+  const picked = [...(e.target.files || [])]; e.target.value = '';
+  importDinoIniFiles(picked, { folder: true });
+});
 document.addEventListener('dragover', (e) => { const dz = e.target.closest && e.target.closest('#dropzone'); if (dz) { e.preventDefault(); dz.classList.add('over'); } });
 document.addEventListener('dragleave', (e) => { const dz = e.target.closest && e.target.closest('#dropzone'); if (dz) dz.classList.remove('over'); });
-document.addEventListener('drop', (e) => { const dz = e.target.closest && e.target.closest('#dropzone'); if (dz) { e.preventDefault(); dz.classList.remove('over'); handleFile(e.dataTransfer.files[0]); } });
+document.addEventListener('drop', (e) => { const dz = e.target.closest && e.target.closest('#dropzone'); if (dz) { e.preventDefault(); dz.classList.remove('over');
+  const dropped = [...((e.dataTransfer && e.dataTransfer.files) || [])];
+  const inis = dropped.filter(f => DINO_EXPORT_NAME_RE.test(f.name || ''));
+  if (inis.length > 1) { importDinoIniFiles(inis); return; }
+  handleFile(dropped[0]); } });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { if (lightboxIsOpen()) closeLightbox(); else closeModal(); } });
 document.addEventListener('paste', (e) => {
   if (!authUser || route.view !== 'scan' || scan.draft || $('#modal-root').innerHTML) return;

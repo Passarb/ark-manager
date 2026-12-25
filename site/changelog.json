@@ -1,6 +1,16 @@
 {
   "releases": [
     {
+      "version": "20261225-26",
+      "date": "December 25, 2026",
+      "title": "Import your whole DinoExports folder on Windows",
+      "highlights": [
+        "New 📁 Import DinoExports Folder button on the Scan page: pick your Steam DinoExports folder once and every .ini export in it is checked. Dinos already in your Vault or queue (matched by Dino ID) are skipped, and new exports are queued for review. This works in Windows Brave, Chrome and Edge, which hide .ini files from the live Watch Folder.",
+        "📄 Import Dino .ini now lets you pick several .ini files at once, and you can drop several .ini files onto the Scan box. One file still opens right away; several are deduped by Dino ID and queued the same way.",
+        "If Rescan finds no .ini exports in a watched DinoExports folder, the folder row now explains that Windows browsers block live folder-watch access to .ini files and offers a one-click 📁 Import DinoExports Folder button."
+      ]
+    },
+    {
       "version": "20261225-25",
       "date": "December 25, 2026",
       "title": "Multi-language support (9 languages)",
