@@ -6,7 +6,8 @@ const ME = { owner_id:null, owner_handle:'', name:'', username:'', role:'Member'
 
 /* ---------------- Discord auth ---------------- */
 let authUser = null;
-const APP_VERSION = '20261224-26';
+const APP_VERSION = '20261225-01';
+const DISCORD_INVITE_URL = 'https://discord.gg/amQt6xt3t';
 const AUTH_ERRORS = {
   not_allowed: "This Discord account isn't on the beta allowlist. Public sign-ups are currently closed.",
   cancelled: 'Discord sign-in was cancelled. Nothing was changed — you can try again.',
@@ -56,6 +57,7 @@ function renderPendingCard(u) {
       <p class="small pending-help"><b>✓ Access request sent to Brian automatically.</b> Once approved, tap <b>Try Signing In Again</b> below.</p>
       <div class="pending-actions">
         <a class="btn discord block" href="/api/auth/login">${DISCORD_ICON}<span>Try Signing In Again</span></a>
+        <a class="btn block ghost" href="${DISCORD_INVITE_URL}" target="_blank" rel="noopener">💬 Join Ark Manager Discord</a>
         <button class="btn block ghost" type="button" data-action="switch-account">Switch Account</button>
       </div>
     </div>
@@ -103,6 +105,7 @@ function renderSignInGate(errKey) {
         <span>Sign in with Discord</span>
       </a>
       <p class="small muted signin-note">Access is limited to allow-listed Discord accounts.</p>
+      <a class="btn block ghost" href="${DISCORD_INVITE_URL}" target="_blank" rel="noopener" style="margin-top:10px">💬 Join Ark Manager Discord</a>
       ${canOfferInstall() ? '<button class="btn block ghost" type="button" data-action="install" style="margin-top:10px">📲 Install App</button>' : ''}
     </div>
   </div>`;
@@ -1117,6 +1120,7 @@ function renderAccount() {
           <dt>Tribes</dt><dd>${myTribes().length ? myTribes().map(x => esc(x.name) + ' <span class="faint">(' + esc(MODES[x.environment]) + ')</span>').join(', ') : '—'}</dd>
           <dt>Your items</dt><dd>${mine.length} (${mine.filter(i => i.type === 'dino').length} dinos, ${mine.filter(i => i.type === 'blueprint').length} blueprints, ${mine.filter(i => i.type === 'chibi').length} chibis)${samples ? ' · ' + samples + ' sample' : ''}</dd>
           <dt>AI reader</dt><dd>${esc(data.scanInfo ? data.scanInfo.label || 'Not set up' : '—')}</dd>
+          <dt>Community</dt><dd><a href="${DISCORD_INVITE_URL}" target="_blank" rel="noopener">Join Ark Manager Discord &nearr;</a></dd>
         </dl>
         <hr class="sep">
         <div class="section-title" style="margin-top:0">Item Preferences</div>
@@ -1144,7 +1148,7 @@ function feedbackModal() {
     </label>
     <label class="f">Short title<input type="text" id="fb-title" maxlength="120" placeholder="e.g. Add search by dino nickname"></label>
     <label class="f">Details<textarea id="fb-details" rows="4" maxlength="2000" placeholder="What happened, or what would make Ark Manager better?"></textarea></label>
-    <p class="small faint" style="margin:6px 0 0">Includes context: ${esc(tab)} · ${esc(MODES[env] || env || 'none')} · v${esc(APP_VERSION)}</p>
+    <p class="small faint" style="margin:6px 0 0">Includes context: ${esc(tab)} · ${esc(MODES[env] || env || 'none')} · v${esc(APP_VERSION)} · <a href="${DISCORD_INVITE_URL}" target="_blank" rel="noopener">Join Discord &nearr;</a></p>
     <div class="row" style="margin-top:14px">
       <button class="btn primary" type="button" data-action="submit-feedback">Submit</button>
       <button class="btn ghost" type="button" data-action="close-modal-btn">Cancel</button>
