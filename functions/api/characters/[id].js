@@ -1,5 +1,5 @@
 import { requireAuth, json, fail, readJson, now, deleteImageIfUnused } from '../_helpers.js';
-import { str, MAPS, cleanMap, MODES, clusterFor, sameCluster, serverNameFor, cleanBosses, cleanNotes, cleanTekgrams, cleanChibi, cleanSampleId, toCharacter, CHAR_SELECT, resolveCharacterTribe, checkImplantImage, CHAR_MOVE_ERROR, checkSampleId, isSampleIdConflict, sampleIdTakenMessage } from '../_characters.js';
+import { str, MAPS, cleanMap, MODES, clusterFor, sameCluster, serverNameFor, cleanBosses, cleanNotes, cleanTekgrams, cleanChibi, cleanSampleId, toCharacter, CHAR_SELECT, resolveCharacterTribe, checkImplantImage, CHAR_MOVE_ERROR, checkSampleId, isSampleIdConflict, sampleIdTakenMessage, cleanPlatform, PLATFORM_ERROR } from '../_characters.js';
 import { membershipOf } from '../tribes/_tribes.js';
 
 async function load(env, user, id) {
@@ -45,7 +45,7 @@ export async function onRequestPatch({ request, env, params }) {
     name: row.name, sample_id: row.sample_id || '', environment: row.environment, cluster_name: row.cluster_name || null, server_name: row.server_name || '', map: row.map,
     tribe_id: row.tribe_id || null, role: row.role, level: row.level, chibi_bonus: row.chibi_bonus,
     explorer_notes_json: row.explorer_notes_json, bosses_json: row.bosses_json, tekgrams_json: row.tekgrams_json,
-    implant_image_id: row.implant_image_id || null, notes: row.notes || null,
+    implant_image_id: row.implant_image_id || null, notes: row.notes || null, platform: row.platform || '',
   };
   if (b.name !== undefined) { next.name = str(b.name, 60); if (!next.name) return fail(400, 'Survivor name is required'); }
   // Survivor ID is locked once set: a blank value keeps it, a different one is refused.
@@ -60,6 +60,7 @@ export async function onRequestPatch({ request, env, params }) {
   next.cluster_name = clusterFor(next.environment, b.cluster_name !== undefined ? b.cluster_name : row.cluster_name);
   if (b.server_name !== undefined || next.environment !== row.environment) next.server_name = serverNameFor(next.environment, b.server_name !== undefined ? b.server_name : row.server_name);
   if (b.map !== undefined) { const nextMap = cleanMap(next.environment, b.map); if (!nextMap) return fail(400, 'Unknown map'); next.map = nextMap; }
+  if (b.platform !== undefined) { const pf = cleanPlatform(b.platform); if (pf === null) return fail(400, PLATFORM_ERROR); next.platform = pf; }
   if (b.role !== undefined) next.role = str(b.role, 30) || 'Main';
   if (b.level !== undefined) next.level = Math.max(1, Math.round(Number(b.level) || 1));
   if (b.chibi_bonus !== undefined) next.chibi_bonus = cleanChibi(b.chibi_bonus);
@@ -85,8 +86,8 @@ export async function onRequestPatch({ request, env, params }) {
   }
   try {
   await env.DB.prepare(
-    `UPDATE characters SET name=?, sample_id=?, environment=?, cluster_name=?, server_name=?, map=?, tribe_id=?, role=?, level=?, chibi_bonus=?, explorer_notes_json=?, bosses_json=?, tekgrams_json=?, implant_image_id=?, notes=?, updated_at=? WHERE id=?`
-  ).bind(next.name, next.sample_id, next.environment, next.cluster_name, next.server_name, next.map, next.tribe_id, next.role, next.level, next.chibi_bonus,
+    `UPDATE characters SET name=?, sample_id=?, platform=?, environment=?, cluster_name=?, server_name=?, map=?, tribe_id=?, role=?, level=?, chibi_bonus=?, explorer_notes_json=?, bosses_json=?, tekgrams_json=?, implant_image_id=?, notes=?, updated_at=? WHERE id=?`
+  ).bind(next.name, next.sample_id, next.platform, next.environment, next.cluster_name, next.server_name, next.map, next.tribe_id, next.role, next.level, next.chibi_bonus,
     next.explorer_notes_json, next.bosses_json, next.tekgrams_json, next.implant_image_id, next.notes, now(), row.id).run();
   } catch (e) {
     if (isSampleIdConflict(e)) return fail(409, sampleIdTakenMessage(next.sample_id));
@@ -106,3 +107,6 @@ export async function onRequestDelete({ request, env, params }) {
   await deleteImageIfUnused(env, a.row.implant_image_id);
   return json({ ok: true });
 }
+
+// PUT edits the character the same way as PATCH (owner only).
+export const onRequestPut = onRequestPatch;

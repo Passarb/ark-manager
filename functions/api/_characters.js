@@ -4,6 +4,17 @@ import { cleanBosses, cleanNotes, cleanTekgrams, cleanChibi, levelCap } from './
 
 export const CHAR_MOVE_ERROR = "Characters can't transfer between environments or clusters. Move them only between servers or maps in the same one.";
 
+// Live ASA platforms. '' = not set (existing characters until the owner picks one).
+export const PLATFORMS = ['steam', 'xbox', 'ps5', 'epic'];
+// Returns '' for empty/null, the platform id, or null when the value is not a known platform.
+export function cleanPlatform(v) {
+  if (v === undefined || v === null) return '';
+  const s = String(v).trim().toLowerCase();
+  if (!s) return '';
+  return PLATFORMS.includes(s) ? s : null;
+}
+export const PLATFORM_ERROR = 'Unknown platform. Choose Steam, Xbox / Windows, PlayStation 5, Epic Games Store, or Not set.';
+
 const parse = (s, fallback) => { try { const v = JSON.parse(s); return v ?? fallback; } catch { return fallback; } };
 
 export function toCharacter(row, viewerId) {
@@ -18,6 +29,7 @@ export function toCharacter(row, viewerId) {
     mine: row.owner_id === viewerId,
     name: row.name,
     sample_id: row.sample_id || '',
+    platform: row.platform || '',
     environment: row.environment,
     cluster_name: row.cluster_name || null,
     server_name: row.server_name || '',

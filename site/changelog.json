@@ -1,6 +1,17 @@
 {
   "releases": [
     {
+      "version": "20261225-11",
+      "date": "December 25, 2026",
+      "title": "Character platforms",
+      "highlights": [
+        "Characters can now track their platform: Steam, Xbox / Windows, PlayStation 5 or Epic Games Store. Xbox Series X|S and the Windows Xbox / Microsoft Store version share characters, so they are one option.",
+        "Pick a Platform when you add or edit a character, or on the Scan tab when you confirm a Survivor Implant. Existing characters stay Not set until you choose one.",
+        "Each character shows a platform badge on the Characters tab (your characters and tribemates' characters) and in its details.",
+        "A new Platform filter on the Characters tab shows only characters from one platform, or the ones that are still Not set."
+      ]
+    },
+    {
       "version": "20261225-10",
       "date": "December 25, 2026",
       "title": "Watch Folder",

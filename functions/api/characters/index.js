@@ -1,5 +1,5 @@
 import { requireAuth, json, fail, readJson, now, newId } from '../_helpers.js';
-import { str, MAPS, cleanMap, MODES, clusterFor, serverNameFor, cleanBosses, cleanNotes, cleanTekgrams, cleanChibi, cleanSampleId, toCharacter, CHAR_SELECT, resolveCharacterTribe, checkImplantImage, memberships, checkSampleId, isSampleIdConflict, sampleIdTakenMessage } from '../_characters.js';
+import { str, MAPS, cleanMap, MODES, clusterFor, serverNameFor, cleanBosses, cleanNotes, cleanTekgrams, cleanChibi, cleanSampleId, toCharacter, CHAR_SELECT, resolveCharacterTribe, checkImplantImage, memberships, checkSampleId, isSampleIdConflict, sampleIdTakenMessage, cleanPlatform, PLATFORM_ERROR } from '../_characters.js';
 
 // GET /api/characters[?include_tribe=1][&tribe_id=...]: own characters, plus tribemates' tribe-tagged characters when asked.
 export async function onRequestGet({ request, env }) {
@@ -41,13 +41,15 @@ export async function onRequestPost({ request, env }) {
     const problem = await checkSampleId(env, user.id, sampleId);
     if (problem) return fail(problem.status, problem.error);
   }
+  const platform = cleanPlatform(b.platform);
+  if (platform === null) return fail(400, PLATFORM_ERROR);
   const id = newId('chr');
   const t = now();
   try {
   await env.DB.prepare(
-    `INSERT INTO characters (id, owner_id, name, sample_id, environment, cluster_name, server_name, map, tribe_id, role, level, chibi_bonus, explorer_notes_json, bosses_json, tekgrams_json, implant_image_id, notes, is_sample, created_at, updated_at)
-     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,?,?)`
-  ).bind(id, user.id, name, sampleId, environment, cluster, serverNameFor(environment, b.server_name), b.map, tribe.tribe ? tribe.tribe.tribe_id : null,
+    `INSERT INTO characters (id, owner_id, name, sample_id, platform, environment, cluster_name, server_name, map, tribe_id, role, level, chibi_bonus, explorer_notes_json, bosses_json, tekgrams_json, implant_image_id, notes, is_sample, created_at, updated_at)
+     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,?,?)`
+  ).bind(id, user.id, name, sampleId, platform, environment, cluster, serverNameFor(environment, b.server_name), b.map, tribe.tribe ? tribe.tribe.tribe_id : null,
     str(b.role, 30) || 'Main', Math.max(1, Math.round(Number(b.level) || 1)), cleanChibi(b.chibi_bonus),
     JSON.stringify(cleanNotes(b.explorer_notes)), JSON.stringify(cleanBosses(b.bosses)), JSON.stringify(cleanTekgrams(b.tekgrams)),
     img.id, str(b.notes, 1000) || null, t, t).run();

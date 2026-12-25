@@ -6,7 +6,7 @@ const ME = { owner_id:null, owner_handle:'', name:'', username:'', role:'Member'
 
 /* ---------------- Discord auth ---------------- */
 let authUser = null;
-const APP_VERSION = '20261225-10';
+const APP_VERSION = '20261225-11';
 const DISCORD_INVITE_URL = 'https://discord.gg/AykRTQhrcF';
 const AUTH_ERRORS = {
   not_allowed: "This Discord account isn't on the beta allowlist. Public sign-ups are currently closed.",
@@ -796,6 +796,8 @@ const HELP = {
   characters: () => helpCard('Level bar', '<p class="small" style="margin:6px 0 0">Shows three levels: your <b>current</b> level, your <b>unlocked cap</b>, and the <b>game max</b> (260).</p>' + helpList([
     '<b>Re-scan Current Photo</b> reads the saved implant picture again.',
     '<b>Upload Updated Photo</b> adds a newer picture after you unlock more.',
+    'Set <b>Platform</b> on a character (Steam, Xbox / Windows, PlayStation 5 or Epic Games Store) when you add or edit it, or on the Scan tab when you confirm a Survivor Implant. Xbox Series X|S and the Windows Xbox / Microsoft Store version share characters, so they are one platform.',
+    'Each character shows its platform as a badge on the Characters tab and in its details. Use the <b>Platform</b> filter to show only characters from one platform, or <b>Not set</b> to find characters that still need one.',
     'Your <b>Survivor ID</b> is read from the implant and locked. One ID belongs to one character, so make sure <i>Sample #</i> is sharp. If it was read wrong, delete the character and scan again.',
   ])) + helpCard('Verification badges', helpList([
     '<b>✓ Verified:</b> matches the scanned screenshot.',
@@ -1898,6 +1900,7 @@ const actions = {
   }),
   'implant-edit': () => { const d = scan.draft; if (!d) return; const target = d.update_char_id || null; charEdit = { ...blankCharacter(), ...clone(d), id: target, scanImage: scan.image, lowConf: scan.lowConf, warnings: scan.warnings, message: scan.message, scanning: false }; scan = freshScan(); go('characters/' + (target || 'new')); },
   'char-env': (el) => { charFilters.env = el.dataset.env; render(); },
+  'char-platform': (el) => { charFilters.platform = el.value; render(); },
   'char-edit': (el, id) => { charEdit = null; go('characters/' + id); },
   'char-view': (el, id) => go('characters/' + id),
   'char-boss': (el) => { if (!charEdit) return; charEdit.bosses = { ...(charEdit.bosses || {}) }; if (el.dataset.diff === 'none') delete charEdit.bosses[el.dataset.boss]; else charEdit.bosses[el.dataset.boss] = el.dataset.diff;
@@ -2051,7 +2054,10 @@ document.addEventListener('change', (e) => {
     if (['environment','cluster_name','role','map','tribe_id'].includes(t.dataset.char)) render();
     return;
   }
-  if (t.dataset.implant && scan.draft) { scan.draft[t.dataset.implant] = t.value; if (t.dataset.implant === 'server_name') { const env = scan.draft.environment || prefs.activeServer.server_mode; const k = trackedServersFor(env, scan.draft.cluster_name).find(s => s.server_name.toLowerCase() === t.value.toLowerCase()); if (k && k.map) { scan.draft.map = k.map; render(); return; } if (autoFillOfficialMap(scan.draft, t.value, 'environment')) { render(); return; } } if (t.dataset.implant === 'environment') { scan.draft.tribe_id = ''; render(); } return; }
+  if (t.dataset.implant && scan.draft) { scan.draft[t.dataset.implant] = t.value; if (t.dataset.implant === 'server_name') { const env = scan.draft.environment || prefs.activeServer.server_mode; const k = trackedServersFor(env, scan.draft.cluster_name).find(s => s.server_name.toLowerCase() === t.value.toLowerCase()); if (k && k.map) { scan.draft.map = k.map; render(); return; } if (autoFillOfficialMap(scan.draft, t.value, 'environment')) { render(); return; } } if (t.dataset.implant === 'environment') { scan.draft.tribe_id = ''; render(); }
+    if (t.dataset.implant === 'update_char_id') { const tgt = t.value && findChar(t.value); scan.draft.platform = tgt ? (tgt.platform || '') : ''; render(); }
+    return; }
+  if (t.dataset.charPlatformFilter !== undefined) { charFilters.platform = t.value; render(); return; }
   if (t.dataset.showServer) { patchItem(t.dataset.showServer, { show_server_publicly: t.checked }, t.checked ? 'Server name will show publicly' : 'Server name hidden publicly'); return; }
   if (t.dataset.memberRole) { tribeCall('/api/tribes/members', 'PATCH', { user_id: t.dataset.memberRole, tribe_id: t.dataset.tribe, role: t.value }, 'Role updated'); return; }
   if (t.dataset.fbStatus) { run(async () => { const r = await api('/api/feedback', { method: 'PATCH', body: { id: t.dataset.fbStatus, status: t.value } }); data.feedback = (data.feedback || []).map(x => x.id === t.dataset.fbStatus ? r.feedback : x); toast('Status updated'); render(); }); return; }
@@ -2249,7 +2255,13 @@ let newTribeEnv = 'official_pve';
 let newTribeName = '';
 
 /* ---------------- characters ---------------- */
-const charFilters = { env: '', tribe: '' };
+const charFilters = { env: '', tribe: '', platform: '' };
+// Live ASA platforms. Xbox Series X|S and Windows (Xbox app / MS Store) share Play Anywhere characters, so they are one option.
+const PLATFORMS = [['steam', 'Steam', 'Steam'], ['xbox', 'Xbox / Windows', 'Xbox / Windows'], ['ps5', 'PlayStation 5', 'PS5'], ['epic', 'Epic Games Store', 'Epic']];
+const PLATFORM_FILTERS = [['', 'All Platforms'], ...PLATFORMS.map(([k, label]) => [k, label]), ['none', 'Not set']];
+const platformSelect = (attr, v) => '<select ' + attr + '>' + opt('', 'Not set', v || '') + PLATFORMS.map(([k, label]) => opt(k, label, v || '')).join('') + '</select>';
+const platformBadge = (c) => { const p = PLATFORMS.find(([k]) => k === c.platform); return p ? '<span class="pill platform p-' + p[0] + '" title="Platform: ' + esc(p[1]) + '">🎮 ' + esc(p[2]) + '</span>' : ''; };
+const platformMatch = (c, f) => !f || (f === 'none' ? !c.platform : c.platform === f);
 let charEdit = null; // editor state
 let showTribeChars = false;
 const prog = () => data.progression || { base_level_cap: 105, difficulties: ['none','gamma','beta','alpha'], difficulty_bonus: { none:0, gamma:5, beta:10, alpha:15 }, chibi_max: 5, bosses: [], explorer_note_sets: [], tekgram_groups: [], tekgrams: [], roles: ['Main'] };
@@ -2323,7 +2335,7 @@ function charCard(c) {
   const tek = Math.max(c.tekgram_count || 0, tekSet.size);
   return '<article class="item char-card" data-action="' + (c.mine ? 'char-edit' : 'char-view') + '" data-id="' + esc(c.id) + '" style="--accent:' + (c.environment.endsWith('_pvp') ? 'var(--red)' : 'var(--green)') + '">' +
     '<div class="char-body">' +
-      '<div class="char-head">' + modePill(c.environment) + (c.cluster_name ? '<span class="pill cluster">🔗 ' + esc(c.cluster_name) + '</span>' : '') + '<span class="pill role">' + esc(c.role) + '</span>' + (c.sample ? '<span class="pill locked">Sample</span>' : '') + '<span class="spacer"></span>' + tribePill(c.tribe_name) + '</div>' +
+      '<div class="char-head">' + modePill(c.environment) + (c.cluster_name ? '<span class="pill cluster">🔗 ' + esc(c.cluster_name) + '</span>' : '') + '<span class="pill role">' + esc(c.role) + '</span>' + platformBadge(c) + (c.sample ? '<span class="pill locked">Sample</span>' : '') + '<span class="spacer"></span>' + tribePill(c.tribe_name) + '</div>' +
       '<div><div class="char-title-row"><h3>' + esc(c.name) + '</h3>' + (c.sample_id ? '<span class="small faint" title="Survivor ID (Sample # on the implant)">Survivor ID ' + esc(c.sample_id) + '</span>' : '') + '</div>' + (!c.mine && c.owner_handle ? '<div class="char-sub">' + esc(c.owner_handle) + '</div>' : '') + '</div>' +
       '<div class="lvl-block">' + levelBar(c) + '</div>' +
       bossBadgesHtml(c) +
@@ -2333,24 +2345,25 @@ function charCard(c) {
 function renderCharacters() {
   if (route.arg) return renderCharacterEditor(route.arg);
   const f = charFilters;
-  const list = data.characters.filter(c => envMatch(c.environment, f.env));
-  const mates = data.tribeCharacters.filter(c => envMatch(c.environment, f.env));
+  const list = data.characters.filter(c => envMatch(c.environment, f.env) && platformMatch(c, f.platform));
+  const mates = data.tribeCharacters.filter(c => envMatch(c.environment, f.env) && platformMatch(c, f.platform));
   return '<div class="page-head"><div><div class="eyebrow">Character Progress</div><h1>🧬 Characters</h1><p>' + data.characters.length + ' character' + (data.characters.length === 1 ? '' : 's') + ' · levels, ascensions, bonus levels and Tekgrams</p></div>' +
     '<div class="row"><a class="btn primary" href="#characters/new">+ New Character</a></div></div>' +
     '<div class="workspace-bar">' + ENV_FILTERS.map(([k, v]) => '<button type="button" data-action="char-env" data-env="' + k + '" class="' + (f.env === k ? 'active' : '') + '">' + esc(v) + '</button>').join('') + '</div>' +
-    (list.length ? '<div class="cards">' + list.map(charCard).join('') + '</div>' : '<div class="empty"><p><b>No characters here yet.</b> Add one by hand or scan a Survivor Implant.</p><a class="btn primary" href="#characters/new">+ New Character</a> <button class="btn ghost" type="button" data-action="seed">Load Sample Items</button></div>') +
+    '<div class="row platform-filter"><label class="f" for="char-platform-filter">Platform</label><select id="char-platform-filter" data-char-platform-filter aria-label="Filter characters by platform">' + PLATFORM_FILTERS.map(([k, v]) => opt(k, v, f.platform)).join('') + '</select></div>' +
+    (list.length ? '<div class="cards">' + list.map(charCard).join('') + '</div>' : (f.platform && data.characters.some(c => envMatch(c.environment, f.env))) ? '<div class="empty"><p><b>No characters on this platform.</b> Pick another platform or <b>All Platforms</b>.</p></div>' : '<div class="empty"><p><b>No characters here yet.</b> Add one by hand or scan a Survivor Implant.</p><a class="btn primary" href="#characters/new">+ New Character</a> <button class="btn ghost" type="button" data-action="seed">Load Sample Items</button></div>') +
     (mates.length ? '<div class="section-title">Tribemates\' characters</div><div class="cards">' + mates.map(charCard).join('') + '</div>' : '');
 }
 
 function blankCharacter() {
   const a = prefs.activeServer;
-  return { id: null, name: '', environment: a.server_mode, cluster_name: a.cluster_name || '', server_name: a.server_name || '', map: a.map || 'The Island', tribe_id: '', role: 'Main', level: 1, chibi_bonus: 0, explorer_notes: {}, bosses: {}, tekgrams: [], implant_image_id: null, notes: '' };
+  return { id: null, name: '', environment: a.server_mode, cluster_name: a.cluster_name || '', server_name: a.server_name || '', map: a.map || 'The Island', tribe_id: '', role: 'Main', level: 1, chibi_bonus: 0, explorer_notes: {}, bosses: {}, tekgrams: [], implant_image_id: null, notes: '', platform: '' };
 }
 function renderCharacterEditor(id) {
   if (id !== 'new') {
     const c = findChar(id);
     if (!c) return '<div class="empty">Character not found. <a href="#characters">Back to characters</a></div>';
-    if (!c.mine) return '<div class="page-head"><div><div class="eyebrow">Tribemate Character</div><h1>🧬 ' + esc(c.name) + '</h1></div><a class="btn" href="#characters">← Back</a></div><div class="cards">' + charCard(c) + '</div>' + capBox(c);
+    if (!c.mine) return '<div class="page-head"><div><div class="eyebrow">Tribemate Character</div><h1>🧬 ' + esc(c.name) + ' ' + platformBadge(c) + '</h1></div><a class="btn" href="#characters">← Back</a></div><div class="cards">' + charCard(c) + '</div>' + capBox(c);
     if (!charEdit || charEdit.id !== id) charEdit = { ...clone(c), scanning: false, scanImage: null, lowConf: [], warnings: [], message: '' };
   } else if (!charEdit || charEdit.id !== null) {
     charEdit = { ...blankCharacter(), scanning: false, scanImage: null, lowConf: [], warnings: [], message: '' };
@@ -2362,7 +2375,7 @@ function renderCharacterEditor(id) {
     return '<div class="boss-row"><div class="bn"><b>' + esc(b.name) + '</b><small>' + esc(b.map) + ' · ' + (b.kind === 'ascension' ? 'Ascension: +' + p.difficulty_bonus.gamma + ' / +' + p.difficulty_bonus.beta + ' / +' + p.difficulty_bonus.alpha : (b.kind === 'arena' ? 'Arena boss' : 'Guardian') + ' · Tekgrams only') + '</small></div>' +
       '<div class="diff-pills">' + p.difficulties.map(d => '<button type="button" data-action="char-boss" data-boss="' + esc(b.id) + '" data-diff="' + d + '" class="' + (cur === d ? 'on d-' + d : '') + '">' + (d === 'none' ? 'None' : d[0].toUpperCase() + d.slice(1) + (b.kind === 'ascension' ? ' +' + p.difficulty_bonus[d] : '')) + '</button>').join('') + '</div></div>'; };
   const maps = [...new Set(p.bosses.map(b => b.map))];
-  return '<div class="page-head"><div><div class="eyebrow">Character Progress</div><h1>🧬 ' + (isNew ? 'New Character' : esc(c.name)) + '</h1><p>' + (isNew ? 'Track a survivor\'s level, ascensions and Tekgrams' : 'Edit progress') + '</p></div><a class="btn" href="#characters">← Back</a></div>' +
+  return '<div class="page-head"><div><div class="eyebrow">Character Progress</div><h1>🧬 ' + (isNew ? 'New Character' : esc(c.name) + ' ' + platformBadge(findChar(c.id) || c)) + '</h1><p>' + (isNew ? 'Track a survivor\'s level, ascensions and Tekgrams' : 'Edit progress') + '</p></div><a class="btn" href="#characters">← Back</a></div>' +
   '<div class="panel">' +
     '<div class="section-title" style="margin-top:0">Survivor Implant</div>' +
     '<div class="row">' + (!isNew && hasImplantPhoto ? '<button class="btn" type="button" data-action="char-implant-rescan-current"' + (c.scanning ? ' disabled' : '') + '>🔄 Re-scan Current Photo</button>' : '') + '<button class="btn" type="button" data-action="' + (isNew ? 'char-implant-camera' : 'char-implant-upload') + '"' + (c.scanning ? ' disabled' : '') + '>📷 ' + (isNew ? 'Scan Survivor Implant' : 'Upload Updated Photo') + '</button>' + (isNew ? '<button class="btn" type="button" data-action="char-implant-upload">🖼️ Upload Implant Photo</button>' : '') +
@@ -2375,6 +2388,7 @@ function renderCharacterEditor(id) {
       '<label class="f">Survivor name<input type="text" maxlength="60" value="' + esc(c.name) + '" data-char="name"></label>' +
       sampleIdField(c.sample_id) +
       '<label class="f">Role<select data-char="role">' + [...new Set([...p.roles, c.role])].map(r => opt(r, r, c.role)).join('') + '</select></label>' +
+      '<label class="f">Platform' + platformSelect('data-char="platform"', c.platform) + '</label>' +
       '<label class="f">Level<input type="number" min="1" value="' + esc(c.level) + '" data-char="level"></label>' +
       '<label class="f">Environment<select data-char="environment">' + Object.entries(MODES).map(([k, v]) => opt(k, v, c.environment)).join('') + '</select></label>' +
       (isUnofficial(c.environment) ? '<label class="f">Cluster name (optional)<input type="text" maxlength="60" list="cluster-list-char" value="' + esc(c.cluster_name || '') + '" data-char="cluster_name">' + clusterList('cluster-list-char') + '</label>' : '') +
@@ -2406,7 +2420,7 @@ function refreshCap() {
 }
 function charBody(c) {
   return { name: c.name, sample_id: String(c.sample_id || '').trim(), environment: c.environment, cluster_name: isUnofficial(c.environment) ? c.cluster_name || '' : '', server_name: c.server_name || '', map: c.map,
-    tribe_id: c.environment === 'single_player' ? '' : c.tribe_id || '', role: c.role, level: Number(c.level) || 1, chibi_bonus: Number(c.chibi_bonus) || 0,
+    tribe_id: c.environment === 'single_player' ? '' : c.tribe_id || '', platform: c.platform || '', role: c.role, level: Number(c.level) || 1, chibi_bonus: Number(c.chibi_bonus) || 0,
     explorer_notes: c.explorer_notes || {}, bosses: c.bosses || {}, tekgrams: c.tekgrams || [], notes: c.notes || '', ...(c.implant_image_id ? { implant_image_id: c.implant_image_id } : {}) };
 }
 async function saveCharacter() {
@@ -2528,6 +2542,7 @@ function implantConfirmCard() {
     sampleIdField(d.sample_id) +
     '<label class="f">Level<input type="number" min="1" value="' + esc(d.level) + '" data-implant="level"></label>' +
     '<label class="f">Role<select data-implant="role">' + p.roles.map(r => opt(r, r, d.role)).join('') + '</select></label>' +
+    '<label class="f">Platform' + platformSelect('data-implant="platform"', d.platform) + '</label>' +
     '<label class="f">Environment<select data-implant="environment">' + Object.entries(MODES).map(([k, v]) => opt(k, v, env)).join('') + '</select></label>' +
     (isUnofficial(env) ? '<label class="f">Cluster name (optional)<input type="text" maxlength="60" value="' + esc(d.cluster_name || '') + '" data-implant="cluster_name"></label>' : '') +
     '<label class="f">' + (env === 'single_player' ? 'World (optional)' : 'Current server (optional)') + serverSelectHtml('data-implant="server_name"', env, d.cluster_name, d.server_name, 'implant') + '</label>' +
@@ -2552,7 +2567,7 @@ function implantDraftFrom(r) {
   }
   const tekgrams = [...new Set([...(match ? (match.tekgrams || []) : []), ...unlockedTekgramsForBosses(bosses)])];
   return { type: 'implant', update_char_id: match ? match.id : '', sample_id: d.sample_id || (match ? (match.sample_id || '') : ''), name: d.survivor_name || (match ? match.name : ''), level: d.level || (match ? match.level : 1), role: match ? match.role : 'Main',
-    environment: match ? match.environment : a.server_mode, cluster_name: match ? (match.cluster_name || '') : (a.cluster_name || ''), server_name: match ? (match.server_name || '') : '', map: match ? (match.map || 'The Island') : (a.map || 'The Island'), tribe_id: match ? (match.tribe_id || '') : '',
+    platform: match ? (match.platform || '') : '', environment: match ? match.environment : a.server_mode, cluster_name: match ? (match.cluster_name || '') : (a.cluster_name || ''), server_name: match ? (match.server_name || '') : '', map: match ? (match.map || 'The Island') : (a.map || 'The Island'), tribe_id: match ? (match.tribe_id || '') : '',
     bosses, chibi_bonus: Math.max(match ? (match.chibi_bonus || 0) : 0, d.chibi_bonus || 0), explorer_notes: { ...(match ? (match.explorer_notes || {}) : {}), ...(d.explorer_notes || {}) }, tekgrams };
 }
 function charMoveModal(id) {

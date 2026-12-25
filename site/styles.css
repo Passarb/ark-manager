@@ -574,3 +574,14 @@ body.signed-out .status-row,body.auth-pending .status-row{display:none!important
 .topnav a.nav-scan.active .watch-badge.live{background:#04121a;box-shadow:none}
 .bottomnav .scan-fab{position:relative}
 .bottomnav .scan-fab .watch-badge{position:absolute;top:2px;left:calc(50% + 12px);margin:0;z-index:2}
+
+/* Character platform badges + filter (v20261225-11) */
+.pill.platform{letter-spacing:.05em}
+.pill.platform.p-steam{color:#9cc9f5;border-color:#2a5d8f;background:rgba(59,130,246,.14)}
+.pill.platform.p-xbox{color:#9be89b;border-color:#2f7d32;background:rgba(82,176,67,.14)}
+.pill.platform.p-ps5{color:#c7d2fe;border-color:#3f51b5;background:rgba(99,102,241,.16)}
+.pill.platform.p-epic{color:#e5e7eb;border-color:#6b7280;background:rgba(229,231,235,.08)}
+.page-head h1 .pill.platform{vertical-align:middle;margin-left:6px;font-size:11px}
+.platform-filter{align-items:center;gap:8px;margin:-4px 0 14px}
+.platform-filter label.f{margin:0;font-size:13px;color:var(--muted)}
+.platform-filter select{width:auto;min-width:190px}
