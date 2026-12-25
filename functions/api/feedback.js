@@ -1,6 +1,7 @@
 import { requireAuth, json, fail, readJson, now, newId } from './_helpers.js';
 import { str } from './_items.js';
 import { sendNotification } from './_notify.js';
+import { autoUpvote, deleteVotesFor } from './feedback/_votes.js';
 
 const KINDS = ['suggestion', 'bug'];
 const STATUSES = ['open', 'planned', 'done', 'dismissed'];
@@ -56,6 +57,9 @@ export async function onRequestPost({ request, env, waitUntil }) {
   if (typeof waitUntil === 'function') waitUntil(notifyPromise);
   else await notifyPromise;
 
+  // Feature requests start with the submitter's own +1 on the public Feature Requests board.
+  if (kind === 'suggestion') await autoUpvote(env, id, user.id);
+
   const row = await env.DB.prepare('SELECT * FROM feedback WHERE id = ?').bind(id).first();
   return json({ feedback: row }, 201);
 }
@@ -92,5 +96,6 @@ export async function onRequestDelete({ request, env }) {
   if (!user.isOwner && existing.user_id !== user.id) return fail(403, 'Not allowed');
 
   await env.DB.prepare('DELETE FROM feedback WHERE id = ?').bind(id).run();
+  await deleteVotesFor(env, id);
   return json({ ok: true, id });
 }

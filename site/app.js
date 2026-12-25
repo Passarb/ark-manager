@@ -40,7 +40,7 @@ const aiOff = () => aiPaused() ? ' disabled aria-disabled="true" title="AI scann
 
 /* ---------------- Discord auth ---------------- */
 let authUser = null;
-const APP_VERSION = '20261225-19';
+const APP_VERSION = '20261225-20';
 const DISCORD_INVITE_URL = 'https://discord.gg/AykRTQhrcF';
 const AUTH_ERRORS = {
   not_allowed: "This Discord account isn't on the beta allowlist. Public sign-ups are currently closed.",
@@ -2092,25 +2092,117 @@ function renderAccount() {
     </div>
   </div>`;
 }
-function feedbackModal() {
+/* ---------------- Feature Requests board inside Feedback (v20261225-20) ---------------- */
+const frBoard = { view: 'board', tab: 'open', items: { open: null, shipped: null }, counts: { open: 0, shipped: 0 }, loading: false, error: '', notice: '', draft: { kind: 'suggestion', title: '', details: '' }, busy: new Set() };
+function frModalOpen() { return !!($('#modal-root') && $('#modal-root .fr-modal')); }
+function frSaveDraft() {
+  if (!$('#fb-title')) return;
+  frBoard.draft = { kind: ($('#fb-kind') && $('#fb-kind').value) || 'suggestion', title: $('#fb-title').value, details: ($('#fb-details') && $('#fb-details').value) || '' };
+}
+function frScore(n) { n = Number(n) || 0; return n > 0 ? '+' + n : String(n).replace('-', '\u2212'); }
+function frStatusPill(s) {
+  if (s === 'done') return '<span class="pill fr-st fr-st-shipped">\u2713 Shipped</span>';
+  if (s === 'planned') return '<span class="pill fr-st fr-st-planned">Planned</span>';
+  return '<span class="pill fr-st fr-st-open">Open</span>';
+}
+function frCard(f, shipped) {
+  const mine = Number(f.my_vote) || 0;
+  const busy = frBoard.busy.has(f.id);
+  const vote = shipped
+    ? `<div class="fr-vote fr-vote-closed" title="Voting is closed for shipped requests"><span class="fr-score" aria-label="Net score ${esc(frScore(f.score))}">${esc(frScore(f.score))}</span><span class="fr-vsplit small faint">\u25b2${Number(f.upvotes) || 0} \u25bc${Number(f.downvotes) || 0}</span></div>`
+    : `<div class="fr-vote" role="group" aria-label="Vote on ${esc(f.title)}">
+        <button type="button" class="fr-vbtn fr-up${mine === 1 ? ' active' : ''}" data-action="fr-vote" data-id="${esc(f.id)}" data-vote="1" aria-pressed="${mine === 1}" aria-label="Upvote" title="${mine === 1 ? 'Remove your upvote' : 'Upvote'}"${busy ? ' disabled' : ''}>\u25b2</button>
+        <span class="fr-score${f.score > 0 ? ' pos' : f.score < 0 ? ' neg' : ''}" aria-live="polite" aria-label="Net score">${esc(frScore(f.score))}</span>
+        <button type="button" class="fr-vbtn fr-down${mine === -1 ? ' active' : ''}" data-action="fr-vote" data-id="${esc(f.id)}" data-vote="-1" aria-pressed="${mine === -1}" aria-label="Downvote" title="${mine === -1 ? 'Remove your downvote' : 'Downvote'}"${busy ? ' disabled' : ''}>\u25bc</button>
+      </div>`;
+  return `<div class="fr-card" data-fr-id="${esc(f.id)}">${vote}
+    <div class="fr-body">
+      <div class="fr-title">${esc(f.title)}</div>
+      ${f.details ? `<p class="fr-details small">${esc(f.details)}</p>` : ''}
+      <div class="fr-meta small faint">${frStatusPill(f.status)}<span>@${esc(f.author_handle || f.author)}</span><span>${esc(fmtShortDate(f.created_at))}</span>${f.mine ? '<span class="fr-you">You</span>' : ''}</div>
+      ${f.admin_note ? `<div class="fr-note small"><b>${shipped ? 'Shipped note:' : 'Note:'}</b> ${esc(f.admin_note)}</div>` : ''}
+    </div></div>`;
+}
+function frBoardHtml() {
+  const tab = frBoard.tab;
+  const list = frBoard.items[tab];
+  const c = frBoard.counts;
+  let body;
+  if (frBoard.error) body = `<p class="small fr-error">${esc(frBoard.error)}</p>`;
+  else if (!list) body = '<p class="small muted">Loading feature requests\u2026</p>';
+  else if (!list.length) body = tab === 'shipped'
+    ? '<p class="small muted fr-empty">No shipped feature requests yet.</p>'
+    : '<p class="small muted fr-empty">No open feature requests yet. Be the first to suggest one!</p>';
+  else body = `<div class="fr-list">${list.map(f => frCard(f, tab === 'shipped')).join('')}</div>`;
+  return `${frBoard.notice ? `<div class="fr-notice" role="status">${esc(frBoard.notice)}</div>` : ''}
+    <div class="fr-toolbar">
+      <div class="workspace-bar fr-pills" role="tablist" aria-label="Feature request filter">
+        <button type="button" role="tab" data-action="fr-tab" data-tab="open" aria-selected="${tab === 'open'}" class="${tab === 'open' ? 'active' : ''}">Open (${c.open})</button>
+        <button type="button" role="tab" data-action="fr-tab" data-tab="shipped" aria-selected="${tab === 'shipped'}" class="${tab === 'shipped' ? 'active' : ''}">Shipped (${c.shipped})</button>
+      </div>
+      <button class="btn sm primary" type="button" data-action="fr-view" data-view="submit" data-kind="suggestion">+ Suggest a feature</button>
+    </div>
+    <p class="small muted fr-hint">Vote \u25b2 or \u25bc to help prioritize. Bug reports stay private.</p>
+    ${body}`;
+}
+function frSubmitHtml() {
   const tab = route.view || 'vault';
   const env = (prefs.activeServer && prefs.activeServer.server_mode) || '';
-  openModal('Send Suggestion or Report Issue', `
+  const d = frBoard.draft;
+  return `${frBoard.notice ? `<div class="fr-notice" role="status">${esc(frBoard.notice)}</div>` : ''}
     <label class="f">Type
       <select id="fb-kind">
-        <option value="suggestion">💡 Suggestion / Feature Idea</option>
-        <option value="bug">🐛 Bug / Issue</option>
+        <option value="suggestion"${d.kind !== 'bug' ? ' selected' : ''}>\ud83d\udca1 Suggestion / Feature Idea</option>
+        <option value="bug"${d.kind === 'bug' ? ' selected' : ''}>\ud83d\udc1b Bug / Issue</option>
       </select>
     </label>
-    <label class="f">Short title<input type="text" id="fb-title" maxlength="120" placeholder="e.g. Add search by dino nickname"></label>
-    <label class="f">Details<textarea id="fb-details" rows="4" maxlength="2000" placeholder="What happened, or what would make Ark Manager better?"></textarea></label>
-    <p class="small faint" style="margin:6px 0 0">Includes context: ${esc(tab)} · ${esc(MODES[env] || env || 'none')} · v${esc(APP_VERSION)} · <a href="${DISCORD_INVITE_URL}" target="_blank" rel="noopener">Join Discord &nearr;</a></p>
+    <label class="f">Short title<input type="text" id="fb-title" maxlength="120" placeholder="e.g. Add search by dino nickname" value="${esc(d.title)}"></label>
+    <label class="f">Details<textarea id="fb-details" rows="4" maxlength="2000" placeholder="What happened, or what would make Ark Manager better?">${esc(d.details)}</textarea></label>
+    <p class="small faint fr-privacy" style="margin:6px 0 0">Feature ideas are posted to the Feature Requests board for everyone to vote on. Bug reports stay private.</p>
+    <p class="small faint" style="margin:4px 0 0">Includes context: ${esc(tab)} \u00b7 ${esc(MODES[env] || env || 'none')} \u00b7 v${esc(APP_VERSION)} \u00b7 <a href="${DISCORD_INVITE_URL}" target="_blank" rel="noopener">Join Discord &nearr;</a></p>
     <div class="row" style="margin-top:14px">
       <button class="btn primary" type="button" data-action="submit-feedback">Submit</button>
-      <button class="btn ghost" type="button" data-action="close-modal-btn">Cancel</button>
+      <button class="btn ghost" type="button" data-action="fr-view" data-view="board">Back to board</button>
+    </div>`;
+}
+function frRender() {
+  const root = $('#modal-root');
+  if (!root) return;
+  const scroll = root.querySelector('.modal') ? root.querySelector('.modal').scrollTop : 0;
+  const v = frBoard.view;
+  root.innerHTML = `<div class="modal-backdrop" data-action="close-modal"><div class="modal fr-modal" role="dialog" aria-modal="true" aria-label="Feedback"><div class="modal-head"><h2>\ud83d\udcac Feedback</h2><button class="icon-btn" type="button" data-action="close-modal-btn" aria-label="Close">\u2715</button></div>
+    <div class="fr-tabs" role="tablist" aria-label="Feedback sections">
+      <button type="button" role="tab" data-action="fr-view" data-view="board" aria-selected="${v === 'board'}" class="fr-tab${v === 'board' ? ' active' : ''}">\ud83d\uddf3\ufe0f Feature Requests</button>
+      <button type="button" role="tab" data-action="fr-view" data-view="submit" aria-selected="${v === 'submit'}" class="fr-tab${v === 'submit' ? ' active' : ''}">\u270d\ufe0f Submit Feedback</button>
     </div>
-  `);
-  const t = $('#fb-title'); if (t) t.focus();
+    <div class="modal-body">${v === 'board' ? frBoardHtml() : frSubmitHtml()}</div></div></div>`;
+  const m = root.querySelector('.modal'); if (m) m.scrollTop = scroll;
+}
+async function frLoad(tab = frBoard.tab) {
+  frBoard.loading = true;
+  try {
+    const r = await api('/api/feedback/features?tab=' + encodeURIComponent(tab));
+    frBoard.items[tab] = (r && r.items) || [];
+    if (r && r.counts) frBoard.counts = { open: Number(r.counts.open) || 0, shipped: Number(r.counts.shipped) || 0 };
+    frBoard.error = '';
+  } catch (e) {
+    frBoard.error = e.message || 'Could not load feature requests';
+  } finally { frBoard.loading = false; }
+  if (frModalOpen() && frBoard.view === 'board') frRender();
+}
+function feedbackModal() {
+  frBoard.view = 'board'; frBoard.tab = 'open'; frBoard.notice = ''; frBoard.error = '';
+  frBoard.items = { open: null, shipped: null };
+  frBoard.draft = { kind: 'suggestion', title: '', details: '' };
+  frRender();
+  frLoad('open');
+}
+function frFind(id) {
+  for (const t of ['open', 'shipped']) { const f = (frBoard.items[t] || []).find(x => x.id === id); if (f) return f; }
+  return null;
+}
+function frSort(list) {
+  return list.sort((a, b) => (b.score - a.score) || (b.upvotes - a.upvotes) || String(b.created_at).localeCompare(String(a.created_at)));
 }
 
 /* ---------------- What's New / changelog ---------------- */
@@ -2537,8 +2629,55 @@ const actions = {
     if (details.length < 5) { toast('Please include a few details'); return; }
     const r = await api('/api/feedback', { method: 'POST', body: { kind, title, details, page_tab: route.view || 'vault', environment: (prefs.activeServer && prefs.activeServer.server_mode) || '', app_version: APP_VERSION } });
     if (r && r.feedback) data.feedback = [r.feedback, ...(data.feedback || [])];
-    closeModal(); toast('Thanks — feedback sent!'); if (route.view === 'account') render();
+    frBoard.draft = { kind: 'suggestion', title: '', details: '' };
+    if (kind === 'suggestion' && frModalOpen()) {
+      // Show the new request live on the Open board (it starts at +1 from the submitter).
+      frBoard.view = 'board'; frBoard.tab = 'open';
+      frBoard.notice = 'Thanks — your feature request is on the board with your +1 vote!';
+      frRender(); await frLoad('open');
+    } else if (kind === 'bug' && frModalOpen()) {
+      frBoard.view = 'submit';
+      frBoard.notice = '✓ Thanks — your bug report was sent privately to the Ark Manager team.';
+      frRender();
+    } else {
+      closeModal(); toast('Thanks — feedback sent!');
+    }
+    if (route.view === 'account') render();
   }),
+  'fr-view': (el) => {
+    frSaveDraft();
+    if (el.dataset.kind) frBoard.draft.kind = el.dataset.kind;
+    frBoard.view = el.dataset.view === 'submit' ? 'submit' : 'board';
+    frBoard.notice = '';
+    frRender();
+    if (frBoard.view === 'submit') { const t = $('#fb-title'); if (t) t.focus(); }
+    else if (!frBoard.items[frBoard.tab]) frLoad(frBoard.tab);
+  },
+  'fr-tab': (el) => {
+    frBoard.tab = el.dataset.tab === 'shipped' ? 'shipped' : 'open';
+    frBoard.notice = '';
+    frRender();
+    frLoad(frBoard.tab);
+  },
+  'fr-vote': (el, id) => {
+    const f = frFind(id); if (!f || frBoard.busy.has(id)) return;
+    const want = Number(el.dataset.vote);
+    frBoard.busy.add(id);
+    run(async () => {
+      try {
+        const r = await api('/api/feedback/' + encodeURIComponent(id) + '/vote', { method: 'POST', body: { vote: want } });
+        Object.assign(f, { upvotes: r.upvotes, downvotes: r.downvotes, score: r.score, my_vote: r.my_vote });
+        if (frBoard.items.open) frSort(frBoard.items.open);
+      } catch (e) {
+        frBoard.busy.delete(id);
+        if (frModalOpen()) { frBoard.notice = ''; frRender(); }
+        frLoad(frBoard.tab);
+        throw e;
+      }
+      frBoard.busy.delete(id);
+      if (frModalOpen() && frBoard.view === 'board') frRender();
+    });
+  },
   'fb-filter': (el) => { data.feedbackFilter = el.dataset.filterVal || 'all'; render(); },
   'fb-delete': (el, id) => { if (confirm('Delete this feedback item?')) run(async () => { await api('/api/feedback', { method: 'DELETE', body: { id } }); data.feedback = (data.feedback || []).filter(x => x.id !== id); toast('Deleted'); render(); }); },
   'new-character-implant': () => { implantTarget = 'scan'; scan.hint = 'implant'; $('#file-upload').click(); },

@@ -1,6 +1,17 @@
 {
   "releases": [
     {
+      "version": "20261225-20",
+      "date": "December 25, 2026",
+      "title": "Votable Feature Requests board",
+      "highlights": [
+        "Feedback now opens on a Feature Requests board where everyone can upvote or downvote ideas, so the most wanted features rise to the top.",
+        "A feature idea you submit is posted to the board right away with your own +1 vote. Bug reports stay private.",
+        "Open and Shipped filters show what is still being considered and what has already shipped, including the note about the version it shipped in.",
+        "Each person gets one vote per request. Tap your vote again to take it back, or tap the other arrow to switch it."
+      ]
+    },
+    {
       "version": "20261225-19",
       "date": "December 25, 2026",
       "title": "Join Discord button in the top bar",
