@@ -40,7 +40,7 @@ const aiOff = () => aiPaused() ? ' disabled aria-disabled="true" title="AI scann
 
 /* ---------------- Discord auth ---------------- */
 let authUser = null;
-const APP_VERSION = '20261225-17';
+const APP_VERSION = '20261225-18';
 const DISCORD_INVITE_URL = 'https://discord.gg/AykRTQhrcF';
 const AUTH_ERRORS = {
   not_allowed: "This Discord account isn't on the beta allowlist. Public sign-ups are currently closed.",
@@ -318,6 +318,7 @@ const loadCharacters = async () => {
 const loadTribe = async () => {
   const t = await api('/api/tribes');
   data.tribes = (t.tribes || []).map(x => ({ ...x.tribe, members: x.members, invites: x.invites }));
+  await loadDirectInvites();
   if (prefs.vaultTribe && !tribeById(prefs.vaultTribe)) prefs.vaultTribe = '';
   const items = await api('/api/items?scope=tribe');
   data.tribeItems = items.items;
@@ -768,7 +769,7 @@ function parseHash() {
 }
 function go(v) { if (location.hash === '#' + v) { render(); refresh(); } else location.hash = '#' + v; }
 function captureJoin() {
-  const m = /^#join=([A-Za-z0-9]{4,16})/.exec(location.hash) || /^\/join\/([A-Za-z0-9]{4,16})\/?$/.exec(location.pathname);
+  const m = /^#(?:join|invite)=([A-Za-z0-9]{4,16})/.exec(location.hash) || /^\/join\/([A-Za-z0-9]{4,16})\/?$/.exec(location.pathname);
   if (!m) return false;
   const code = m[1].toUpperCase();
   try { sessionStorage.setItem(JOIN_KEY, code); } catch {}
@@ -2261,6 +2262,8 @@ const moveTargets = (i) => trackedServersFor(i.server_mode, i.cluster_name).filt
 function renderChrome() {
   const n = (data.characters || []).length;
   document.querySelectorAll('[data-count="characters"]').forEach(el => { el.textContent = n; el.hidden = !n; });
+  const pn = (dinv.mine || []).length;
+  document.querySelectorAll('[data-count=invites]').forEach(el => { el.textContent = pn; el.hidden = !pn; });
   document.querySelectorAll('[data-nav]').forEach(a => a.classList.toggle('active', a.dataset.nav === route.view));
   const u = $('.topbar-user');
   if (u && authUser) {
@@ -2453,6 +2456,48 @@ const actions = {
   },
   'revoke-invite': (el) => tribeCall('/api/tribes/invite', 'DELETE', { code: el.dataset.code, tribe_id: el.dataset.tribe }, 'Invite revoked'),
   'copy-invite': (el) => copyText(el.dataset.link, 'Invite link copied — paste in Discord'),
+  'dinv-copy': (el) => copyText(el.dataset.link, 'Invite link copied'),
+  'dinv-send': (el) => {
+    const tid = el.dataset.tribe, id = el.dataset.id;
+    const m = ((dinv.search[tid] || {}).results || []).find(x => x.discord_id === id);
+    if (!m) return;
+    el.disabled = true;
+    run(async () => {
+      try {
+        const r = await api('/api/tribes/' + encodeURIComponent(tid) + '/invite-member', { method: 'POST', body: {
+          discord_id: m.discord_id, username: m.username, display_name: m.display_name, avatar_url: m.avatar_url || '', send_dm: dinv.dm[tid] !== false,
+        } });
+        const who = m.display_name || m.username;
+        if (!r.dm_requested) dinv.feedback[tid] = { kind: 'ok', text: 'Invite saved for ' + who + ' — they will see it on their Servers tab.', link: r.invite_url };
+        else if (r.dm_sent) dinv.feedback[tid] = { kind: 'ok', text: 'Invite sent to ' + who + ' — Discord DM delivered with the invite link.', link: r.invite_url };
+        else dinv.feedback[tid] = { kind: 'warn', text: (r.dm_note || 'Invite saved in-app — the Discord DM could not be sent') + '.', link: r.invite_url };
+        toast(r.dm_requested && !r.dm_sent ? 'Invite saved in-app' : 'Invite sent to ' + who);
+      } catch (e) { el.disabled = false; throw e; }
+      await refresh();
+      const s = dinv.search[tid];
+      if (s && s.q.trim().length >= 2) dinvRunSearch(tid);
+    });
+  },
+  'dinv-revoke': (el) => run(async () => {
+    await api('/api/tribes/' + encodeURIComponent(el.dataset.tribe) + '/direct-invites/' + encodeURIComponent(el.dataset.id), { method: 'DELETE' });
+    const tid = el.dataset.tribe;
+    if (dinv.feedback[tid]) dinv.feedback[tid] = null;
+    toast('Invite revoked');
+    await refresh();
+    const s = dinv.search[tid];
+    if (s && s.q.trim().length >= 2) dinvRunSearch(tid);
+  }),
+  'dinv-accept': (el) => run(async () => {
+    const r = await api('/api/tribe-invites/' + encodeURIComponent(el.dataset.id) + '/accept', { method: 'POST', body: {} });
+    toast(r.alreadyMember ? 'You are already in ' + (r.tribe_name || 'this tribe') : 'Joined ' + (r.tribe_name || 'tribe'));
+    await refresh();
+    await offerTribeServers(r.joined_id);
+  }),
+  'dinv-decline': (el) => run(async () => {
+    await api('/api/tribe-invites/' + encodeURIComponent(el.dataset.id) + '/decline', { method: 'POST', body: {} });
+    toast('Invite declined');
+    await refresh();
+  }),
   'share-invite': (el) => {
     const link = el.dataset.link, name = el.dataset.tribeName || 'our tribe', env = el.dataset.env || '';
     const text = `Join "${name}"${env ? ` (${env})` : ''} on Ark Manager: ${link}`;
@@ -2593,6 +2638,13 @@ document.addEventListener('click', (e) => {
 
 document.addEventListener('input', (e) => {
   const t = e.target;
+  if (t.dataset && t.dataset.dinvSearch !== undefined) {
+    const tid = t.dataset.dinvSearch;
+    dinv.search[tid] = { ...(dinv.search[tid] || {}), q: t.value };
+    clearTimeout(dinvTimers[tid]);
+    dinvTimers[tid] = setTimeout(() => dinvRunSearch(tid), 280);
+    return;
+  }
   if (t.dataset.char && charEdit && t.tagName !== 'SELECT') { charEdit[t.dataset.char] = t.value; if (t.dataset.char === 'level') refreshCap(); return; }
   if (t.dataset.implant && scan.draft && t.tagName !== 'SELECT') { scan.draft[t.dataset.implant] = t.value; if (t.dataset.implant === 'level') refreshCap(); return; }
   if (t.dataset.filter && t.tagName === 'INPUT') {
@@ -2612,6 +2664,7 @@ document.addEventListener('input', (e) => {
 
 document.addEventListener('change', (e) => {
   const t = e.target;
+  if (t.dataset && t.dataset.dinvDm !== undefined) { dinv.dm[t.dataset.dinvDm] = t.checked; return; }
   if (t.dataset && t.dataset.watchOpt) {
     if (t.dataset.watchOpt === 'arkOnly') { watch.arkOnly = t.checked; setWatchPref(WATCH_ARK_ONLY_KEY, t.checked); }
     if (t.dataset.watchOpt === 'autoScan') { watch.autoScan = t.checked; setWatchPref(WATCH_AUTOSCAN_KEY, t.checked); }
@@ -2826,6 +2879,97 @@ function tribeSelectHtml(d) {
     : '<div class="small muted full share-with">You are Solo on this server, so this saves as Private. Add a tribe to it on the <a href="#servers">Servers</a> tab.</div>';
 }
 
+
+/* ---------------- Discord member search + direct tribe invites (v20261225-18) ---------------- */
+const dinv = { search: {}, dm: {}, feedback: {}, pending: {}, mine: [] };
+const dinvTimers = {};
+const dinvAvatar = (url, name) => url ? '<img class="avatar" src="' + esc(url) + '" alt="" referrerpolicy="no-referrer">' : '<span class="avatar">' + esc(String(name || '?').charAt(0).toUpperCase()) + '</span>';
+const dinvServerText = (inv) => inv.server && inv.server.server_name ? ' · 🖥️ ' + esc(inv.server.server_name) : '';
+function dinvResultsHtml(tid) {
+  const s = dinv.search[tid];
+  if (!s) return '';
+  if (s.loading) return '<div class="small muted dinv-note">Searching…</div>';
+  if (s.error) return '<div class="small dinv-note dinv-error">' + esc(s.error) + '</div>';
+  if (s.q.length < 2) return s.q.length ? '<div class="small muted dinv-note">Type at least 2 characters.</div>' : '';
+  if (!s.results.length) return '<div class="small muted dinv-note">No Discord members match “' + esc(s.q) + '”.</div>';
+  return '<div class="members dinv-results">' + s.results.map(m => {
+    const action = m.already_in_tribe ? '<span class="pill neutral">In tribe</span>'
+      : m.pending_invite ? '<span class="pill dinv-pill-pending">Invited</span>'
+      : '<button class="btn sm primary" type="button" data-action="dinv-send" data-tribe="' + esc(tid) + '" data-id="' + esc(m.discord_id) + '">Invite</button>';
+    return '<div class="member dinv-member">' + dinvAvatar(m.avatar_url, m.display_name) +
+      '<div class="dinv-who"><b>' + esc(m.display_name) + '</b> <span class="muted small">@' + esc(m.username) + '</span>' + (m.has_account ? '' : ' <span class="pill neutral small" title="Has not signed in to Ark Manager yet">New</span>') + '</div>' +
+      '<span class="spacer"></span>' + action + '</div>';
+  }).join('') + '</div>';
+}
+function dinvFeedbackHtml(tid) {
+  const f = dinv.feedback[tid];
+  if (!f) return '';
+  return '<div class="dinv-feedback ' + (f.kind === 'warn' ? 'warn' : 'ok') + '" role="status"><span>' + esc(f.text) + '</span>' +
+    (f.link ? '<button class="btn sm" type="button" data-action="dinv-copy" data-link="' + esc(f.link) + '">Copy invite link</button>' : '') + '</div>';
+}
+function dinvPendingHtml(tid) {
+  const list = dinv.pending[tid] || [];
+  if (!list.length) return '';
+  return '<div class="section-title dinv-sub">Pending invites (' + list.length + ')</div><div class="members dinv-pending">' + list.map(v => {
+    const dm = !v.dm_requested ? '<span class="pill neutral">No DM</span>'
+      : v.dm_sent ? '<span class="pill dinv-pill-sent">DM sent</span>'
+      : '<span class="pill dinv-pill-failed" title="' + (v.dm_error_code === 50007 ? 'Discord DMs are closed for this user' : 'The Discord DM could not be sent') + '">' + (v.dm_error_code === 50007 ? 'DMs closed' : 'DM not sent') + '</span>';
+    const exp = new Date(v.expires_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+    return '<div class="member dinv-member">' + dinvAvatar(v.avatar_url, v.display_name) +
+      '<div class="dinv-who"><b>' + esc(v.display_name) + '</b>' + (v.username ? ' <span class="muted small">@' + esc(v.username) + '</span>' : '') + '<div class="small faint">expires ' + esc(exp) + dinvServerText(v) + '</div></div>' +
+      '<span class="spacer"></span>' + dm +
+      '<button class="btn sm" type="button" data-action="dinv-copy" data-link="' + esc(v.invite_url) + '">Copy link</button>' +
+      '<button class="btn sm ghost" type="button" data-action="dinv-revoke" data-tribe="' + esc(tid) + '" data-id="' + esc(v.id) + '">Revoke</button></div>';
+  }).join('') + '</div>';
+}
+function discordInviteSection(t) {
+  const s = dinv.search[t.id] || { q: '' };
+  const dm = dinv.dm[t.id] !== false;
+  return '<div class="dinv-section" data-dinv-tribe="' + esc(t.id) + '"><div class="section-title">Invite from Discord server</div>' +
+    '<div class="invite"><input type="text" class="dinv-search" data-dinv-search="' + esc(t.id) + '" maxlength="50" autocomplete="off" placeholder="Search Ark Manager Discord members…" aria-label="Search Ark Manager Discord members" value="' + esc(s.q || '') + '"></div>' +
+    '<label class="dinv-dm"><input type="checkbox" data-dinv-dm="' + esc(t.id) + '"' + (dm ? ' checked' : '') + '> Send Discord DM with invite link</label>' +
+    '<div class="dinv-results-slot" data-dinv-results="' + esc(t.id) + '">' + dinvResultsHtml(t.id) + '</div>' +
+    dinvFeedbackHtml(t.id) + dinvPendingHtml(t.id) + '</div>';
+}
+function pendingInvitesBanner() {
+  const list = dinv.mine || [];
+  if (!list.length) return '';
+  return '<div class="panel dinv-banner" id="pending-tribe-invites"><div class="section-title" style="margin-top:0">📨 Pending Tribe Invites (' + list.length + ')</div>' + list.map(v =>
+    '<div class="member dinv-member"><span class="avatar dinv-shield">🛡️</span><div class="dinv-who"><b>' + esc(v.tribe_name) + '</b>' +
+    '<div class="small muted">Invited by ' + esc(v.inviter_name || 'a tribe admin') + dinvServerText(v) + '</div></div><span class="spacer"></span>' +
+    '<button class="btn sm primary" type="button" data-action="dinv-accept" data-id="' + esc(v.id) + '">Accept</button>' +
+    '<button class="btn sm ghost" type="button" data-action="dinv-decline" data-id="' + esc(v.id) + '">Decline</button></div>').join('') + '</div>';
+}
+async function loadDirectInvites() {
+  try { const r = await api('/api/my/tribe-invites'); dinv.mine = r.invites || []; } catch { dinv.mine = []; }
+  const managed = myTribes().filter(t => t.my_role === 'Owner' || t.my_role === 'Admin');
+  await Promise.all(managed.map(async t => {
+    try { const r = await api('/api/tribes/' + encodeURIComponent(t.id) + '/direct-invites'); dinv.pending[t.id] = r.invites || []; } catch { dinv.pending[t.id] = []; }
+  }));
+}
+function dinvRefreshResults(tid) {
+  const slot = document.querySelector('[data-dinv-results="' + CSS.escape(tid) + '"]');
+  if (slot) slot.innerHTML = dinvResultsHtml(tid);
+}
+async function dinvRunSearch(tid) {
+  const s = dinv.search[tid];
+  if (!s) return;
+  const q = s.q.trim();
+  if (q.length < 2) { s.loading = false; s.results = []; s.error = ''; dinvRefreshResults(tid); return; }
+  const seq = s.seq = (s.seq || 0) + 1;
+  s.loading = true; s.error = ''; dinvRefreshResults(tid);
+  try {
+    const r = await api('/api/discord/members?q=' + encodeURIComponent(q) + '&tribe_id=' + encodeURIComponent(tid));
+    if (seq !== s.seq) return;
+    s.results = r.members || [];
+  } catch (e) {
+    if (seq !== s.seq) return;
+    s.results = []; s.error = e.message || 'Search failed';
+  }
+  s.loading = false;
+  dinvRefreshResults(tid);
+}
+
 /* ---------------- tribes view ---------------- */
 let openTribeId = null;
 function tribeCard(t) {
@@ -2841,7 +2985,7 @@ function tribeCard(t) {
     '<button class="btn sm" type="button" data-action="workspace" data-tribe="' + esc(t.id) + '">Open vault</button></div>';
   if (!open) return '<div class="tribe-card" id="tribe-' + esc(t.id) + '">' + head + '</div>';
   return '<div class="tribe-card open" id="tribe-' + esc(t.id) + '">' + head + '<hr class="sep">' +
-    (manager ? '<div class="section-title" style="margin-top:0">Discord invite links</div>' +
+    (manager ? discordInviteSection(t) + '<div class="section-title">Discord invite links</div>' +
       t.invites.map(v => {
         const exp = v.expires_at ? new Date(v.expires_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : 'never';
         return '<div style="margin-bottom:10px"><div class="invite"><input type="text" readonly value="' + esc(v.link) + '"><button class="btn sm primary" type="button" data-action="copy-invite" data-link="' + esc(v.link) + '">Copy</button><button class="btn sm" type="button" data-action="share-invite" data-link="' + esc(v.link) + '" data-tribe-name="' + esc(t.name) + '" data-env="' + esc(MODES[t.environment] || '') + '">Share</button><button class="btn sm ghost" type="button" data-action="revoke-invite" data-code="' + esc(v.code) + '" data-tribe="' + esc(t.id) + '">Revoke</button></div>' +
@@ -2891,7 +3035,7 @@ function serverCard(s) {
 function renderServers() {
   const servers = (data.userServers || []).slice().sort((a, b) => (b.is_favorite - a.is_favorite) || (!!b.verified - !!a.verified) || a.server_name.localeCompare(b.server_name));
   const tribes = myTribes();
-  return aiQuotaBanner({ note: 'Server Info verification uses AI scanning; you can still add servers and manage tribes.', manual: false }) + '<div class="page-head"><div><div class="eyebrow">Where you play</div><h1>🖥️ Servers</h1><p>' + plural(servers.length, 'server') + ' · ' + plural(tribes.length, 'tribe') + ' · be Solo or in a different tribe on each server</p></div>' +
+  return pendingInvitesBanner() + aiQuotaBanner({ note: 'Server Info verification uses AI scanning; you can still add servers and manage tribes.', manual: false }) + '<div class="page-head"><div><div class="eyebrow">Where you play</div><h1>🖥️ Servers</h1><p>' + plural(servers.length, 'server') + ' · ' + plural(tribes.length, 'tribe') + ' · be Solo or in a different tribe on each server</p></div>' +
     '<div class="row"><button class="btn primary" type="button" data-action="server-add">＋ Add Server</button><button class="btn" type="button" data-action="start-verify"' + (aiPaused() ? ' disabled title="AI scanning is paused until the daily limit resets"' : '') + '>🛡️ Verify Server</button>' + helpButton('vault') + '</div></div>' +
     (servers.length ? '<div class="server-grid">' + servers.map(serverCard).join('') + '</div>' : '<div class="empty"><p><b>No servers yet.</b> Add the server you play on, or scan its Server Info to verify it.</p><button class="btn primary" type="button" data-action="server-add">＋ Add Server</button></div>') +
     '<details class="my-tribes" open><summary><span class="section-title">🛡️ My Tribes (' + tribes.length + ')</span></summary>' +

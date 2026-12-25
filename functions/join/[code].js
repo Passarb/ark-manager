@@ -13,9 +13,15 @@ export async function onRequestGet({ request, env, params }) {
   let desc = 'Sign in with Discord to join your tribe on Ark Manager and share dinos, blueprints, and server vaults.';
   if (code) {
     try {
-      const inv = await env.DB.prepare(
+      let inv = await env.DB.prepare(
         'SELECT t.name, t.environment, t.cluster_name FROM tribe_invites i JOIN tribes t ON t.id = i.tribe_id WHERE i.code = ? AND (i.expires_at IS NULL OR i.expires_at > ?) AND (i.max_uses IS NULL OR i.uses < i.max_uses)'
       ).bind(code, now()).first();
+      if (!inv) {
+        const d = await env.DB.prepare(
+          "SELECT t.name, t.environment, t.cluster_name FROM tribe_direct_invites i JOIN tribes t ON t.id = i.tribe_id WHERE i.token = ? AND i.status = 'pending' AND i.expires_at > ?"
+        ).bind(code, now()).first();
+        if (d) inv = d;
+      }
       if (inv) {
         const envText = (ENV_LABEL[inv.environment] || inv.environment) + (inv.cluster_name ? ` · ${inv.cluster_name}` : '');
         title = `Join "${inv.name}" on Ark Manager`;

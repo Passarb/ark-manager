@@ -1,6 +1,18 @@
 {
   "releases": [
     {
+      "version": "20261225-18",
+      "date": "December 25, 2026",
+      "title": "Discord server member search and direct tribe invites",
+      "highlights": [
+        "Tribe Owners and Admins can search members of the Ark Manager Discord server from the tribe panel on Servers and invite someone directly.",
+        "Direct invites show up as Pending Tribe Invites on the invited player's Servers tab, with Accept and Decline. A badge on Servers shows when you have one waiting.",
+        "Optionally send a Discord DM with a one-click invite link. If that person's DMs are closed, the invite is still saved in the app and you can copy the link.",
+        "Pending direct invites can be copied or revoked. A one-click link only works for the Discord account it was sent to.",
+        "Accepting a direct invite adds you to the tribe roster, the same way an invite link does, and then lets you pick which servers to play that tribe on."
+      ]
+    },
+    {
       "version": "20261225-17",
       "date": "December 25, 2026",
       "title": "Steam Dino Export import and stacked verification checkmarks",

@@ -3,6 +3,7 @@
 import { requireAuth, json, fail, readJson, now, newId } from '../_helpers.js';
 import { str, serverNameFor, clusterFor } from '../_items.js';
 import { TRIBE_ENVS, ENV_LABEL, tribeState, tribeFits, membershipOf, activeLink, revertOnServer, linkStatement, findInvite, joinByInvite } from '../tribes/_tribes.js';
+import { findDirect, acceptDirect } from '../tribes/_direct.js';
 import { listUserServers, trackServer } from '../_servers.js';
 
 export async function onRequestPost({ request, env }) {
@@ -35,10 +36,12 @@ export async function onRequestPost({ request, env }) {
   } else if (action === 'join') {
     const raw = str(b.code, 120);
     const m = /(?:#join=|\/join\/)([A-Za-z0-9]{4,16})/i.exec(raw);
-    const invite = await findInvite(env, (m ? m[1] : raw).toUpperCase());
+    const code = (m ? m[1] : raw).toUpperCase();
+    const direct = await findDirect(env, { token: code });
+    const invite = direct || await findInvite(env, code);
     if (!invite) return fail(404, 'That invite link is invalid or has expired');
     if (!tribeFits(invite, mode, server.cluster_name)) return fail(400, mismatch(invite.name));
-    const joined = await joinByInvite(env, user.id, invite);
+    const joined = direct ? await acceptDirect(env, user.id, direct) : await joinByInvite(env, user.id, invite);
     if (joined.error) return fail(joined.status, joined.error);
     tribeId = joined.tribe_id;
   }

@@ -166,3 +166,78 @@ export async function syncServerAccess(env, userId, server, member) {
     return { ...out, message: 'Discord did not respond as expected. Your server is saved; try Sync again shortly.' };
   }
 }
+
+/* ---------- Discord member search + bot DMs (v20261225-18 direct tribe invites) ---------- */
+// Local tests only: on localhost, DISCORD_MOCK=1 serves DISCORD_MOCK_MEMBERS (JSON array) instead of calling
+// Discord, and a mock member with "dm_closed": true makes the DM attempt fail with Discord error 50007.
+function mockMembers(env, request) {
+  if (!env.DISCORD_MOCK || !request) return null;
+  const host = new URL(request.url).hostname;
+  if (host !== 'localhost' && host !== '127.0.0.1') return null;
+  try { const v = JSON.parse(env.DISCORD_MOCK_MEMBERS || '[]'); return Array.isArray(v) ? v : []; } catch { return []; }
+}
+export const discordSearchReady = (env, request) => !!mockMembers(env, request) || discordReady(env);
+
+async function rawCall(env, method, path, body) {
+  const res = await fetch(API + path, {
+    method,
+    headers: {
+      Authorization: `Bot ${env.DISCORD_BOT_TOKEN}`,
+      'User-Agent': 'DiscordBot (https://arkmanager.app, 1.0)',
+      ...(body ? { 'Content-Type': 'application/json' } : {}),
+    },
+    body: body ? JSON.stringify(body) : undefined,
+    signal: AbortSignal.timeout(10000),
+  });
+  const text = await res.text();
+  let data = null;
+  try { data = text ? JSON.parse(text) : null; } catch {}
+  return { ok: res.ok, status: res.status, data, text };
+}
+
+export const memberAvatarUrl = (user) => (user && user.avatar
+  ? `https://cdn.discordapp.com/avatars/${user.id}/${user.avatar}.${String(user.avatar).startsWith('a_') ? 'gif' : 'png'}?size=64`
+  : null);
+
+// Prefix search on username + nickname. Works without the privileged Server Members intent.
+export async function searchGuildMembers(env, request, query, limit = 12) {
+  const mock = mockMembers(env, request);
+  if (mock) {
+    const q = query.toLowerCase();
+    return mock.filter((m) => [m.user?.username, m.user?.global_name, m.nick].some((v) => v && String(v).toLowerCase().startsWith(q))).slice(0, limit);
+  }
+  if (!discordReady(env)) throw new DiscordError(0, 'bot is not configured');
+  const r = await rawCall(env, 'GET', `/guilds/${env.DISCORD_GUILD_ID}/members/search?query=${encodeURIComponent(query)}&limit=${limit}`);
+  if (!r.ok) throw new DiscordError(r.status, r.text.slice(0, 200));
+  return Array.isArray(r.data) ? r.data : [];
+}
+
+// Looks up one guild member (null when not in the guild). Throws on other Discord errors.
+export async function getGuildMember(env, request, discordUserId) {
+  const mock = mockMembers(env, request);
+  if (mock) return mock.find((m) => String(m.user?.id) === String(discordUserId)) || null;
+  if (!discordReady(env)) return undefined;
+  const r = await rawCall(env, 'GET', `/guilds/${env.DISCORD_GUILD_ID}/members/${discordUserId}`);
+  if (r.status === 404) return null;
+  if (!r.ok) throw new DiscordError(r.status, r.text.slice(0, 200));
+  return r.data;
+}
+
+// Best-effort DM. Never throws: returns { sent, code } where code is the Discord JSON error code (50007 = DMs closed).
+export async function sendDirectMessage(env, request, discordUserId, content) {
+  const mock = mockMembers(env, request);
+  try {
+    if (mock) {
+      const m = mock.find((x) => String(x.user?.id) === String(discordUserId));
+      return m && m.dm_closed ? { sent: false, code: 50007 } : { sent: true, code: null };
+    }
+    if (!discordReady(env)) return { sent: false, code: 0 };
+    const dm = await rawCall(env, 'POST', '/users/@me/channels', { recipient_id: String(discordUserId) });
+    if (!dm.ok || !dm.data?.id) return { sent: false, code: dm.data?.code ?? dm.status };
+    const msg = await rawCall(env, 'POST', `/channels/${dm.data.id}/messages`, { content, allowed_mentions: { parse: [] } });
+    if (!msg.ok) return { sent: false, code: msg.data?.code ?? msg.status };
+    return { sent: true, code: null };
+  } catch {
+    return { sent: false, code: -1 };
+  }
+}
