@@ -1,6 +1,16 @@
 {
   "releases": [
     {
+      "version": "20261225-24",
+      "date": "December 25, 2026",
+      "title": "AI scanning keeps working with a Google Gemini backup",
+      "highlights": [
+        "When Cloudflare's free daily AI scan limit is reached, Ark Manager now automatically switches AI screenshot scanning to Google Gemini's free tier, so dino, blueprint, Chibi, Survivor Implant and Server Info scans keep working instead of pausing.",
+        "AI scanning only pauses until the daily reset if both the Cloudflare and Google free limits have been reached. Steam Dino Export .ini imports and manual entry keep working either way.",
+        "If Google Gemini is briefly busy, you'll see a \"please try again in a few seconds\" message instead of scanning being paused for the rest of the day."
+      ]
+    },
+    {
       "version": "20261225-23",
       "date": "December 25, 2026",
       "title": "Rescan DinoExports and skip dinos already in your Vault",

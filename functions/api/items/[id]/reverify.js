@@ -2,7 +2,8 @@ import { requireAuth, json, fail, now, toDataUrl } from '../../_helpers.js';
 import { toItem, parseData, orderedSources } from '../../_items.js';
 import { membershipOf } from '../../tribes/_tribes.js';
 import { provider } from '../../scan.js';
-import { getAiQuotaStatus, tripAiQuotaPause, isQuotaError, aiQuotaPausedResponse, localAiMock } from '../../_ai_quota.js';
+import { getAiQuotaStatus, tripAiQuotaPause, isQuotaError, aiQuotaPausedResponse, aiBusyResponse, localAiMock } from '../../_ai_quota.js';
+import { isAiQuotaExhausted, isAiBusy, redactSecrets } from '../../_vision.js';
 
 async function hitLimit(env, key, max) {
   try {
@@ -61,7 +62,8 @@ export async function onRequestPost({ request, env, params }) {
   if (await hitLimit(env, 'rl:reverify-i:' + row.id, 5)) return fail(429, 'This item reached its hourly verification retry limit — upload a clearer screenshot with Re-scan instead');
 
   const mock = localAiMock(env, request);
-  if (mock) env = { ...env, __aiMock: mock };
+  // Copy into a plain object so request-scoped fields never mutate the shared bindings object.
+  env = Object.assign({}, env, { __request: request }, mock ? { __aiMock: mock } : {});
   const p = provider(env);
   if (!p) return fail(503, 'AI verification is not configured on this deployment');
   const quota = await getAiQuotaStatus(env);
@@ -112,7 +114,9 @@ ${item.type === 'chibi' ? '- This is a Chibi-Pet tooltip. Rarity may be shown on
     const updated = await env.DB.prepare('SELECT * FROM items WHERE id = ?').bind(row.id).first();
     return json({ ok: true, verified, mismatches, summary, item: toItem(updated) });
   } catch (e) {
-    console.error('Reverify error', String((e && e.message) || e));
+    console.error('Reverify error', redactSecrets((e && e.message) || e, env));
+    if (isAiQuotaExhausted(e)) return aiQuotaPausedResponse(e.status && e.status.paused ? e.status : await getAiQuotaStatus(env));
+    if (isAiBusy(e)) return aiBusyResponse();
     if (p.name === 'workers-ai' && isQuotaError(e)) return aiQuotaPausedResponse(await tripAiQuotaPause(env, (e && e.message) || e));
     return json({ ok: false, verified: false, summary: 'Verification temporarily failed — try again in a moment.' }, 502);
   }

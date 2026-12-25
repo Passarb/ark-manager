@@ -1,19 +1,17 @@
 // POST /api/scan: read an ASA stat screen with a vision model.
-// Provider order: xAI (XAI_API_KEY) > Google Gemini (GEMINI_API_KEY) > Cloudflare Workers AI (AI binding) > manual.
+// Provider order (v20261225-24): xAI (XAI_API_KEY) > Cloudflare Workers AI (AI binding), falling back to Google Gemini
+// (GEMINI_API_KEY) when Workers AI hits its daily cap > manual. See _vision.js.
 import { requireAuth, json, fail, readJson, decodeDataUrl, checkImage, toDataUrl, sha256Hex, newId, now } from './_helpers.js';
 import { cleanData, DSTATS, BP_STATS, TIERS, str, num } from './_items.js';
 import { rarityName, findChibi } from './_chibis.js';
 import { SERVER_PROMPT, normaliseServerInfo } from './_serverinfo.js';
 import { BOSSES, DIFFICULTIES, EXPLORER_NOTE_SETS, cleanChibi, levelCap } from './_progression.js';
 import { tekPanelCrop, TEK_CROP_PROMPT, parseTekLines } from './_tekcrop.js';
-import { getAiQuotaStatus, tripAiQuotaPause, isQuotaError, aiQuotaPausedResponse, localAiMock } from './_ai_quota.js';
+import { getAiQuotaStatus, tripAiQuotaPause, isQuotaError, aiQuotaPausedResponse, aiBusyResponse, localAiMock } from './_ai_quota.js';
+import { provider, isAiQuotaExhausted, isAiBusy, redactSecrets } from './_vision.js';
+export { provider };
 
 const DAILY_LIMIT = 100;
-const XAI_DEFAULT = 'grok-4.7';
-const GEMINI_DEFAULT = 'gemini-3.8-flash';
-// Neither of these needs a one-time licence acceptance on Workers AI.
-const CF_MODELS = ['@cf/meta/llama-4-scout-17b-16e-instruct', '@cf/mistralai/mistral-small-3.1-24b-instruct'];
-
 const PROMPT = `You read screenshots and phone photos of the game ARK: Survival Ascended and extract one creature (dino), one blueprint or one Chibi-Pet.
 Reply with ONLY a JSON object, no prose and no code fence.
 Dino:
@@ -131,77 +129,6 @@ const AUTO_SERVER_NOTE = `\nIt may also be the ARK: Survival Ascended pause menu
 const looksLikeServer = (raw) => raw.type === 'server_info' || raw.is_server_info === true || String(raw.is_server_info).toLowerCase() === 'true'
   || /^\s*ARK\s+Server\s+Name\s*:/i.test(String(raw.server_name || '')) || /_WP\b/i.test(String(raw.map_line || ''));
 
-function extractJson(text) {
-  if (text && typeof text === 'object') return text;
-  const s = String(text || '');
-  const a = s.indexOf('{');
-  const b = s.lastIndexOf('}');
-  if (a < 0 || b <= a) throw new Error('no JSON in model reply');
-  return JSON.parse(s.slice(a, b + 1));
-}
-
-async function post(url, headers, body) {
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...headers },
-    body: JSON.stringify(body),
-    signal: AbortSignal.timeout(60000),
-  });
-  if (!res.ok) throw new Error(`HTTP ${res.status}: ${(await res.text()).slice(0, 300)}`);
-  return res.json();
-}
-
-const visionMessages = (prompt, dataUrl, detail) => [{
-  role: 'user',
-  content: [
-    { type: 'text', text: prompt },
-    { type: 'image_url', image_url: detail ? { url: dataUrl, detail } : { url: dataUrl } },
-  ],
-}];
-
-async function viaXai(env, prompt, dataUrl) {
-  const model = env.XAI_VISION_MODEL || XAI_DEFAULT;
-  const r = await post('https://api.x.ai/v1/chat/completions', { Authorization: `Bearer ${env.XAI_API_KEY}` }, {
-    model, messages: visionMessages(prompt, dataUrl, 'high'), response_format: { type: 'json_object' },
-  });
-  return { model, data: extractJson(r.choices?.[0]?.message?.content) };
-}
-
-async function viaGemini(env, prompt, dataUrl) {
-  const model = env.GEMINI_VISION_MODEL || GEMINI_DEFAULT;
-  const comma = dataUrl.indexOf(',');
-  const r = await post(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, { 'x-goog-api-key': env.GEMINI_API_KEY }, {
-    contents: [{ parts: [{ text: prompt }, { inline_data: { mime_type: dataUrl.slice(5, dataUrl.indexOf(';')), data: dataUrl.slice(comma + 1) } }] }],
-    generationConfig: { responseMimeType: 'application/json' },
-  });
-  return { model, data: extractJson(r.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('')) };
-}
-
-async function viaWorkersAI(env, prompt, dataUrl) {
-  const mock = env.__aiMock;
-  if (mock === 'quota') { const e = new Error('4006: AiError: you have used up your daily free allocation of 10,000 neurons. Please upgrade to Cloudflare Workers Paid plan if you would like to continue usage.'); e.code = 4006; throw e; }
-  if (mock === 'ok') return { model: 'mock', data: { type: 'dino', species: 'Rex', nickname: '', level: 150, sex: 'F', capture_source: 'inventory', final_stats: { hp: 1200, stamina: 420, oxygen: 150, food: 3000, weight: 500, melee: 312.4 }, stat_points: null, low_confidence: [], warnings: [] } };
-  const models = env.CF_VISION_MODEL ? [env.CF_VISION_MODEL] : CF_MODELS;
-  let last;
-  for (const model of models) {
-    try {
-      const r = await env.AI.run(model, { messages: visionMessages(prompt, dataUrl), max_tokens: 1500, temperature: 0 });
-      return { model, data: extractJson(r?.choices?.[0]?.message?.content ?? r?.response) };
-    } catch (e) {
-      console.error('Workers AI scan failed', model, String((e && e.message) || e));
-      last = e;
-    }
-  }
-  throw last;
-}
-
-export function provider(env) {
-  if (env.XAI_API_KEY) return { name: 'xai', label: 'xAI Grok', run: viaXai };
-  if (env.GEMINI_API_KEY) return { name: 'gemini', label: 'Google Gemini', run: viaGemini };
-  if (env.AI) return { name: 'workers-ai', label: 'Cloudflare Workers AI', run: viaWorkersAI };
-  return null;
-}
-
 // Turns a model reply into the app's draft shape plus the fields the user should double-check.
 function normaliseChibi(raw) {
   const data = cleanData('chibi', { ...raw, quantity: 1, event_source: '', notes: '' });
@@ -258,7 +185,8 @@ export async function onRequestPost({ request, env }) {
   const { user, response } = await requireAuth(request, env);
   if (response) return response;
   const mock = localAiMock(env, request);
-  if (mock) env = { ...env, __aiMock: mock };
+  // Copy into a plain object so request-scoped fields never mutate the shared bindings object.
+  env = Object.assign({}, env, { __request: request }, mock ? { __aiMock: mock } : {});
   const img = await readImage(request);
   if (img.error) return fail(400, img.error);
 
@@ -286,7 +214,9 @@ export async function onRequestPost({ request, env }) {
   try {
     out = await p.run(env, prompt, toDataUrl(img.bytes, img.contentType));
   } catch (e) {
-    console.error('scan failed', p.name, String((e && e.message) || e));
+    console.error('scan failed', p.name, redactSecrets((e && e.message) || e, env));
+    if (isAiQuotaExhausted(e)) return aiQuotaPausedResponse(e.status && e.status.paused ? e.status : await getAiQuotaStatus(env));
+    if (isAiBusy(e)) return aiBusyResponse();
     if (p.name === 'workers-ai' && isQuotaError(e)) return aiQuotaPausedResponse(await tripAiQuotaPause(env, (e && e.message) || e));
     return manual(`${p.label} could not read that picture — try a sharper shot or enter the stats by hand.`, { configured: true, provider: p.name });
   }
@@ -294,7 +224,7 @@ export async function onRequestPost({ request, env }) {
   const dataUrl = toDataUrl(img.bytes, img.contentType);
   const serverReply = async (server) => {
     await env.DB.prepare('UPDATE scans SET result_json = ? WHERE id = ?').bind(JSON.stringify({ type: 'server_info', ...server }), scanId).run();
-    return json({ ok: true, mode: 'ai', configured: true, provider: p.name, provider_label: p.label, model: out.model, scan_id: scanId,
+    return json({ ok: true, mode: 'ai', configured: true, provider: p.name, provider_label: p.label, ai_provider: out.ai_provider || p.name, model: out.model, scan_id: scanId,
       item_type: 'server_info', draft: server, low_confidence: [], warnings: [] });
   };
   // Auto-detect: a pause-menu / Server Info reply is a server scan, even if the model left out is_server_info.
@@ -311,7 +241,7 @@ export async function onRequestPost({ request, env }) {
     const server = normaliseServerInfo(raw);
     if (!server) return manual('No Server Info panel was recognised. Open the pause menu in game and capture the panel showing "ARK Server Name".', { configured: true, provider: p.name });
     await env.DB.prepare('UPDATE scans SET result_json = ? WHERE id = ?').bind(JSON.stringify({ type: 'server_info', ...server }), scanId).run();
-    return json({ ok: true, mode: 'ai', configured: true, provider: p.name, provider_label: p.label, model: out.model, scan_id: scanId,
+    return json({ ok: true, mode: 'ai', configured: true, provider: p.name, provider_label: p.label, ai_provider: out.ai_provider || p.name, model: out.model, scan_id: scanId,
       item_type: 'server_info', draft: server, low_confidence: [], warnings: [] });
   }
   const isImplant = hint === 'implant' || (hint !== 'dino' && hint !== 'blueprint' && hint !== 'chibi' && (raw.type === 'implant' || (raw.type !== 'dino' && raw.type !== 'blueprint' && raw.type !== 'chibi' && (raw.survivor_name || raw.bosses))));
@@ -324,7 +254,7 @@ export async function onRequestPost({ request, env }) {
       return manual(hint === 'implant' ? 'No Survivor Implant was recognised — try a sharper shot or enter progress by hand.' : NOT_RECOGNISED, { configured: true, provider: p.name });
     }
     await env.DB.prepare('UPDATE scans SET result_json = ? WHERE id = ?').bind(JSON.stringify(imp.draft), scanId).run();
-    return json({ ok: true, mode: 'ai', configured: true, provider: p.name, provider_label: p.label, model: out.model, scan_id: scanId,
+    return json({ ok: true, mode: 'ai', configured: true, provider: p.name, provider_label: p.label, ai_provider: out.ai_provider || p.name, model: out.model, scan_id: scanId,
       item_type: 'implant', draft: imp.draft, low_confidence: imp.low_confidence, warnings: imp.warnings });
   }
   const r = normalise(raw, hint);
@@ -373,7 +303,7 @@ export async function onRequestPost({ request, env }) {
     return manual(!hint ? NOT_RECOGNISED : 'No Ark stat screen was recognised — try a sharper shot or enter the stats by hand.', { configured: true, provider: p.name });
   }
   await env.DB.prepare('UPDATE scans SET result_json = ? WHERE id = ?').bind(JSON.stringify({ type: r.type, ...r.data }), scanId).run();
-  return json({ ok: true, mode: 'ai', configured: true, provider: p.name, provider_label: p.label, model: out.model, scan_id: scanId,
+  return json({ ok: true, mode: 'ai', configured: true, provider: p.name, provider_label: p.label, ai_provider: out.ai_provider || p.name, model: out.model, scan_id: scanId,
     item_type: r.type, draft: r.data, low_confidence: r.low_confidence, warnings: r.warnings });
 }
 
