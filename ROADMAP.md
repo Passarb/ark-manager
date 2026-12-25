@@ -32,7 +32,11 @@ Release notes for every version are in [`site/changelog.json`](site/changelog.js
 4. **OneDrive cloud screenshot sync** (Microsoft Graph OAuth, `Files.Read`) and an **Android PWA Share Target** so screenshots can be shared straight into Ark Manager.
 5. **Steam account linking** (Steam OpenID) for a one-click DinoExports path and a verified Steam profile badge, plus an optional **Windows desktop tray watcher** for `DinoExports` and `Captures`.
 
+## UI & Polish (Planned)
+
+6. **Compact Tribe-style row layout for Servers.** Replace the tall 2-column Server grid cards with sleek full-width horizontal rows matching **My Tribes** (star, server name, badges, verify status, and tribe on the left; compact action buttons on the right) to cut down scrolling.
+
 ## Discord Expansion (Post-Beta)
 
-6. **Discord slash commands** (`/whois`, `/roster`) and auto-updated pinned server roster embeds, with an optional Gateway bot later.
-7. **"Add to your Discord"** for external tribe and cluster servers, using scoped multi-guild commands kept separate from the main Ark Manager Discord.
+7. **Discord slash commands** (`/whois`, `/roster`) and auto-updated pinned server roster embeds, with an optional Gateway bot later.
+8. **"Add to your Discord"** for external tribe and cluster servers, using scoped multi-guild commands kept separate from the main Ark Manager Discord.
