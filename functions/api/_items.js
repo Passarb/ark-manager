@@ -91,6 +91,100 @@ function statPoints(v) {
   }
   return Object.keys(out).length ? out : null;
 }
+// Crafting materials (v20261225-16). Blueprints store crafting_costs as { "Hide": 65094, ... }.
+// crafting_materials is the same list as ordered rows [{ material, amount }], and crafting_cost is a
+// readable summary ("Hide x65,094, Fiber x45,949"). All three are kept in sync from one source.
+const amountOf = (v) => {
+  if (typeof v === 'number') return Number.isFinite(v) ? Math.min(10000000, Math.max(0, Math.round(v * 10) / 10)) : 0;
+  const t = String(v ?? '').replace(/[^\d.,]/g, '').replace(/,/g, '');
+  const n = Number(t);
+  return t && Number.isFinite(n) ? Math.min(10000000, Math.max(0, Math.round(n * 10) / 10)) : 0;
+};
+const materialName = (v) => str(v, 60).replace(/^[\s:x×\-–—=]+|[\s:×\-–—=]+$/gi, '').replace(/\s+/g, ' ').trim();
+const NUM = '\\d[\\d,]*(?:\\.\\d+)?';
+// One entry such as "Hide x4200", "4200 Hide", "Hide: 4,200", "Hide 4200", "x12 Polymer".
+function parseCostEntry(part) {
+  const t = String(part || '').replace(/\u00a0/g, ' ').trim();
+  if (!t) return null;
+  let m;
+  if ((m = t.match(new RegExp('^(' + NUM + ')\\s*[x×*]?\\s*(.+)$', 'i'))) && /[a-z]/i.test(m[2]) && materialName(m[2])) return { material: materialName(m[2]), amount: amountOf(m[1]) };
+  if ((m = t.match(new RegExp('^(.+?)\\s*[:\\-–—=]?\\s*(?:[x×*]\\s*)?(' + NUM + ')\\s*(?:x|pcs?)?\\.?$', 'i'))) && /[a-z]/i.test(m[1]) && materialName(m[1])) return { material: materialName(m[1]), amount: amountOf(m[2]) };
+  return null;
+}
+// Legacy free text: comma / semicolon / newline / pipe / bullet separated lists.
+export function parseCraftingText(text) {
+  const rows = [];
+  const chunks = String(text || '').split(/[\n\r;|•]+|,(?!\d{3}(?!\d))/);
+  for (const chunk of chunks) {
+    const c = chunk.trim();
+    if (!c) continue;
+    const one = parseCostEntry(c);
+    // A "name" holding digits or an x-quantity means several materials share one chunk.
+    if (one && !/\d|\s[x×]\s*\d/i.test(one.material)) { rows.push(one); continue; }
+    // Space-separated run like "Hide x4200 Fiber x2100" or "4200 Hide 2100 Fiber".
+    const re = new RegExp('(' + NUM + ')\\s*[x×*]?\\s*([A-Za-z][A-Za-z\\s\\-\'()]*?)(?=\\s+' + NUM + '|$)|([A-Za-z][A-Za-z\\s\\-\'()]*?)\\s*[:\\-]?\\s*(?:[x×*]\\s*)?(' + NUM + ')(?=\\s|$|\\s+[A-Za-z])', 'g');
+    let m;
+    while ((m = re.exec(c))) {
+      const name = materialName(m[2] ?? m[3]);
+      if (name) rows.push({ material: name, amount: amountOf(m[1] ?? m[4]) });
+    }
+  }
+  return rows;
+}
+function rowsFromAny(v) {
+  if (v == null) return null;
+  if (typeof v === 'string' || typeof v === 'number') return parseCraftingText(String(v));
+  if (Array.isArray(v)) {
+    const rows = [];
+    for (const e of v.slice(0, 60)) {
+      if (typeof e === 'string') { rows.push(...parseCraftingText(e)); continue; }
+      if (Array.isArray(e)) { const name = materialName(e[0]); if (name) rows.push({ material: name, amount: amountOf(e[1]) }); continue; }
+      if (e && typeof e === 'object') {
+        const name = materialName(e.material ?? e.name ?? e.resource ?? e.item);
+        if (name) rows.push({ material: name, amount: amountOf(e.amount ?? e.quantity ?? e.qty ?? e.count ?? 0) });
+      }
+    }
+    return rows;
+  }
+  if (typeof v === 'object') {
+    return Object.entries(v).slice(0, 60).map(([k, n]) => ({ material: materialName(k), amount: amountOf(n) })).filter((r) => r.material);
+  }
+  return null;
+}
+const hasValue = (v) => v !== undefined && v !== null && !(typeof v === 'string' && !v.trim()) && !(Array.isArray(v) && !v.length) && !(typeof v === 'object' && !Array.isArray(v) && !Object.keys(v).length);
+// Picks the source: an explicit crafting_materials list wins, then crafting_costs, then legacy text fields.
+export function craftingRows(s) {
+  let rows = null;
+  if (Array.isArray(s.crafting_materials) && s.crafting_materials.length) rows = rowsFromAny(s.crafting_materials);
+  if ((!rows || !rows.length) && hasValue(s.crafting_costs)) rows = rowsFromAny(s.crafting_costs);
+  if ((!rows || !rows.length) && Array.isArray(s.materials)) rows = rowsFromAny(s.materials);
+  if (!rows || !rows.length) for (const k of ['crafting_cost', 'crafting_costs_text', 'crafting_materials_text']) {
+    if (typeof s[k] === 'string' && s[k].trim()) { rows = parseCraftingText(s[k]); if (rows.length) break; }
+  }
+  if (!rows && Array.isArray(s.crafting_materials)) rows = [];
+  if (!rows) return [];
+  // Merge repeats of the same material (case-insensitive), keeping the first spelling and position.
+  const out = [];
+  for (const r of rows) {
+    if (!r.material || r.material === '__proto__') continue;
+    const hit = out.find((o) => o.material.toLowerCase() === r.material.toLowerCase());
+    if (hit) hit.amount = Math.min(10000000, Math.round((hit.amount + r.amount) * 10) / 10);
+    else out.push({ material: r.material, amount: r.amount });
+  }
+  return out.slice(0, 30);
+}
+const fmtAmount = (n) => Number(n).toLocaleString('en-US', { maximumFractionDigits: 1 });
+export const craftingSummary = (rows) => rows.map((r) => r.material + ' x' + fmtAmount(r.amount)).join(', ');
+function blueprintCosts(s) {
+  const rows = craftingRows(s);
+  const obj = {};
+  for (const r of rows) obj[r.material] = r.amount;
+  return {
+    crafting_costs: rows.length ? obj : null,
+    crafting_materials: rows,
+    crafting_cost: rows.length ? craftingSummary(rows) : '',
+  };
+}
 function costs(v) {
   if (!v || typeof v !== 'object') return null;
   const out = {};
@@ -147,7 +241,7 @@ export function cleanData(type, src) {
     category,
     quality_tier: pick(s.quality_tier, TIERS, 'Primitive'),
     stats: Object.fromEntries(BP_STATS[category].map((k) => [k, num(stats[k])])),
-    crafting_costs: costs(s.crafting_costs),
+    ...blueprintCosts(s),
     clipped_tooltip: !!s.clipped_tooltip,
     notes: str(s.notes, 1000),
   };

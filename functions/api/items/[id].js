@@ -35,7 +35,15 @@ export async function onRequestPatch({ request, env, params }) {
 
   const type = row.item_type;
   const before = cleanData(type, parseData(row));
-  const merged = cleanData(type, { ...before, ...b });
+  const src = { ...before, ...b };
+  // Crafting costs: a body that sends only the legacy crafting_costs object (or a text list) replaces the
+  // stored rows, so the derived crafting_materials from `before` must not win over it.
+  if (type === 'blueprint') {
+    const sent = (k) => Object.prototype.hasOwnProperty.call(b, k);
+    if (!sent('crafting_materials') && (sent('crafting_costs') || sent('crafting_cost') || sent('crafting_costs_text'))) delete src.crafting_materials;
+    if (sent('crafting_materials') && !sent('crafting_costs')) { delete src.crafting_costs; delete src.crafting_cost; }
+  }
+  const merged = cleanData(type, src);
   if (type === 'dino' && !merged.species) return fail(400, 'Species is required');
   if (type === 'blueprint' && !merged.item_name) return fail(400, 'Item name is required');
 

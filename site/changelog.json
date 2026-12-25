@@ -1,6 +1,18 @@
 {
   "releases": [
     {
+      "version": "20261225-16",
+      "date": "December 25, 2026",
+      "title": "Blueprint crafting-cost breakdown, per-material sorting & Best Value",
+      "highlights": [
+        "Blueprint crafting costs are now broken out per material. Older blueprints saved as a cost list are split into individual materials automatically and keep their Verified badge.",
+        "Blueprint cards in the Vault and Showcase show compact material chips with the material count and total, and Blueprint Details shows a Material / Qty table with a Total materials row.",
+        "Scan review and the Blueprint add/edit form use a per-material row editor: add, edit or remove each material and quantity, or paste a cost list and split it into rows.",
+        "The Blueprints view in My Vault can sort by Lowest total cost, Best Armor, Best Damage, Best Durability, Best Value, or the lowest cost of any material used by the blueprints shown.",
+        "When two or more blueprints of the same item have crafting costs, the one with the best stat per material cost gets a ⭐ Best Value badge with a tooltip explaining why."
+      ]
+    },
+    {
       "version": "20261225-15",
       "date": "December 25, 2026",
       "title": "Notice when AI scanning hits the daily limit",

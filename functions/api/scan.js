@@ -23,7 +23,7 @@ Dino:
 Blueprint:
 {"type":"blueprint","item_name":"","category":"armor|saddle|weapon|tool","quality_tier":"${TIERS.join('|')}",
 "stats":{"armor":0,"durability":0,"damage":0,"hypo_insulation":0,"hyper_insulation":0},
-"crafting_costs":{"Resource name":0},"clipped_tooltip":false,"low_confidence":[],"warnings":[]}
+"crafting_materials":[{"material":"Resource name","amount":0}],"clipped_tooltip":false,"low_confidence":[],"warnings":[]}
 Chibi-Pet (the small cosmetic pet item, named like "Chibi-Rex"):
 {"type":"chibi","chibi_name":"","rarity":"Common|Uncommon|Rare|Very Rare|Legendary","level":1,"xp":null,"colors":"","low_confidence":[],"warnings":[]}
 Rules:
@@ -37,6 +37,7 @@ Rules:
 - For a Tek Binoculars card, also fill "tek_stat_lines": copy the text of each stat row of the right-hand card EXACTLY as printed, top to bottom, one string per row, starting with the Health row (plus icon) and ending with the torpor row (down arrow), for example ["480.1 / 480.1 (7 | 0 | 0)","494.0 / 494.0 (9 | 0 | 0)","0 / 1,422.5",...]. Include rows without parentheses. Do not skip or merge rows. For other screens use [].
 - The name before " - Lvl" on the creature card is the creature's name: put it in nickname unless it is just the species name. The tribe under "Tamed" and the player line at the top-left of the screen ("<player> - Lvl <n> (Tribe: ...)") are not the nickname.
 - quality_tier comes from the item name or its colour. clipped_tooltip is true if the cost list is cut off.
+- crafting_materials lists every crafting resource shown on the blueprint, top to bottom, one entry per resource: material is the resource name exactly as printed (e.g. "Hide", "Metal Ingot", "Cementing Paste") and amount is its required quantity as a plain number without commas. Use [] if no crafting list is visible.
 - low_confidence lists the keys you had to guess or could not read: "species","level","item_name","quality_tier", or "stat:<key>" (for example "stat:melee").
 - For a Chibi-Pet: level is 1 to 6. xp is the current experience number only if shown, else null. rarity is the written label or the tooltip/icon colour (green Common, blue Uncommon, purple Rare, yellow Very Rare, pink Legendary), else "". colors only if visible. low_confidence keys are "chibi_name","rarity","level","xp".
 - Never invent a value. Use 0 or "" when it is not visible, and list it in low_confidence.

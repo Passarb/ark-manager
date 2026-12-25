@@ -40,7 +40,7 @@ const aiOff = () => aiPaused() ? ' disabled aria-disabled="true" title="AI scann
 
 /* ---------------- Discord auth ---------------- */
 let authUser = null;
-const APP_VERSION = '20261225-15';
+const APP_VERSION = '20261225-16';
 const DISCORD_INVITE_URL = 'https://discord.gg/AykRTQhrcF';
 const AUTH_ERRORS = {
   not_allowed: "This Discord account isn't on the beta allowlist. Public sign-ups are currently closed.",
@@ -499,6 +499,145 @@ const typePill = (i) => i.type === 'chibi' ? '<span class="pill neutral">Chibi-P
   : `<span class="pill neutral">Blueprint · ${esc(CATS[i.category])}</span>`;
 const accentFor = (i) => i.type === 'chibi' ? `var(--r-${rarityKey(i.rarity)})` : i.type === 'blueprint' ? `var(--t-${tierKey(i.quality_tier)})` : i.server_mode.endsWith('_pvp') ? 'var(--red)' : 'var(--green)';
 
+
+/* ---------------- blueprint crafting materials (v20261225-16) ---------------- */
+// Mirrors functions/api/_items.js: turns legacy cost text into [{ material, amount }] rows.
+const matAmount = (v) => { const t = String(v ?? '').replace(/[^\d.,]/g, '').replace(/,/g, ''); const n = Number(t); return t && Number.isFinite(n) ? Math.min(10000000, Math.max(0, Math.round(n * 10) / 10)) : 0; };
+const matName = (v) => String(v ?? '').trim().slice(0, 60).replace(/^[\s:x×\-–—=]+|[\s:×\-–—=]+$/gi, '').replace(/\s+/g, ' ').trim();
+const MAT_NUM = '\\d[\\d,]*(?:\\.\\d+)?';
+function parseCostEntry(part) {
+  const t = String(part || '').replace(/\u00a0/g, ' ').trim(); if (!t) return null;
+  let m;
+  if ((m = t.match(new RegExp('^(' + MAT_NUM + ')\\s*[x×*]?\\s*(.+)$', 'i'))) && /[a-z]/i.test(m[2]) && matName(m[2])) return { material: matName(m[2]), amount: matAmount(m[1]) };
+  if ((m = t.match(new RegExp('^(.+?)\\s*[:\\-–—=]?\\s*(?:[x×*]\\s*)?(' + MAT_NUM + ')\\s*(?:x|pcs?)?\\.?$', 'i'))) && /[a-z]/i.test(m[1]) && matName(m[1])) return { material: matName(m[1]), amount: matAmount(m[2]) };
+  return null;
+}
+function parseCraftingText(text) {
+  const rows = [];
+  for (const chunk of String(text || '').split(/[\n\r;|•]+|,(?!\d{3}(?!\d))/)) {
+    const c = chunk.trim(); if (!c) continue;
+    const one = parseCostEntry(c);
+    if (one && !/\d|\s[x×]\s*\d/i.test(one.material)) { rows.push(one); continue; }
+    const re = new RegExp('(' + MAT_NUM + ')\\s*[x×*]?\\s*([A-Za-z][A-Za-z\\s\\-\'()]*?)(?=\\s+' + MAT_NUM + '|$)|([A-Za-z][A-Za-z\\s\\-\'()]*?)\\s*[:\\-]?\\s*(?:[x×*]\\s*)?(' + MAT_NUM + ')(?=\\s|$|\\s+[A-Za-z])', 'g');
+    let m; while ((m = re.exec(c))) { const name = matName(m[2] ?? m[3]); if (name) rows.push({ material: name, amount: matAmount(m[1] ?? m[4]) }); }
+  }
+  return rows;
+}
+function mergeMatRows(rows) {
+  const out = [];
+  for (const r of rows) {
+    if (!r || !r.material) continue;
+    const hit = out.find(o => o.material.toLowerCase() === r.material.toLowerCase());
+    if (hit) hit.amount = Math.round((hit.amount + r.amount) * 10) / 10; else out.push({ material: r.material, amount: r.amount });
+  }
+  return out;
+}
+// Rows for any blueprint-shaped object: structured rows, the stored cost object, or legacy text.
+function bpMaterials(b) {
+  if (!b) return [];
+  if (Array.isArray(b.crafting_materials) && b.crafting_materials.length) {
+    return mergeMatRows(b.crafting_materials.flatMap(e => typeof e === 'string' ? parseCraftingText(e) : e && typeof e === 'object' ? [{ material: matName(e.material ?? e.name), amount: matAmount(e.amount ?? e.quantity ?? e.qty) }] : []));
+  }
+  const c = b.crafting_costs;
+  if (c && typeof c === 'object' && !Array.isArray(c) && Object.keys(c).length) return mergeMatRows(Object.entries(c).map(([k, v]) => ({ material: matName(k), amount: matAmount(v) })));
+  if (typeof c === 'string') return mergeMatRows(parseCraftingText(c));
+  if (typeof b.crafting_cost === 'string') return mergeMatRows(parseCraftingText(b.crafting_cost));
+  return [];
+}
+const bpTotalCost = (b) => bpMaterials(b).reduce((s, r) => s + r.amount, 0);
+const bpMaterialCost = (b, name) => { const hit = bpMaterials(b).find(r => r.material.toLowerCase() === String(name).toLowerCase()); return hit ? hit.amount : null; };
+const shortMat = (m) => m.replace(/\s+Ingot$/i, '');
+
+function matChipsHtml(i) {
+  if (i.type !== 'blueprint') return '';
+  const rows = bpMaterials(i); if (!rows.length) return '';
+  const shown = rows.slice(0, 4), more = rows.length - shown.length;
+  const total = rows.reduce((s, r) => s + r.amount, 0);
+  return `<div class="mat-chips" data-mat-chips title="${esc(rows.map(r => r.material + ' ' + fmtNum(r.amount)).join(' · '))}"><span class="mat-chips-label">Crafting</span>${shown.map(r => `<span class="mat-chip"><span>${esc(shortMat(r.material))}</span> <b>${fmtNum(r.amount)}</b></span>`).join('')}${more > 0 ? `<span class="mat-chip more">+${more} more</span>` : ''}<span class="mat-chip total">${rows.length} material${rows.length === 1 ? '' : 's'} · ${fmtNum(total)} total</span></div>`;
+}
+function costTableHtml(i) {
+  const rows = bpMaterials(i); if (!rows.length) return '';
+  const total = rows.reduce((s, r) => s + r.amount, 0);
+  return `<table class="cost-table" data-cost-table><thead><tr><th scope="col">Material</th><th scope="col" class="num">Qty</th></tr></thead><tbody>${rows.map(r => `<tr><td>${esc(r.material)}</td><td class="num">${fmtNum(r.amount)}</td></tr>`).join('')}</tbody><tfoot><tr><td>Total materials <span class="faint">(${rows.length})</span></td><td class="num">${fmtNum(total)}</td></tr></tfoot></table>`;
+}
+
+// Editor rows live on the draft as mat_rows (strings while typing); saved as crafting_materials.
+function draftMatRows(d) {
+  if (!Array.isArray(d.mat_rows)) d.mat_rows = bpMaterials(d).map(r => ({ material: r.material, amount: String(r.amount) }));
+  return d.mat_rows;
+}
+const draftMaterials = (d) => mergeMatRows(draftMatRows(d).map(r => ({ material: matName(r.material), amount: matAmount(r.amount) })));
+function matEditorHtml(d) {
+  const rows = draftMatRows(d);
+  const total = rows.reduce((s, r) => s + matAmount(r.amount), 0);
+  return `<div class="mat-editor" data-mat-editor>
+    <div class="mat-edit-head"><span>Material</span><span>Qty</span><span></span></div>
+    ${rows.length ? rows.map((r, n) => `<div class="mat-edit-row" data-mat-row="${n}">
+      <input type="text" maxlength="60" value="${esc(r.material)}" data-mat-name="${n}" placeholder="e.g. Hide" aria-label="Material ${n + 1} name" list="mat-names">
+      <input type="number" min="0" step="any" inputmode="decimal" value="${esc(r.amount)}" data-mat-qty="${n}" placeholder="0" aria-label="Material ${n + 1} quantity">
+      <button type="button" class="btn sm ghost mat-remove" data-action="mat-remove" data-idx="${n}" title="Remove ${esc(r.material || 'material')}" aria-label="Remove material ${n + 1}">✕</button>
+    </div>`).join('') : '<div class="small muted" style="padding:4px 0">No crafting materials yet.</div>'}
+    <datalist id="mat-names">${['Hide','Fiber','Wood','Stone','Thatch','Flint','Metal Ingot','Polymer','Cementing Paste','Crystal','Chitin','Keratin','Silica Pearls','Black Pearl','Oil','Obsidian','Electronics','Element','Pelt','Silk','Organic Polymer','Metal','Paste'].map(m => `<option value="${m}">`).join('')}</datalist>
+    <div class="row mat-edit-foot"><button type="button" class="btn sm" data-action="mat-add">+ Add material</button><span class="spacer"></span><span class="small muted" data-mat-total>${rows.length} material${rows.length === 1 ? '' : 's'} · ${fmtNum(total)} total</span></div>
+    <details class="mat-paste"><summary class="small">Paste a cost list instead</summary>
+      <textarea rows="2" data-mat-paste placeholder="e.g. Hide x4200, Fiber x2100, Metal Ingot x850 — or one per line"></textarea>
+      <button type="button" class="btn sm" data-action="mat-parse">Split into rows</button></details>
+  </div>`;
+}
+function refreshMatTotal() {
+  const el = $('[data-mat-total]'); if (!el || !scan.draft) return;
+  const rows = draftMatRows(scan.draft);
+  el.textContent = rows.length + ' material' + (rows.length === 1 ? '' : 's') + ' · ' + fmtNum(rows.reduce((s, r) => s + matAmount(r.amount), 0)) + ' total';
+}
+
+/* Best Value: primary stat per unit of total material cost, compared within the same item name. */
+const bpNameKey = (i) => String(i.item_name || '').trim().toLowerCase();
+function bpPrimaryStat(i) {
+  const st = i.stats || {};
+  const order = i.category === 'weapon' || i.category === 'tool' ? [['damage', 'Damage'], ['durability', 'Durability'], ['armor', 'Armor']] : [['armor', 'Armor'], ['damage', 'Damage'], ['durability', 'Durability']];
+  for (const [k, label] of order) if (Number(st[k]) > 0) return { key: k, label, value: Number(st[k]) };
+  return null;
+}
+function bpValueScore(i) {
+  if (i.type !== 'blueprint') return null;
+  const total = bpTotalCost(i), p = bpPrimaryStat(i);
+  return total > 0 && p ? { score: p.value / total, ...p, total } : null;
+}
+// Map of item id -> tooltip for winners. Needs 2+ blueprints with the same name, each with costs and a primary stat.
+function bestValueWinners(list) {
+  const groups = new Map();
+  for (const i of list) if (i.type === 'blueprint') { const k = bpNameKey(i); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(i); }
+  const winners = new Map();
+  for (const group of groups.values()) {
+    if (group.length < 2) continue;
+    const scored = group.map(i => [i, bpValueScore(i)]).filter(x => x[1]);
+    if (scored.length < 2) continue;
+    const best = Math.max(...scored.map(x => x[1].score));
+    for (const [i, s] of scored) if (Math.abs(s.score - best) < 1e-12) {
+      const name = String(i.item_name).trim();
+      winners.set(i.id, `Best ${s.label} per material cost among ${scored.length} ${name} blueprints (${fmtNum(s.value)}${s.key === 'damage' ? '%' : ''} ${s.label} for ${fmtNum(s.total)} total materials)`);
+    }
+  }
+  return winners;
+}
+let vaultBestValue = new Map();
+const bestValuePill = (i) => vaultBestValue.has(i.id) ? `<span class="pill best-value" data-best-value title="${esc(vaultBestValue.get(i.id))}">⭐ Best Value</span>` : '';
+
+const BP_SORTS = [['', 'Newest first'], ['oldest', 'Oldest first'], ['name', 'Name A–Z'], ['cost_asc', 'Lowest total cost'], ['armor', 'Best Armor'], ['damage', 'Best Damage'], ['durability', 'Best Durability'], ['value', 'Best Value'], ['material', 'Lowest cost of…']];
+function sortBlueprints(list, f) {
+  const stat = (i, k) => Number((i.stats || {})[k]) || 0;
+  const byStat = (k) => (a, b) => stat(b, k) - stat(a, k);
+  const missingLast = (val, dir) => (a, b) => { const x = val(a), y = val(b); if (x == null && y == null) return 0; if (x == null) return 1; if (y == null) return -1; return dir * (x - y); };
+  const s = f.bpSort;
+  if (s === 'oldest') return list.slice().reverse();
+  if (s === 'name') return list.slice().sort((a, b) => String(a.item_name || a.species || a.chibi_name).localeCompare(String(b.item_name || b.species || b.chibi_name)));
+  if (s === 'cost_asc') return list.slice().sort(missingLast(i => bpTotalCost(i) || null, 1));
+  if (s === 'armor' || s === 'damage' || s === 'durability') return list.slice().sort(byStat(s));
+  if (s === 'value') return list.slice().sort(missingLast(i => { const v = bpValueScore(i); return v ? v.score : null; }, -1));
+  if (s === 'material' && f.bpMaterial) return list.slice().sort(missingLast(i => i.type === 'blueprint' ? bpMaterialCost(i, f.bpMaterial) : null, 1));
+  return list;
+}
+
 /* ---------------- stat rendering ---------------- */
 function dinoStatsHtml(d, highlight) {
   const s = d.final_stats || {}; const pts = d.stat_points || {};
@@ -529,10 +668,11 @@ function itemCard(i) {
   const dead = i.type === 'dino' && !!i.deceased;
   return `<article class="item${dead ? ' deceased' : ''}" style="--accent:${accentFor(i)}">
     <div class="item-body" data-action="detail" data-id="${esc(i.id)}">
-      <div class="item-top">${deceasedPill(i)}${leadPill(i)}${modePill(i.server_mode)}${clusterPill(i)}${verPill(i.verification)}${visPills(i)}${samplePill(i)}</div>
+      <div class="item-top">${deceasedPill(i)}${leadPill(i)}${modePill(i.server_mode)}${clusterPill(i)}${verPill(i.verification)}${visPills(i)}${samplePill(i)}${bestValuePill(i)}</div>
       ${headHtml(i)}
       <div class="meta">${i.server_name ? `<span>🖥️ <b>${esc(i.server_name)}</b></span>` : ''}<span>🗺️ <b>${esc(i.map)}</b></span><span>${esc(i.owner_handle)}${i.tribe_name ? ' · ' + esc(i.tribe_name) : ''}</span></div>
       ${bodyStats(i)}
+      ${matChipsHtml(i)}
       ${i.notes ? `<div class="item-note">📝 ${esc(i.notes)}</div>` : ''}
     </div>
     <div class="item-actions">
@@ -566,10 +706,10 @@ function shareCard(i) {
   const serverLine = i.show_server_publicly && i.server_name ? ` · 🖥️ ${esc(i.server_name)}` : ' · 🖥️ <span class="faint">server hidden</span>';
   return `<article class="share" style="--accent:${accentFor(i)}">
     <div class="share-in">
-      <div class="row"><div class="row">${deceasedPill(i)}${leadPill(i)}${modePill(i.server_mode)}${clusterPill(i)}${verPill(i.verification)}${typePill(i)}${samplePill(i)}</div><span class="spacer"></span>${i.rank ? `<span class="pill rank">#${esc(i.rank.position)} ${esc(MODES[i.rank.mode])} · ${esc(statLabel(i.type, i.rank.stat))}</span>` : ''}</div>
+      <div class="row"><div class="row">${deceasedPill(i)}${leadPill(i)}${modePill(i.server_mode)}${clusterPill(i)}${verPill(i.verification)}${typePill(i)}${samplePill(i)}${bestValuePill(i)}</div><span class="spacer"></span>${i.rank ? `<span class="pill rank">#${esc(i.rank.position)} ${esc(MODES[i.rank.mode])} · ${esc(statLabel(i.type, i.rank.stat))}</span>` : ''}</div>
       ${headHtml(i)}
       <div class="share-cols">
-        <div><div class="section-title">${statsTitle(i)}${i.type === 'dino' && i.stat_points ? ' &amp; Wild / Mutated Points' : ''}</div>${bodyStats(i)}</div>
+        <div><div class="section-title">${statsTitle(i)}${i.type === 'dino' && i.stat_points ? ' &amp; Wild / Mutated Points' : ''}</div>${bodyStats(i)}${matChipsHtml(i)}</div>
         <div>${i.type === 'blueprint' && i.crafting_costs ? `<div class="section-title">Crafting Costs${i.clipped_tooltip ? ' · Clipped tooltip' : ''}</div><div class="panel" style="padding:8px 10px">${costRows(i.crafting_costs)}</div>` : ''}
           <div class="section-title">Proof</div>${proofThumb(i)}</div>
       </div>
@@ -632,7 +772,7 @@ async function processJoin() {
 /* ---------------- filters ---------------- */
 const checkFilters = { q:'', status:'all', rarity:'', event:'' };
 let chibiView = 'mine'; // 'mine' | 'checklist', shown when the Chibis filter is on
-const vaultFilters = { q:'', rarity:'', type:'all', server:'', map:'', mode:'', cluster:'', tier:'', vis:'', hideDeceased:false };
+const vaultFilters = { bpSort:'', bpMaterial:'', q:'', rarity:'', type:'all', server:'', map:'', mode:'', cluster:'', tier:'', vis:'', hideDeceased:false };
 const showcaseFilters = { q:'', type:'all', mode:'', cluster:'', map:'' };
 function opt(v, label, cur) { return `<option value="${esc(v)}" ${String(cur) === String(v) ? 'selected' : ''}>${esc(label)}</option>`; }
 const knownServers = () => data.servers;
@@ -725,6 +865,11 @@ function renderVault() {
     (!f.tier || i.quality_tier === f.tier) && (!f.rarity || i.rarity === f.rarity) && (!f.vis || (f.vis === 'public' ? i.visibility === 'public' : itemScope(i) === f.vis)) &&
     (!q || [itemTitle(i), i.nickname, i.notes, i.server_name, i.cluster_name, i.map, i.owner_handle, (i.traits || []).join(' '), i.quality_tier, i.rarity, i.event_source, i.colors].join(' ').toLowerCase().includes(q)));
   list.sort((a, b) => Number(!!(a.type === 'dino' && a.deceased)) - Number(!!(b.type === 'dino' && b.deceased)));
+  const bpView = f.type === 'blueprint';
+  const bpMaterialsHere = bpView ? [...new Map(list.filter(i => i.type === 'blueprint').flatMap(bpMaterials).map(r => [r.material.toLowerCase(), r.material])).values()].sort((a, b) => a.localeCompare(b)) : [];
+  if (bpView && f.bpMaterial && !bpMaterialsHere.some(m => m.toLowerCase() === f.bpMaterial.toLowerCase())) f.bpMaterial = '';
+  if (bpView) list = sortBlueprints(list, f);
+  vaultBestValue = bestValueWinners(list);
   const clusters = !f.mode || f.mode === 'unofficial' ? clusterNames([base]) : [];
   const counts = vaultCounts(base);
   const empty = scope === 'tribe' && !base.length ? `<div class="empty">Nothing is shared with your tribe here yet.</div>`
@@ -750,6 +895,8 @@ function renderVault() {
     ${clusters.length ? `<select data-filter="cluster" data-scope-filter="vault">${opt('','All clusters',f.cluster)}${clusters.map(c => opt(c, 'Cluster: ' + c, f.cluster)).join('')}</select>` : ''}
     ${chibiMode ? `<select data-filter="rarity" data-scope-filter="vault">${opt('','Any rarity',f.rarity)}${CHIBI_RARITIES.map(x => opt(x, x, f.rarity)).join('')}</select>` : `<select data-filter="tier" data-scope-filter="vault">${opt('','Any quality tier',f.tier)}${TIERS.map(x => opt(x, x, f.tier)).join('')}</select>`}
     <select data-filter="vis" data-scope-filter="vault">${opt('','Any access',f.vis)}${opt('tribe','Tribe',f.vis)}${opt('private','Private',f.vis)}${opt('public','Public',f.vis)}</select>
+    ${bpView ? `<select data-bp-sort aria-label="Sort blueprints">${BP_SORTS.map(([k, l]) => opt(k, k ? 'Sort: ' + l : l, f.bpSort)).join('')}</select>` : ''}
+    ${bpView && f.bpSort === 'material' ? `<select data-bp-material aria-label="Material to sort by">${opt('', bpMaterialsHere.length ? 'Pick a material' : 'No materials recorded', f.bpMaterial)}${bpMaterialsHere.map(m => opt(m, 'Lowest cost of ' + m, f.bpMaterial)).join('')}</select>` : ''}
     ${scopeDeceased ? `<button type="button" class="btn sm ${f.hideDeceased ? 'primary' : 'ghost'}" data-action="toggle-hide-deceased">${f.hideDeceased ? `👁️ Show Deceased (${scopeDeceased})` : `💀 Hide Deceased (${scopeDeceased})`}</button>` : ''}
   </div>
   <div class="legend">${chibiMode ? CHIBI_RARITIES.map(x => `<span style="color:var(--r-${rarityKey(x)})">${x}</span>`).join('') : TIERS.map(x => `<span style="color:var(--t-${tierKey(x)})">${x}</span>`).join('')}</div>
@@ -1376,8 +1523,7 @@ async function updateExisting(id) {
     : d.type === 'dino' ? { ...pick(['species', 'level', 'sex', 'imprint_pct', 'capture_source', 'final_stats']), ...filled(['nickname', 'stat_points', 'traits']) }
     : pick(['item_name', 'category', 'quality_tier', 'stats', 'clipped_tooltip']);
   if (d.type === 'blueprint') {
-    const costs = typeof d.crafting_costs_text === 'string' ? parseCosts(d.crafting_costs_text) : d.crafting_costs;
-    if (costs) body.crafting_costs = costs;
+    body.crafting_materials = draftMaterials(d);
   }
   if (d.notes && !item.notes) body.notes = d.notes;
   body.action = 'edit';
@@ -1453,7 +1599,7 @@ function confirmCard() {
     </div>
     <div class="section-title">Crafting costs (optional)</div>
     <div class="grid-form">
-      <label class="f full">One per line, e.g. “Hide: 18420”<textarea rows="3" data-draft="crafting_costs_text">${esc(d.crafting_costs_text ?? Object.entries(d.crafting_costs || {}).map(([k, v]) => `${k}: ${v}`).join('\n'))}</textarea></label>
+      <div class="f full">${matEditorHtml(d)}</div>
       <label class="check full"><input type="checkbox" data-draft="clipped_tooltip" ${d.clipped_tooltip ? 'checked' : ''}> Clipped tooltip (cost list was cut off in the screenshot)</label>
     </div>`;
   }
@@ -1617,7 +1763,7 @@ async function saveDraft() {
     : d.type === 'dino'
     ? Object.fromEntries(['species','nickname','level','sex','imprint_pct','capture_source','final_stats','stat_points','traits','deceased','notes'].map(k => [k, d[k]]))
     : { item_name:d.item_name, category:d.category, quality_tier:d.quality_tier, stats:d.stats, clipped_tooltip:d.clipped_tooltip, notes: d.notes || '',
-        crafting_costs: typeof d.crafting_costs_text === 'string' ? parseCosts(d.crafting_costs_text) : d.crafting_costs };
+        crafting_materials: draftMaterials(d) };
   Object.assign(body, { server_name:d.server_name, map:d.map, server_mode:d.server_mode, cluster_name: isUnofficial(d.server_mode) ? d.cluster_name || '' : '' });
   if (current.editing) body.action = 'edit';
   if (!current.editing || isMine(current.editing)) {
@@ -1946,7 +2092,7 @@ function closeModal() { $('#modal-root').innerHTML = ''; document.body.style.ove
 function detailModal(id) {
   const i = findItem(id); if (!i) return;
   openModal(typeName(i) + ' Details', `
-    <div class="row">${deceasedPill(i)}${leadPill(i)}${modePill(i.server_mode)}${clusterPill(i)}${verPill(i.verification)}${visPills(i)}${typePill(i)}${samplePill(i)}</div>
+    <div class="row">${deceasedPill(i)}${leadPill(i)}${modePill(i.server_mode)}${clusterPill(i)}${verPill(i.verification)}${visPills(i)}${typePill(i)}${samplePill(i)}${bestValuePill(i)}</div>
     ${i.env_changed && i.server_mode.startsWith('official_') ? '<div class="note" style="margin-top:10px">⚠️ <span>Not ranked: the environment was changed after this entry was added.</span></div>' : ''}
     <div style="margin-top:10px">${headHtml(i)}</div>
     <dl class="kv" style="margin-top:12px">
@@ -1957,7 +2103,7 @@ function detailModal(id) {
       <dt>Tribe</dt><dd>${esc(i.tribe_name || '—')}</dd>
     </dl>
     <div class="section-title">${statsTitle(i)}</div>${bodyStats(i)}
-    ${i.type === 'blueprint' && i.crafting_costs ? `<div class="section-title">Crafting costs${i.clipped_tooltip ? ' · clipped tooltip' : ''}</div>${costRows(i.crafting_costs)}` : ''}
+    ${i.type === 'blueprint' && bpMaterials(i).length ? `<div class="section-title">Crafting costs${i.clipped_tooltip ? ' · clipped tooltip' : ''}</div>${costTableHtml(i)}` : ''}
     ${i.notes ? `<div class="section-title">Personal notes</div><div class="item-note full">${esc(i.notes)}</div>` : ''}
     ${isMine(i) ? `<label class="check" style="margin-top:12px"><input type="checkbox" data-show-server="${esc(i.id)}" ${i.show_server_publicly ? 'checked' : ''}> Show server name publicly</label>` : ''}
     <div class="section-title">Proof photo</div>
@@ -2006,6 +2152,7 @@ function render() {
   if (!authUser) return;
   parseHash();
   const views = { vault: renderVault, scan: renderScan, characters: renderCharacters, showcase: renderShowcase, leaderboards: renderLeaderboards, servers: renderServers, account: renderAccount };
+  vaultBestValue = new Map(); // ⭐ Best Value is computed per Vault view only
   $('#app').innerHTML = data.loaded.has(route.view) || (route.view === 'scan' && scan.draft) ? views[route.view]() : '<div class="empty">Loading…</div>';
   renderChrome();
   updateWatchBadge();
@@ -2044,6 +2191,16 @@ function setDraftField(path, value) {
 const filtersFor = (scope) => scope === 'vault' ? vaultFilters : scope === 'check' ? checkFilters : showcaseFilters;
 
 const actions = {
+  'mat-add': () => { const d = scan.draft; if (!d) return; const rows = draftMatRows(d); rows.push({ material: '', amount: '' }); render(); const el = $(`[data-mat-name="${rows.length - 1}"]`);; if (el) el.focus(); },
+  'mat-remove': (el) => { const d = scan.draft; if (!d) return; draftMatRows(d).splice(Number(el.dataset.idx), 1); render(); },
+  'mat-parse': () => {
+    const d = scan.draft; if (!d) return;
+    const ta = $('[data-mat-paste]'); const parsed = mergeMatRows(parseCraftingText(ta ? ta.value : ''));
+    if (!parsed.length) { toast('No materials found in that text'); return; }
+    const rows = draftMatRows(d).filter(r => matName(r.material));
+    for (const p of parsed) { const hit = rows.find(r => matName(r.material).toLowerCase() === p.material.toLowerCase()); if (hit) hit.amount = String(p.amount); else rows.push({ material: p.material, amount: String(p.amount) }); }
+    d.mat_rows = rows; render(); toast(`Added ${parsed.length} material${parsed.length === 1 ? '' : 's'}`);
+  },
   'watch-pick': () => pickWatchFolder(),
   'watch-change': () => pickWatchFolder(),
   'watch-resume': () => resumeWatchFolder(),
@@ -2118,7 +2275,7 @@ const actions = {
   'delete': (el, id) => { if (confirm('Delete this item and its photo?')) run(async () => { await api('/api/items/' + id, { method:'DELETE' }); closeModal(); toast('Deleted'); await refresh(); }); },
   'share': (el, id) => { const i = findItem(id); if (i) copyText(shareText(i), 'Share card text + link copied'); },
   'scope': (el) => { prefs.vaultScope = el.dataset.scope; savePrefs(); render(); },
-  'clear-filters': () => { Object.assign(vaultFilters, { q:'', rarity:'', type:'all', server:'', map:'', mode:'', cluster:'', tier:'', vis:'', hideDeceased:false }); render(); },
+  'clear-filters': () => { Object.assign(vaultFilters, { bpSort:'', bpMaterial:'', q:'', rarity:'', type:'all', server:'', map:'', mode:'', cluster:'', tier:'', vis:'', hideDeceased:false }); render(); },
   'toggle-hide-deceased': () => { vaultFilters.hideDeceased = !vaultFilters.hideDeceased; render(); },
   'camera': () => { implantTarget = null; $('#file-camera').click(); },
   'upload': () => { implantTarget = null; $('#file-upload').click(); },
@@ -2324,6 +2481,12 @@ document.addEventListener('input', (e) => {
     return;
   }
   if (t.dataset.draft && scan.draft && ((t.tagName === 'INPUT' && t.type !== 'checkbox') || t.tagName === 'TEXTAREA')) { setDraftField(t.dataset.draft, t.value); updateDupes(); }
+  if (scan.draft && (t.dataset.matName !== undefined || t.dataset.matQty !== undefined)) {
+    const rows = draftMatRows(scan.draft);
+    const n = Number(t.dataset.matName ?? t.dataset.matQty);
+    if (rows[n]) { if (t.dataset.matName !== undefined) rows[n].material = t.value; else rows[n].amount = t.value; }
+    refreshMatTotal();
+  }
 });
 
 document.addEventListener('change', (e) => {
@@ -2336,6 +2499,8 @@ document.addEventListener('change', (e) => {
     return;
   }
   if (t.dataset.vaultServer !== undefined) { prefs.vaultServer = t.value; savePrefs(); render(); return; }
+  if (t.dataset.bpSort !== undefined) { vaultFilters.bpSort = t.value; render(); return; }
+  if (t.dataset.bpMaterial !== undefined) { vaultFilters.bpMaterial = t.value; render(); return; }
   if (t.dataset.filter && t.tagName === 'SELECT') { const f = filtersFor(t.dataset.scopeFilter); f[t.dataset.filter] = t.value; if (t.dataset.filter === 'mode') f.cluster = ''; render(); return; }
   if (t.id === 'fav-mode') {
     const m = t.value;
