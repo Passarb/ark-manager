@@ -773,3 +773,9 @@ select[data-bp-sort],select[data-bp-material]{min-width:0;max-width:100%}
 .watch-sub{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .watch-src{display:inline-block;max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 6px;border-radius:999px;border:1px solid rgba(34,211,238,.4);color:#a5f3fc;font-size:10.5px;font-weight:700;line-height:16px}
 @media (max-width:520px){.watch-folder{grid-template-columns:minmax(0,1fr) auto}.watch-folder-ark{grid-column:1}.watch-folder-actions{grid-column:2;grid-row:2;justify-content:flex-end}.watch-src{max-width:120px}}
+
+/* v20261225-23: DinoExports Rescan */
+.watch-folder-rescan{white-space:nowrap}
+.watch-folder-rescan-status{grid-column:1/-1;margin:2px 0 0;color:#a5f3fc;overflow-wrap:anywhere}
+.watch-folder.dino-exports .watch-folder-actions{grid-column:3}
+@media (max-width:520px){.watch-folder.dino-exports .watch-folder-actions{grid-column:1/-1;grid-row:2;justify-content:flex-end;flex-wrap:wrap}}

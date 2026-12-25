@@ -40,7 +40,7 @@ const aiOff = () => aiPaused() ? ' disabled aria-disabled="true" title="AI scann
 
 /* ---------------- Discord auth ---------------- */
 let authUser = null;
-const APP_VERSION = '20261225-22';
+const APP_VERSION = '20261225-23';
 const DISCORD_INVITE_URL = 'https://discord.gg/AykRTQhrcF';
 const AUTH_ERRORS = {
   not_allowed: "This Discord account isn't on the beta allowlist. Public sign-ups are currently closed.",
@@ -1035,12 +1035,12 @@ const HELP = {
     '<b>Chibis:</b> hover the Chibi so its name, level and XP bar show. It goes to your Vault and is ticked off your 162-Chibi Collection Checklist.',
     '<b>Duplicates:</b> the Scan tab warns when a screenshot or matching stats are already in your vault, or your tribe vault on that server. Skip it, update the saved entry, or keep both.',
     '<b>Server Info:</b> press <kbd>Esc</kbd> and capture the full box, including <i>ARK Server Name</i>, PvE/PvP and the map line.',
-    '<b>Watch Folder (PC):</b> in desktop Brave, Edge or Chrome, click <b>Watch Folder</b> on the Scan tab and pick your Xbox Game Bar Captures, Steam screenshots or Windows Screenshots folder. Use <b>+ Add folder</b> to watch several folders at the same time, for example Xbox Game Bar <b>Captures</b> and Steam <b>DinoExports</b>. Files already there are ignored; each new one lands in the shared <b>New Captures Queue</b> (tagged with the folder it came from) for a 1-click Scan, or turn on <b>Auto-scan new images</b>. Each folder has its own <b>ARK filenames only</b> switch to skip captures from other games (Xbox Game Bar puts "ARK" in the name); Dino Export .ini files are always picked up. Each folder can be paused, resumed or removed on its own, and <b>Stop all</b> / <b>Resume all</b> handle every folder at once. Folders are remembered, so next time it is one click on <b>Resume all</b>.',
+    '<b>Watch Folder (PC):</b> in desktop Brave, Edge or Chrome, click <b>Watch Folder</b> on the Scan tab and pick your Xbox Game Bar Captures, Steam screenshots or Windows Screenshots folder. Use <b>+ Add folder</b> to watch several folders at the same time, for example Xbox Game Bar <b>Captures</b> and Steam <b>DinoExports</b>. Files already there are ignored; each new one lands in the shared <b>New Captures Queue</b> (tagged with the folder it came from) for a 1-click Scan, or turn on <b>Auto-scan new images</b>. Each screenshot folder has its own <b>ARK filenames only</b> switch to skip captures from other games (Xbox Game Bar puts "ARK" in the name); Dino Export .ini files are always picked up. A <b>DinoExports</b> folder shows <b>🔄 Rescan</b> instead: it checks the .ini exports already in the folder, skips any dino (by its Dino ID) already in your Vault or queue, and queues the rest. Adding a DinoExports folder runs the same check once automatically. Each folder can be paused, resumed or removed on its own, and <b>Stop all</b> / <b>Resume all</b> handle every folder at once. Folders are remembered, so next time it is one click on <b>Resume all</b>.',
   ])) + helpCard('Steam PC: Dino Export (.ini), no AI scan needed', helpList([
     'In game, open your tamed dino’s radial menu and choose <b>Export</b>. The file lands in <code>ShooterGame\\Saved\\DinoExports</code> inside your ARK install.',
     'Drop the <code>.ini</code> on the Scan tab or click <b>Import Dino .ini</b>. It is read on your device, so it works even while AI screenshot scanning is paused.',
     'Already scanned that dino from a photo? Choose <b>Update existing</b> and it carries both checkmarks: <b>✓✓ Photo + Export</b>.',
-    'Watch Folder picks up new exports too, and you can add <code>DinoExports</code> with <b>+ Add folder</b> alongside your screenshots folder. Chrome, Edge and Brave will not open folders under <code>Program Files</code>, so if Steam is installed there, upload or drag the file instead (or use a Steam library outside Program Files).',
+    'Watch Folder picks up new exports too, and you can add <code>DinoExports</code> with <b>+ Add folder</b> alongside your screenshots folder. Exports already in <code>DinoExports</code> are picked up when you add it, and <b>🔄 Rescan</b> checks again anytime; dinos already in your Vault are skipped automatically. Chrome, Edge and Brave will not open folders under <code>Program Files</code>, so if Steam is installed there, upload or drag the file instead (or use a Steam library outside Program Files).',
     'An empty (0 KB) export is a known ASA bug: export the dino again.',
   ])) + helpCard('Tip: paste instead of saving files', '<p class="small" style="margin:6px 0 0">On Windows, press <kbd>Win</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd> to snip the tooltip, then <kbd>Ctrl</kbd>+<kbd>V</kbd> on the Scan tab. Check the result before saving.</p>'),
   discord: () => helpCard('Private server channels', helpList([
@@ -1157,7 +1157,7 @@ function makeFolder({ id, name, handle, arkOnly, enabled }) {
     id: id || newFolderId(), name: name || (handle && handle.name) || 'folder', handle,
     arkOnly: !!arkOnly, enabled: enabled !== false,
     active: false, starting: false, needsPermission: false, error: '',
-    seen: new Set(), pending: new Map(), empty: new Map(),
+    seen: new Set(), pending: new Map(), empty: new Map(), emptyQueued: new Set(),
   };
 }
 
@@ -1196,7 +1196,7 @@ async function listWatchImages(handle, prefix = '') {
 
 async function snapshotFolder(f) {
   const files = await listWatchImages(f.handle);
-  f.seen = new Set(files.map(x => watchSig(x.name, x.file)));
+  f.seen = new Set(files.filter(x => !(x.ini && x.file.size === 0)).map(x => watchSig(x.name, x.file)));
   f.pending = new Map();
 }
 
@@ -1253,10 +1253,20 @@ async function pollFolder(f) {
       if (f.seen.has(sig)) { f.pending.delete(x.name); continue; }
       // Skip empty or still-being-written files: accept only once size and time match on the next tick.
       // An export that stays empty is reported so the player knows to export again.
+      // A 0-byte .ini is still being written by ASA (or hit the ASA empty-export bug): never mark it
+      // seen and never queue it, so the next poll retries it once file.size > 0.
       if (x.ini && x.file.size === 0) {
         const ticks = (f.empty.get(sig) || 0) + 1;
         f.empty.set(sig, ticks);
-        if (ticks < WATCH_EMPTY_TICKS) continue;
+        // Still empty after ~10 s: the ASA empty-export bug. Tell the player once, but keep it
+        // out of seen so a late write (or a re-export) is still picked up.
+        if (ticks >= WATCH_EMPTY_TICKS && f.active && !f.emptyQueued.has(sig)) {
+          f.emptyQueued.add(sig);
+          watch.queue.push({ id: 'wq_' + (++watch.seq), name: x.name, ini: true, file: x.file, url: '', lastModified: x.file.lastModified, detectedAt: Date.now(), folderId: f.id, folderName: f.name });
+          refreshWatchUi();
+          maybeAutoScanQueue();
+        }
+        continue;
       } else if (!(x.file.size > 0) || f.pending.get(x.name) !== sig) { f.pending.set(x.name, sig); continue; }
       f.pending.delete(x.name);
       f.seen.add(sig);
@@ -1289,7 +1299,7 @@ async function pollWatchFolders() {
   if (watch.polling) return;
   watch.polling = true;
   try {
-    for (const f of [...watch.folders]) if (f.active) await pollFolder(f);
+    for (const f of [...watch.folders]) if (f.active && !f.rescanning) await pollFolder(f);
   } finally { watch.polling = false; }
 }
 
@@ -1345,6 +1355,98 @@ function maybeAutoScanQueue() {
 // Called after a scan finishes or a draft is saved/cleared so a waiting capture can auto-scan.
 function watchAfterScanChange() { setTimeout(maybeAutoScanQueue, 0); }
 
+
+/* ---- v20261225-23: DinoExports Rescan with DinoID dedupe (read locally, zero AI cost) ---- */
+const isDinoExportFolder = (f) => /dinoexport/i.test(String((f && f.name) || ''));
+const dinoIdKey = (d) => (d && d.dino_id_1 && d.dino_id_2 ? String(d.dino_id_1) + ':' + String(d.dino_id_2) : '');
+const rescanPlural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
+
+async function parseIniKey(file) {
+  try {
+    if (!file || !(file.size > 0) || file.size > 500000) return { ok: false, key: '' };
+    const res = ArkDinoExport.parse(await file.arrayBuffer());
+    return res && res.ok ? { ok: true, key: dinoIdKey(res.data) } : { ok: false, key: '' };
+  } catch { return { ok: false, key: '' }; }
+}
+
+// DinoIDs already known: the user's own Vault dinos (including deceased), queued .ini exports,
+// and the export currently open in the Scan editor.
+async function knownDinoKeys() {
+  try { await loadSolo(); } catch (e) { console.warn(e); }
+  const vault = new Set(), queued = new Set();
+  for (const i of data.mine || []) if (i && i.type === 'dino') { const k = dinoIdKey(i); if (k) vault.add(k); }
+  for (const d of [scan.exportData, scan.draft && scan.draft.type === 'dino' ? scan.draft : null]) { const k = dinoIdKey(d); if (k) queued.add(k); }
+  for (const q of watch.queue) {
+    if (!q.ini) continue;
+    if (q.dinoKey === undefined) q.dinoKey = (await parseIniKey(q.file)).key;
+    if (q.dinoKey) queued.add(q.dinoKey);
+  }
+  return { vault, queued };
+}
+
+function rescanSummary(name, r) {
+  if (!r.total) return 'No .ini exports found in ' + name;
+  const parts = [];
+  if (r.vaultSkipped) parts.push(r.vaultSkipped + ' already in Vault skipped');
+  if (r.queueSkipped) parts.push(r.queueSkipped + ' already queued skipped');
+  if (r.unreadable) parts.push(rescanPlural(r.unreadable, 'unreadable file') + ' skipped');
+  if (r.empty) parts.push(rescanPlural(r.empty, 'empty file') + ' skipped');
+  const tail = parts.length ? ' (' + parts.join(', ') + ')' : '';
+  if (r.queued) return 'Queued ' + r.queued + ' new export' + (r.queued === 1 ? '' : 's') + tail;
+  const readable = r.total - r.empty - r.unreadable;
+  if (readable > 0 && r.vaultSkipped === readable) return 'All ' + readable + ' export' + (readable === 1 ? ' is' : 's are') + ' already in your Vault';
+  if (readable > 0 && r.vaultSkipped + r.queueSkipped === readable) return 'All ' + readable + ' export' + (readable === 1 ? ' is' : 's are') + ' already in your Vault or queue';
+  return 'No new exports queued' + tail;
+}
+
+async function rescanDinoFolder(id, { initial = false } = {}) {
+  const f = watch.folders.find(x => x.id === id);
+  if (!f || f.rescanning) return;
+  if (!initial) {
+    const perm = await folderPermission(f, true);
+    if (perm !== 'granted') {
+      f.needsPermission = true; f.active = false;
+      f.error = 'Access to ' + f.name + ' was not allowed. Click Re-authorize and choose Allow.';
+      syncWatchTimer(); refreshWatchUi();
+      return;
+    }
+    f.needsPermission = false;
+  } else if (f.needsPermission) return;
+  f.rescanning = true;
+  f.rescanStatus = 'Rescanning ' + f.name + '…';
+  refreshWatchUi();
+  const r = { total: 0, queued: 0, vaultSkipped: 0, queueSkipped: 0, unreadable: 0, empty: 0 };
+  try {
+    const files = (await listWatchImages(f.handle)).filter(x => x.ini);
+    r.total = files.length;
+    const known = await knownDinoKeys();
+    files.sort((a, b) => a.file.lastModified - b.file.lastModified);
+    for (const x of files) {
+      if (!(x.file.size > 0)) { r.empty++; continue; } // retried by the next poll once written
+      const sig = watchSig(x.name, x.file);
+      const parsed = await parseIniKey(x.file);
+      if (!parsed.ok) { r.unreadable++; f.seen.add(sig); continue; }
+      const key = parsed.key;
+      const sameFileQueued = watch.queue.some(q => q.ini && q.name === x.name && q.folderId === f.id);
+      if (key && known.vault.has(key)) { r.vaultSkipped++; f.seen.add(sig); continue; }
+      if ((key && known.queued.has(key)) || sameFileQueued) { r.queueSkipped++; f.seen.add(sig); continue; }
+      watch.queue.push({ id: 'wq_' + (++watch.seq), name: x.name, ini: true, file: x.file, url: '', lastModified: x.file.lastModified, detectedAt: Date.now(), folderId: f.id, folderName: f.name, dinoKey: key });
+      if (key) known.queued.add(key);
+      f.seen.add(sig);
+      r.queued++;
+    }
+    f.rescanStatus = rescanSummary(f.name, r);
+  } catch (e) {
+    console.warn(e);
+    f.rescanStatus = 'Could not read ' + f.name + '. Click Re-authorize or Resume and try again.';
+  } finally {
+    f.rescanning = false;
+  }
+  refreshWatchUi();
+  // Exports cost nothing to read: open the first queued one for review, like the poller does.
+  if (r.queued) maybeAutoScanQueue();
+}
+
 function highlightFolder(id) {
   watch.highlightId = id;
   refreshWatchUi();
@@ -1379,7 +1481,8 @@ async function pickWatchFolder() {
   await saveFolderHandle(f.id, handle);
   watch.folders.push(f);
   saveFolderMeta();
-  await beginFolder(f);
+  const ok = await beginFolder(f);
+  if (ok && isDinoExportFolder(f)) await rescanDinoFolder(f.id, { initial: true });
 }
 
 async function resumeFolder(id) {
@@ -1525,12 +1628,17 @@ function folderRowHtml(f) {
   if (st === 'watching' || st === 'starting') btn = '<button class="btn sm" type="button" data-action="watch-folder-pause" data-id="' + id + '" aria-label="Pause watching ' + esc(f.name) + '">⏸ Pause</button>';
   else if (st === 'needs') btn = '<button class="btn sm primary" type="button" data-action="watch-folder-resume" data-id="' + id + '" aria-label="Re-authorize ' + esc(f.name) + '">🔑 Re-authorize</button>';
   else btn = '<button class="btn sm primary" type="button" data-action="watch-folder-resume" data-id="' + id + '" aria-label="Resume watching ' + esc(f.name) + '">▶ Resume</button>';
-  return '<li class="watch-folder' + (watch.highlightId === f.id ? ' highlight' : '') + '" data-folder-id="' + id + '" data-state="' + st + '">' +
+  const dino = isDinoExportFolder(f);
+  const rescanBtn = !dino ? '' : st === 'needs'
+    ? '<button class="btn sm watch-folder-rescan" type="button" disabled aria-disabled="true" title="Re-authorize ' + esc(f.name) + ' first, then Rescan" aria-label="Rescan ' + esc(f.name) + ' (re-authorize first)">🔄 Rescan</button>'
+    : '<button class="btn sm watch-folder-rescan" type="button" data-action="watch-folder-rescan" data-id="' + id + '"' + (f.rescanning || f.starting ? ' disabled' : '') + ' title="Rescan ' + esc(f.name) + ': queue .ini exports that are not already in your Vault or queue (no AI scan used)" aria-label="Rescan ' + esc(f.name) + ' for Dino Exports not already in your Vault">🔄 Rescan</button>';
+  return '<li class="watch-folder' + (dino ? ' dino-exports' : '') + (watch.highlightId === f.id ? ' highlight' : '') + '" data-folder-id="' + id + '" data-state="' + st + '">' +
     '<div class="watch-folder-main"><span class="watch-folder-name" title="' + esc(f.name) + '"><span class="watch-folder-icon" aria-hidden="true">' + icon + '</span> <b>' + esc(f.name) + '</b></span>' +
     '<span class="watch-folder-state ' + st + '">' + label + '</span></div>' +
-    '<label class="watch-opt watch-folder-ark" title="Only queue images whose filename contains &quot;ARK&quot; (great for Xbox Game Bar Captures). Leave off for Steam screenshots, which are named by date. Dino Export .ini files are always picked up."><input type="checkbox" data-watch-opt="arkOnly" data-folder-id="' + id + '"' + (f.arkOnly ? ' checked' : '') + '> <span>ARK filenames only</span></label>' +
-    '<div class="watch-folder-actions">' + btn + '<button class="btn sm ghost watch-folder-remove" type="button" data-action="watch-folder-remove" data-id="' + id + '" aria-label="Remove ' + esc(f.name) + '" title="Remove ' + esc(f.name) + '">×</button></div>' +
+    (dino ? '' : '<label class="watch-opt watch-folder-ark" title="Only queue images whose filename contains &quot;ARK&quot; (great for Xbox Game Bar Captures). Leave off for Steam screenshots, which are named by date. Dino Export .ini files are always picked up."><input type="checkbox" data-watch-opt="arkOnly" data-folder-id="' + id + '"' + (f.arkOnly ? ' checked' : '') + '> <span>ARK filenames only</span></label>') +
+    '<div class="watch-folder-actions">' + rescanBtn + btn + '<button class="btn sm ghost watch-folder-remove" type="button" data-action="watch-folder-remove" data-id="' + id + '" aria-label="Remove ' + esc(f.name) + '" title="Remove ' + esc(f.name) + '">×</button></div>' +
     (f.error ? '<div class="note watch-folder-error">⚠️ <span>' + esc(f.error) + '</span></div>' : '') +
+    (dino && f.rescanStatus ? '<div class="small watch-folder-rescan-status" role="status" data-rescan-status>' + esc(f.rescanStatus) + '</div>' : '') +
   '</li>';
 }
 
@@ -1575,7 +1683,7 @@ function watchFolderHtml() {
     '<div class="watch-opts">' +
       '<label class="watch-opt" title="When off, new screenshots wait in the queue for a 1-click Scan, so nothing uses a scan until you choose. Dino Export .ini files are always read right away, even while AI scans are paused."><input type="checkbox" data-watch-opt="autoScan"' + (watch.autoScan ? ' checked' : '') + (aiPaused() ? ' disabled' : '') + '> <span>Auto-scan new images</span><small>' + (aiPaused() ? 'Paused until the daily AI limit resets at ' + esc(aiResetLabel(aiQuota.resets_at)) + '; captures stay queued' : watch.autoScan ? 'New captures scan automatically when the Scan tab is idle' : 'Off: new captures wait in the queue for 1-click Scan') + '</small></label>' +
     '</div>' +
-    (anyActive ? '<p class="small faint watch-hint">Files already in a folder are ignored when watching starts. Keep this Ark Manager tab or app window open while you play.</p>' : n ? '<p class="small faint watch-hint">Your folders are remembered. Click Resume (or Resume all) to start watching again.</p>' : '') +
+    (anyActive ? '<p class="small faint watch-hint">Files already in a screenshot folder are ignored when watching starts. A <b>DinoExports</b> folder is checked when added, and <b>🔄 Rescan</b> checks it again anytime: .ini exports already in your Vault or queue are skipped, and new ones are queued (no AI scan used). Keep this Ark Manager tab or app window open while you play.</p>' : n ? '<p class="small faint watch-hint">Your folders are remembered. Click Resume (or Resume all) to start watching again.</p>' : '') +
     watchQueueHtml() +
   '</div>';
 }
@@ -2625,6 +2733,7 @@ const actions = {
   'watch-folder-resume': (el, id) => resumeFolder(id),
   'watch-folder-pause': (el, id) => pauseFolderById(id),
   'watch-folder-remove': (el, id) => removeFolderById(id),
+  'watch-folder-rescan': (el, id) => rescanDinoFolder(id),
   'watch-resume-all': () => resumeAllFolders(),
   'watch-resume': () => resumeWatchFolder(),
   'watch-stop': () => stopAllFolders('Stopped watching all folders'),

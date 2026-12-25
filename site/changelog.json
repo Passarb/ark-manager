@@ -1,6 +1,16 @@
 {
   "releases": [
     {
+      "version": "20261225-23",
+      "date": "December 25, 2026",
+      "title": "Rescan DinoExports and skip dinos already in your Vault",
+      "highlights": [
+        "DinoExports folders now show a 🔄 Rescan button instead of ARK filenames only. Rescan reads every .ini export in the folder on your device (no AI scan used, even while AI scanning is paused), skips dinos whose Dino ID is already in your Vault or already queued, and queues the rest.",
+        "Adding a DinoExports folder with + Add folder now checks the exports already in it the same way, so exports made before you started watching are no longer missed.",
+        "A Dino Export .ini that is still empty (0 KB) while the game writes it is retried on the next check instead of being skipped."
+      ]
+    },
+    {
       "version": "20261225-22",
       "date": "December 25, 2026",
       "title": "Automatic Beta Tester role on Discord",
