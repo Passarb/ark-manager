@@ -1,6 +1,17 @@
 {
   "releases": [
     {
+      "version": "20261225-30",
+      "date": "December 25, 2026",
+      "title": "PC Dino Export (Steam & Xbox/Game Pass), compact Server rows, members-only Tribe Manage",
+      "highlights": [
+        "Dino Export .ini files work on PC in both the Steam and the Windows Xbox / Game Pass versions of ASA, so labels and tips that said \"Steam Dino Export\" now say PC Dino Export (Steam & Xbox/Game Pass), or PC Dino Export on compact badges and tooltips. Existing imported dinos are unchanged.",
+        "The Help card for Dino Export (.ini) now lists both default Windows folders: Steam (...\\ARK Survival Ascended\\ShooterGame\\Saved\\DinoExports) and Xbox / Game Pass PC (C:\\XboxGames\\ARK- Survival Ascended\\Content\\ShooterGame\\Saved\\DinoExports, or D:\\XboxGames\\... on another drive).",
+        "The Servers tab now shows each server as a compact full-width row like My Tribes: favorite star, server name, mode, cluster and map, verification, tribe and item counts on the left, with the Discord channel, tribe, Open vault and Remove buttons on the right. On phones the buttons wrap under the server details.",
+        "The expanded Manage panel under My Tribes now focuses on members, roles and invites and ends after Leave tribe. Shared items stay available through Open vault, and the shared count stays in the tribe header."
+      ]
+    },
+    {
       "version": "20261225-29",
       "date": "December 25, 2026",
       "title": "Automatic beta approval notifications on Discord",

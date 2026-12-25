@@ -8,6 +8,7 @@ Release notes for every version are in [`site/changelog.json`](site/changelog.js
 
 | Version | Milestone |
 | --- | --- |
+| `v20261225-30` | **PC Dino Export (Steam & Xbox/Game Pass), compact Server rows & members-only Tribe Manage.** Labels, tips, badges and Help that said "Steam Dino Export" now say **PC Dino Export (Steam & Xbox/Game Pass)** (or **PC Dino Export** on compact badges), since Dino Export `.ini` files work on PC in both the Steam and the Windows Xbox / Game Pass versions of ASA. The Help card lists both default Windows `DinoExports` folders (Steam and `C:\XboxGames\ARK- Survival Ascended\Content\ShooterGame\Saved\DinoExports`). The **Servers** tab now shows each server as a compact full-width horizontal row matching **My Tribes** (star, server name, badges, verify status and tribe on the left; compact action buttons on the right). The expanded **Manage** panel under **My Tribes** now focuses on members, roles and invites and ends after **Leave tribe**; shared items stay available through **Open vault**. |
 | `v20261225-29` | **Beta approval notifications & Discord onboarding.** Approving someone in Admin now grants the **Beta Tester** role right away and sends them a Discord DM from Ark Manager with a link to arkmanager.app. If their DMs are closed, the bot pings them in `#general`. If they aren't in the server, nothing is posted publicly, and Admin shows "Not in Discord (couldn't DM)" with a **Copy invite message** button. The Pending Approval screen shows a Join Discord prompt (hidden if already in the server). Approved users who aren't in the Discord yet see a dismissible **Join Discord** banner in the app. `?invite=CODE` tribe invite links are kept across sign-in and pending approval. |
 | `v20261225-28` | **Windows screenshot-only Watch Folder**, 1920px screenshot resize, **Dino ID** read from inventory screenshots for duplicate detection, and accurate AI provider error labels. |
 | `v20261225-27` | **Per-tribe invite approval mode**: shareable invite links can auto-join or require the tribe Owner's approval. |
@@ -34,7 +35,7 @@ Release notes for every version are in [`site/changelog.json`](site/changelog.js
 6. **Xbox / Microsoft account linking** for a direct verified Xbox Gamertag badge (for players who haven't linked Xbox to Discord), riding on the same Microsoft Entra app as OneDrive sync.
 7. **Android PWA Share Target** so installed Android users can tap **Share → Ark Manager** from the Xbox or OneDrive app to send screenshots straight to Scan.
 8. **Steam account linking** (Steam OpenID) for a direct verified Steam profile badge and a one-click copyable `DinoExports` path helper.
-9. **Optional Windows desktop tray watcher** that auto-discovers and syncs `DinoExports` (`.ini`) and Xbox Game Bar `Captures` in real time.
+9. **Optional Windows desktop tray watcher** that auto-discovers and syncs `DinoExports` (`.ini`) for both **Steam** and **Windows Xbox / Game Pass PC**, plus Xbox Game Bar `Captures`, in real time (for example as a Microsoft Store MSIX app).
 
 ## Servers & UI (Planned)
 
@@ -42,22 +43,20 @@ Release notes for every version are in [`site/changelog.json`](site/changelog.js
     - Live online/offline dot, player count (`42/70`), and in-game day right on every Server row.
     - Automatic **Offline** (4+ min unreachable) and **Back Online** alerts to each server's Discord channel (or external webhook) plus optional alerts for users who `⭐` favorite a server.
     - Live Official event rates banner (such as 2x/3x EVO weekend multipliers) on the Servers tab.
-11. **Compact Tribe-style row layout for Servers.** Replace the tall 2-column Server grid cards with sleek full-width horizontal rows matching **My Tribes** (star, server name, badges, verify status, and tribe on the left; compact action buttons on the right) to cut down scrolling.
-12. **Keep Tribe Manage panel focused on members only.** Remove the inline **Shared with \<Tribe\>** item-card dump from the expanded **My Tribes** card so tribe management stays clean and focused on users, roles, and invites (shared items stay accessible via the **Open vault** button).
 
 ## Discord Expansion (Post-Beta)
 
-14. **Discord slash commands & live server rosters** (serverless Discord HTTP Interactions on Cloudflare Pages — zero always-on server cost):
+10. **Discord slash commands & live server rosters** (serverless Discord HTTP Interactions on Cloudflare Pages — zero always-on server cost):
     - **`/whois <@member | character>`:** Look up a Discord member's verified Ark Manager characters, tribes, active servers, and platform badges (respecting privacy settings).
     - **`/roster [server]`:** List verified players and tribes currently on a server right inside Discord.
     - **Auto-updated pinned server roster embeds:** Keep a single pinned roster embed refreshed inside each verified server channel (such as `#na-pve-dragontopia6575`) whenever players verify or join/leave a tribe.
     - **Optional Gateway bot later:** Only if real-time presence or chat event listeners are ever needed.
-13. **"Add to your Discord"** for external tribe and cluster servers, using scoped multi-guild commands kept separate from the main Ark Manager Discord.
+11. **"Add to your Discord"** for external tribe and cluster servers, using scoped multi-guild commands kept separate from the main Ark Manager Discord.
 
 ## Unofficial Cluster Features (Post-Beta)
 
-15. **Cluster profiles & grouped maps.** Bundle all maps in an unofficial cluster under one profile card (rates, mod list, wipe schedule, and Discord invite) so players can favorite the whole cluster at once instead of adding each map separately.
-16. **Cluster-scoped leaderboards & season archives.** Keep boosted or modded clusters on their own leaderboards separate from Official 1x, and let cluster owners snapshot a **Season Hall of Fame** before a wipe so ended-season Vault dinos automatically archive cleanly.
-17. **Modded creature & custom cap support.** Let cluster owners declare their mod list (Paleo Ark, Additions Ascended, etc.) and custom level/stat caps so AI scans and `.ini` imports recognize modded dinos cleanly.
-18. **Cluster-scoped verified trade board.** Let players list verified (`✓✓`) dinos, eggs, and blueprints strictly within their cluster, backed by Discord `/whois` and `/roster` lookups so buyers and admins can confirm stats before trading.
-19. **Live server status & optional RCON / Nitrado hooks.** Show live player counts, uptime, and restart alerts on the cluster card, with optional RCON / BattleMetrics hooks for cluster owners who want deeper tribe verification or log automation.
+12. **Cluster profiles & grouped maps.** Bundle all maps in an unofficial cluster under one profile card (rates, mod list, wipe schedule, and Discord invite) so players can favorite the whole cluster at once instead of adding each map separately.
+13. **Cluster-scoped leaderboards & season archives.** Keep boosted or modded clusters on their own leaderboards separate from Official 1x, and let cluster owners snapshot a **Season Hall of Fame** before a wipe so ended-season Vault dinos automatically archive cleanly.
+14. **Modded creature & custom cap support.** Let cluster owners declare their mod list (Paleo Ark, Additions Ascended, etc.) and custom level/stat caps so AI scans and `.ini` imports recognize modded dinos cleanly.
+15. **Cluster-scoped verified trade board.** Let players list verified (`✓✓`) dinos, eggs, and blueprints strictly within their cluster, backed by Discord `/whois` and `/roster` lookups so buyers and admins can confirm stats before trading.
+16. **Live server status & optional RCON / Nitrado hooks.** Show live player counts, uptime, and restart alerts on the cluster card, with optional RCON / BattleMetrics hooks for cluster owners who want deeper tribe verification or log automation.

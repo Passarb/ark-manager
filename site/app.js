@@ -33,14 +33,14 @@ function aiQuotaBanner(opts = {}) {
   if (!aiPaused()) return '';
   return '<div class="ai-quota-banner" role="status" data-ai-quota-banner><span class="ai-quota-icon" aria-hidden="true">⏸️</span>' +
     '<div class="ai-quota-text"><b>AI screenshot scanning is temporarily paused</b> — our free daily scan limit was reached and resets at <b>' + esc(aiResetLabel(aiQuota.resets_at)) + '</b>. ' +
-    (opts.note || 'Steam Dino Export (.ini) imports still work, and you can still add or edit items manually.') + '</div>' +
+    (opts.note || 'PC Dino Export (.ini) imports (Steam & Xbox/Game Pass) still work, and you can still add or edit items manually.') + '</div>' +
     (opts.manual === false ? '' : '<button class="btn sm" type="button" data-action="ai-quota-manual">+ Add manually</button>') + '</div>';
 }
 const aiOff = () => aiPaused() ? ' disabled aria-disabled="true" title="AI scanning is paused until the daily limit resets"' : '';
 
 /* ---------------- Discord auth ---------------- */
 let authUser = null;
-const APP_VERSION = '20261225-29';
+const APP_VERSION = '20261225-30';
 const REQUEST_SENT_MSG = 'Request sent — waiting for tribe owner approval';
 const DISCORD_INVITE_URL = 'https://discord.gg/AykRTQhrcF';
 const AUTH_ERRORS = {
@@ -204,7 +204,7 @@ const VERIF = { verified_scan:'Verified Scan', edited_scan:'Edited Scan', manual
 const CAPTURE = { inventory:'Inventory', tek_binoculars:'Tek Binoculars', gene_scanner:'Gene Scanner', cryopod:'Cryopod', dino_export:'Dino Export' };
 /* ---------------- stacked verification (v20261225-17) ---------------- */
 const SOURCE_SHORT = { photo:'Photo', dino_export:'Export' };
-const SOURCE_LONG = { photo:'Photo scan', dino_export:'Steam Dino Export' };
+const SOURCE_LONG = { photo:'Photo scan', dino_export:'PC Dino Export' };
 // Older rows carry no source list: a verified scan was always a photo.
 const sourcesOf = (i) => i.verification !== 'verified_scan' ? [] : (i.verification_sources && i.verification_sources.length ? i.verification_sources : ['photo']);
 const hasSource = (i, s) => sourcesOf(i).includes(s);
@@ -718,7 +718,7 @@ function proofNote(i) {
   return ['Photo attached', 'Stats entered by hand'];
 }
 function proofThumb(i) {
-  if (!i.source_image_url && (hasSource(i, 'dino_export') || (i.prior_sources || []).includes('dino_export'))) return `<div class="proof-thumb"><div class="ph">.ini</div><div><div class="small"><b>Steam Dino Export</b></div><div class="small muted">${hasSource(i, 'dino_export') ? 'Read from the game’s export file' : 'Values edited after import'}</div></div></div>`;
+  if (!i.source_image_url && (hasSource(i, 'dino_export') || (i.prior_sources || []).includes('dino_export'))) return `<div class="proof-thumb"><div class="ph">.ini</div><div><div class="small"><b>PC Dino Export</b></div><div class="small muted">${hasSource(i, 'dino_export') ? 'Read from the game’s export file' : 'Values edited after import'}</div></div></div>`;
   if (!i.source_image_url) return `<div class="proof-thumb"><div class="ph">No scan</div><div><div class="small"><b>Manual entry</b></div><div class="small muted">No photo attached</div></div></div>`;
   const [a, b] = proofNote(i);
   return `<button type="button" class="proof-thumb" data-action="proof-zoom" data-src="${esc(i.source_image_url)}" data-id="${esc(i.id)}"><img src="${esc(i.source_image_url)}" alt="Original scan proof" loading="lazy"><div><div class="small"><b>${a}</b></div><div class="small muted">${b} · 🔍 click to enlarge</div></div></button>`;
@@ -1042,9 +1042,12 @@ const HELP = {
     '<b>Chibis:</b> hover the Chibi so its name, level and XP bar show. It goes to your Vault and is ticked off your 162-Chibi Collection Checklist.',
     '<b>Duplicates:</b> the Scan tab warns when a screenshot or matching stats are already in your vault, or your tribe vault on that server. Skip it, update the saved entry, or keep both.',
     '<b>Server Info:</b> press <kbd>Esc</kbd> and capture the full box, including <i>ARK Server Name</i>, PvE/PvP and the map line.',
-    '<b>Watch Folder (PC):</b> in desktop Brave, Edge or Chrome, click <b>Watch Folder</b> on the Scan tab and pick your Xbox Game Bar Captures, Steam screenshots or Windows Screenshots folder. Use <b>+ Add folder</b> to watch several folders at the same time, for example Xbox Game Bar <b>Captures</b> and Steam <b>DinoExports</b>. Files already there are ignored; each new one lands in the shared <b>New Captures Queue</b> (tagged with the folder it came from) for a 1-click Scan, or turn on <b>Auto-scan new images</b>. Each screenshot folder has its own <b>ARK filenames only</b> switch to skip captures from other games (Xbox Game Bar puts "ARK" in the name); Dino Export .ini files are always picked up. A <b>DinoExports</b> folder shows <b>🔄 Rescan</b> instead: it checks the .ini exports already in the folder, skips any dino (by its Dino ID) already in your Vault or queue, and queues the rest. Adding a DinoExports folder runs the same check once automatically. Each folder can be paused, resumed or removed on its own, and <b>Stop all</b> / <b>Resume all</b> handle every folder at once. Folders are remembered, so next time it is one click on <b>Resume all</b>.',
-  ])) + helpCard('Steam PC: Dino Export (.ini), no AI scan needed', helpList([
-    'In game, open your tamed dino’s radial menu and choose <b>Export</b>. The file lands in <code>ShooterGame\\Saved\\DinoExports</code> inside your ARK install.',
+    '<b>Watch Folder (PC):</b> in desktop Brave, Edge or Chrome, click <b>Watch Folder</b> on the Scan tab and pick your Xbox Game Bar Captures, Steam screenshots or Windows Screenshots folder. Use <b>+ Add folder</b> to watch several folders at the same time, for example Xbox Game Bar <b>Captures</b> and the PC <b>DinoExports</b> folder (Steam or Xbox/Game Pass). Files already there are ignored; each new one lands in the shared <b>New Captures Queue</b> (tagged with the folder it came from) for a 1-click Scan, or turn on <b>Auto-scan new images</b>. Each screenshot folder has its own <b>ARK filenames only</b> switch to skip captures from other games (Xbox Game Bar puts "ARK" in the name); Dino Export .ini files are always picked up. A <b>DinoExports</b> folder shows <b>🔄 Rescan</b> instead: it checks the .ini exports already in the folder, skips any dino (by its Dino ID) already in your Vault or queue, and queues the rest. Adding a DinoExports folder runs the same check once automatically. Each folder can be paused, resumed or removed on its own, and <b>Stop all</b> / <b>Resume all</b> handle every folder at once. Folders are remembered, so next time it is one click on <b>Resume all</b>.',
+  ])) + helpCard('PC Dino Export (Steam & Xbox/Game Pass) (.ini), no AI scan needed', helpList([
+    'In game, open your tamed dino’s radial menu and choose <b>Export</b>. This works on PC in both the Steam and the Xbox / Game Pass versions of ASA. The file lands in <code>ShooterGame\\Saved\\DinoExports</code> inside your ARK install.',
+    '<b>Steam:</b> <code>...\\ARK Survival Ascended\\ShooterGame\\Saved\\DinoExports</code>',
+    '<b>Xbox / Game Pass PC:</b> <code>C:\\XboxGames\\ARK- Survival Ascended\\Content\\ShooterGame\\Saved\\DinoExports</code> (or <code>D:\\XboxGames\\...</code> if installed on another drive)',
+    'On Windows, click <b>Import DinoExports Folder</b> and pick that folder to import every <code>.ini</code> export in it at once.',
     'Drop the <code>.ini</code> on the Scan tab or click <b>Import Dino .ini</b>. It is read on your device, so it works even while AI screenshot scanning is paused.',
     'Already scanned that dino from a photo? Choose <b>Update existing</b> and it carries both checkmarks: <b>✓✓ Photo + Export</b>.',
     'Watch Folder picks up new exports too, and you can add <code>DinoExports</code> with <b>+ Add folder</b> alongside your screenshots folder. Exports already in <code>DinoExports</code> are picked up when you add it, and <b>🔄 Rescan</b> checks again anytime; dinos already in your Vault are skipped automatically. Chrome, Edge and Brave will not open folders under <code>Program Files</code>, so if Steam is installed there, upload or drag the file instead (or use a Steam library outside Program Files).',
@@ -1761,7 +1764,7 @@ function folderRowHtml(f) {
 function watchSummary() {
   const n = watch.folders.length;
   const act = watch.folders.filter(f => f.active);
-  if (!n) return '<span class="watch-status">' + (isWindowsClient() ? 'Watch one or more screenshot folders, like Xbox Game Bar Captures; new captures show up here.' : 'Watch one or more folders, like Xbox Game Bar Captures and Steam DinoExports; new captures and exports show up here.') + '</span>';
+  if (!n) return '<span class="watch-status">' + (isWindowsClient() ? 'Watch one or more screenshot folders, like Xbox Game Bar Captures; new captures show up here.' : 'Watch one or more folders, like Xbox Game Bar Captures and PC DinoExports (Steam or Xbox/Game Pass); new captures and exports show up here.') + '</span>';
   if (watch.folders.some(f => f.starting) && !act.length) return '<span class="watch-status on"><span class="watch-dot" aria-hidden="true"></span>Starting…</span>';
   if (act.length === 1 && n === 1) return '<span class="watch-status on"><span class="watch-dot" aria-hidden="true"></span>Watching <b>' + esc(act[0].name) + '</b></span>';
   if (act.length >= 1) return '<span class="watch-status on"><span class="watch-dot" aria-hidden="true"></span>Watching ' + act.length + ' folder' + (act.length === 1 ? '' : 's') + (act.length < n ? ' <span class="faint">· ' + (n - act.length) + ' not watching</span>' : '') + '</span>';
@@ -1839,12 +1842,12 @@ function renderScan() {
         <div class="section-title" style="margin-top:0">1 · Capture</div>
         <div class="drop" id="dropzone">
           <div class="big">📸</div>
-          <p style="margin:6px 0 12px"><b>${verifying ? 'Snap the in-game Server Info box' : 'Snap the ASA stat screen or pause-menu Server Info'}</b><br><span class="small muted">${verifying ? 'Press Esc in game, then drop, upload or paste (Ctrl+V) the screenshot' : 'or drop or paste (Ctrl+V) a screenshot here. Steam PC: drop a Dino Export .ini too'}</span></p>
+          <p style="margin:6px 0 12px"><b>${verifying ? 'Snap the in-game Server Info box' : 'Snap the ASA stat screen or pause-menu Server Info'}</b><br><span class="small muted">${verifying ? 'Press Esc in game, then drop, upload or paste (Ctrl+V) the screenshot' : 'or drop or paste (Ctrl+V) a screenshot here. PC (Steam & Xbox/Game Pass): drop a Dino Export .ini too'}</span></p>
           <div class="row" style="justify-content:center">
             <button class="btn primary" type="button" data-action="camera">📷 Take Photo</button>
             <button class="btn" type="button" data-action="upload">🖼️ Upload Screenshot</button>
-            ${verifying ? '' : '<button class="btn" type="button" data-action="upload-ini" title="Steam PC: ShooterGame\\Saved\\DinoExports">📄 Import Dino .ini</button>'}
-            ${verifying ? '' : '<button class="btn" type="button" data-action="import-dino-folder" title="Steam PC: pick ShooterGame\\Saved\\DinoExports to import every .ini export in it at once">📁 Import DinoExports Folder</button>'}
+            ${verifying ? '' : '<button class="btn" type="button" data-action="upload-ini" title="PC (Steam & Xbox/Game Pass): ShooterGame\\Saved\\DinoExports">📄 Import Dino .ini</button>'}
+            ${verifying ? '' : '<button class="btn" type="button" data-action="import-dino-folder" title="PC (Steam & Xbox/Game Pass): pick ShooterGame\\Saved\\DinoExports to import every .ini export in it at once">📁 Import DinoExports Folder</button>'}
           </div>
         </div>
         ${scan.image ? `<div class="preview">${proofZoomHtml(scan.image, 'Selected scan preview')}<span class="pill ver-verified_scan tag">Preview · ${esc(scan.imageName || 'image')}</span>${scan.scanning ? '<div class="scanline"></div><div class="scanning">ANALYZING STAT SCREEN…</div>' : ''}</div>` : ''}
@@ -1867,7 +1870,7 @@ function renderScan() {
       <div class="panel">
         <div class="section-title" style="margin-top:0">How verification works</div>
         <div class="row" style="margin-bottom:6px">${verPill({ verification:'verified_scan', verification_sources:['photo'] })}<span class="small muted">saved exactly as the AI read your screenshot</span></div>
-        <div class="row" style="margin-bottom:6px">${verPill({ verification:'verified_scan', verification_sources:['dino_export'] })}<span class="small muted">matches a Steam Dino Export .ini (no AI scan used)</span></div>
+        <div class="row" style="margin-bottom:6px">${verPill({ verification:'verified_scan', verification_sources:['dino_export'] })}<span class="small muted">matches a PC Dino Export .ini (no AI scan used)</span></div>
         <div class="row" style="margin-bottom:6px">${verPill({ verification:'verified_scan', verification_sources:['photo', 'dino_export'] })}<span class="small muted">both proofs for the same dino; ranks ahead of one</span></div>
         <div class="row" style="margin-bottom:6px">${verPill({ verification:'edited_scan' })}<span class="small muted">a verified stat changed by hand</span></div>
         <div class="row" style="margin-bottom:6px">${verPill({ verification:'manual' })}<span class="small muted">typed by hand, with or without a photo (not ranked)</span></div>
@@ -2256,7 +2259,7 @@ function exportFactsHtml(d, review) {
   if (d.mutations_male != null || d.mutations_female != null) rows.push(['Mutations', '♂ ' + esc(d.mutations_male || 0) + ' · ♀ ' + esc(d.mutations_female || 0)]);
   if (d.color_regions && d.color_regions.some(c => c !== null)) rows.push(['Colors', '<span class="color-regions">' + d.color_regions.map((c, n) => c === null ? '' : '<span class="color-region" title="Region ' + n + '">' + (String(c).startsWith('#') ? '<i style="background:' + esc(c) + '"></i>' : '') + '<small>' + n + (String(c).startsWith('#') ? '' : ': ' + esc(c)) + '</small></span>').join('') + '</span>']);
   if (!rows.length && !review) return '';
-  return '<div class="export-facts" data-export-facts><div class="section-title">📄 Steam Dino Export</div>' +
+  return '<div class="export-facts" data-export-facts><div class="section-title">📄 PC Dino Export</div>' +
     (review ? '<p class="small muted">Read on this device, no AI scan used. Check the server below (the file does not say which one).</p>' : '') +
     '<dl class="kv">' + rows.map(r => '<dt>' + r[0] + '</dt><dd>' + r[1] + '</dd>').join('') + '</dl></div>';
 }
@@ -2392,7 +2395,7 @@ function renderLeaderboards() {
     <label class="f">${type === 'dino' ? 'Species' : 'Blueprint item'}<select data-lb="lbSubject">${lb.subjects.map(s => opt(s, s, lb.subject)).join('')}</select></label>
     <label class="f">Stat<select data-lb="lbStat">${lb.stats.map(k => opt(k, statLabel(type, k), lb.stat)).join('')}</select></label>
   </div>
-  <div class="note">⚖️ <span><b>Official servers only.</b> Entries must be public and backed by an AI scan with a proof photo or by a Steam Dino Export. Unofficial, Single Player and manual entries never rank. Re-uploads of the same screenshot, Dino ID or creature count once; more checkmarks win ties.</span></div>
+  <div class="note">⚖️ <span><b>Official servers only.</b> Entries must be public and backed by an AI scan with a proof photo or by a PC Dino Export (Steam & Xbox/Game Pass). Unofficial, Single Player and manual entries never rank. Re-uploads of the same screenshot, Dino ID or creature count once; more checkmarks win ties.</span></div>
   ${lb.rows.length ? `<div style="overflow-x:auto"><table class="lb"><thead><tr><th>Rank</th><th>${esc(statLabel(type, lb.stat))}</th><th>${type === 'dino' ? 'Species' : 'Item'}</th><th class="hide-sm">Player / Tribe</th><th class="hide-sm">Verification</th><th>Proof</th><th></th></tr></thead><tbody>
     ${lb.rows.map((r, n) => `<tr class="${n < 3 ? 'top' + (n + 1) : ''} ${isMine(r) ? 'mine' : ''}">
       <td class="rank">#${n + 1}</td>
@@ -3700,35 +3703,37 @@ function tribeCard(t) {
       (manager && m.role !== 'Owner' && m.user_id !== ME.owner_id ? '<select data-member-role="' + esc(m.user_id) + '" data-tribe="' + esc(t.id) + '" style="width:auto">' + opt('Member','Member',m.role) + opt('Admin','Admin',m.role) + '</select><button class="btn sm danger" type="button" data-action="remove-member" data-id="' + esc(m.user_id) + '" data-tribe="' + esc(t.id) + '">Remove</button>' : '<span class="pill ' + (m.role === 'Owner' ? 'rank' : 'neutral') + '">' + esc(m.role) + '</span>') + '</div>').join('') + '</div>' +
     (t.my_role === 'Owner' ? '<div class="section-title">Tribe name</div><div class="invite"><input type="text" id="tribe-rename-' + esc(t.id) + '" maxlength="40" value="' + esc(t.name) + '"><button class="btn sm" type="button" data-action="tribe-rename" data-tribe="' + esc(t.id) + '">Rename</button></div>' : '') +
     '<hr class="sep"><button class="btn sm danger" type="button" data-action="leave-tribe" data-tribe="' + esc(t.id) + '">Leave tribe</button>' +
-    '<div class="section-title">Shared with ' + esc(t.name) + '</div>' + (shared.length ? '<div class="cards">' + shared.map(itemCard).join('') + '</div>' : '<div class="empty">No shared items yet.</div>') + '</div>';
+    '</div>';
 }
 const tribeServers = (t) => (data.userServers || []).filter(s => s.tribe && s.tribe.id === t.id);
 const plural = (n, word) => n + ' ' + word + (n === 1 ? '' : 's');
 
 function serverTribeHtml(s, ref) {
+  // v20261225-30: compact horizontal Server rows. Returns the tribe summary (left side) and the tribe quick actions (right side) separately.
   const at = ' data-ref="' + esc(ref) + '"';
-  if (s.server_mode === 'single_player') return '<div class="server-tribe"><span class="small muted">Single Player is solo-only.</span></div>';
+  if (s.server_mode === 'single_player') return { info: '<span class="small muted server-tribe">Single Player is solo-only.</span>', actions: '' };
   const t = s.tribe;
-  if (!t) return '<div class="server-tribe"><div class="small"><b>Solo on this server</b></div><div class="row">' +
+  if (!t) return { info: '<span class="small server-tribe"><b>Solo on this server</b></span>', actions:
     '<button class="btn sm" type="button" data-action="st-create"' + at + '>＋ Create Tribe</button>' +
     (fittingTribes(s.server_mode, s.cluster_name).length ? '<button class="btn sm" type="button" data-action="st-attach"' + at + '>Attach Existing Tribe</button>' : '') +
-    '<button class="btn sm ghost" type="button" data-action="st-join"' + at + '>Join via Invite</button></div></div>';
-  return '<div class="server-tribe"><div class="row"><b>🛡️ ' + esc(t.name) + '</b><span class="pill ' + (t.role === 'Owner' ? 'rank' : 'neutral') + '">' + esc(t.role) + '</span><span class="small muted">' + plural(t.member_count, 'member') + '</span></div>' +
-    '<div class="row"><button class="btn sm" type="button" data-action="tribe-manage" data-id="' + esc(t.id) + '">' + (t.role === 'Member' ? 'Members' : 'Members / Invite Link') + '</button>' +
-    '<button class="btn sm ghost" type="button" data-action="st-switch"' + at + '>Leave / Switch Tribe</button></div></div>';
+    '<button class="btn sm ghost" type="button" data-action="st-join"' + at + '>Join via Invite</button>' };
+  return { info: '<span class="server-tribe"><b>🛡️ ' + esc(t.name) + '</b><span class="pill ' + (t.role === 'Owner' ? 'rank' : 'neutral') + '">' + esc(t.role) + '</span><span class="small muted">' + plural(t.member_count, 'member') + '</span></span>', actions:
+    '<button class="btn sm" type="button" data-action="tribe-manage" data-id="' + esc(t.id) + '">' + (t.role === 'Member' ? 'Members' : 'Members / Invite Link') + '</button>' +
+    '<button class="btn sm ghost" type="button" data-action="st-switch"' + at + '>Leave / Switch Tribe</button>' };
 }
 function serverCard(s) {
   const ref = serverRef(s); const at = ' data-ref="' + esc(ref) + '"'; const v = s.verified;
-  const verify = v ? '<span class="pill ver-badge ver-verified_scan">✓ Verified</span>' + (v.channel_url
-      ? '<a class="btn sm" href="' + esc(v.channel_url) + '" target="_blank" rel="noopener">Open Discord Channel &nearr;</a>'
-      : '<button class="btn sm" type="button" data-action="discord-sync">🔄 Sync Discord Channel</button>')
+  const verify = v ? '<span class="pill ver-badge ver-verified_scan">✓ Verified</span>'
     : s.server_mode === 'single_player' ? '' : '<button class="btn sm primary" type="button" data-action="start-verify"' + (aiPaused() ? ' disabled title="AI scanning is paused until the daily limit resets"' : '') + '>🛡️ Scan Server Info to Verify</button>';
-  return '<article class="server-card"' + at + '><div class="row server-head">' +
+  const discord = !v ? '' : v.channel_url
+      ? '<a class="btn sm" href="' + esc(v.channel_url) + '" target="_blank" rel="noopener">Open Discord Channel &nearr;</a>'
+      : '<button class="btn sm" type="button" data-action="discord-sync">🔄 Sync Discord Channel</button>';
+  const tribe = serverTribeHtml(s, ref);
+  return '<article class="server-card"' + at + '><div class="server-main"><div class="row server-head">' +
     '<button type="button" class="btn sm ghost star" data-action="server-fav"' + at + ' aria-pressed="' + s.is_favorite + '" title="' + (s.is_favorite ? 'Remove from favorites' : 'Add to favorites') + '">' + (s.is_favorite ? '⭐' : '☆') + '</button>' +
-    '<h3>' + esc(s.server_name) + '</h3></div>' +
-    '<div class="row">' + modePill(s.server_mode) + (s.cluster_name ? '<span class="pill cluster">🔗 ' + esc(s.cluster_name) + '</span>' : '') + '<span class="pill neutral">🗺️ ' + esc(s.map) + '</span></div>' +
-    (verify ? '<div class="row server-verify">' + verify + '</div>' : '') + serverTribeHtml(s, ref) +
-    '<div class="row server-foot"><span class="small muted">' + plural(s.item_count, 'item') + ' · ' + plural(s.character_count, 'character') + '</span><span class="spacer"></span>' +
+    '<h3>' + esc(s.server_name) + '</h3>' + modePill(s.server_mode) + (s.cluster_name ? '<span class="pill cluster">🔗 ' + esc(s.cluster_name) + '</span>' : '') + '<span class="pill neutral">🗺️ ' + esc(s.map) + '</span>' + verify + '</div>' +
+    '<div class="row server-meta">' + tribe.info + '<span class="small muted server-counts">' + plural(s.item_count, 'item') + ' · ' + plural(s.character_count, 'character') + '</span></div></div>' +
+    '<div class="row server-actions">' + discord + tribe.actions +
     '<button class="btn sm ghost" type="button" data-action="server-vault"' + at + '>Open vault</button>' +
     (s.removable ? '<button class="btn sm ghost" type="button" data-action="server-remove" data-id="' + esc(s.id) + '" title="Remove server">✕ Remove</button>' : '') + '</div></article>';
 }

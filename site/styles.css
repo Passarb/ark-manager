@@ -621,14 +621,18 @@ body.lightbox-open{overflow:hidden}
 @media (max-width:520px){.lightbox-tip{display:none}.lightbox.zoomed .lightbox-img{width:260%}}
 
 /* Servers tab + Server-first vault */
-.server-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;margin-bottom:18px}
-@media (min-width:860px){.server-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
-.server-card{border:1px solid var(--border);border-radius:14px;padding:12px;background:var(--surface);display:flex;flex-direction:column;gap:10px;min-width:0}
+/* v20261225-30: compact Tribe-style full-width horizontal Server rows */
+.server-grid{display:flex;flex-direction:column;gap:10px;margin-bottom:18px}
+.server-card{border:1px solid var(--border);border-radius:14px;padding:10px 12px;background:var(--surface);display:flex;flex-direction:row;flex-wrap:wrap;align-items:center;gap:8px 14px;min-width:0}
 .server-card .row{gap:6px;flex-wrap:wrap}
-.server-head{flex-wrap:nowrap!important}
+.server-main{flex:1 1 380px;min-width:0;display:flex;flex-direction:column;gap:6px}
+.server-head{align-items:center}
 .server-head h3{margin:0;font-size:17px;min-width:0;overflow-wrap:anywhere}
-.server-tribe{border:1px solid var(--border2);border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:8px}
-.server-foot{margin-top:auto}
+.server-meta{align-items:center;font-size:14px}
+.server-tribe{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0}
+.server-counts{padding-left:8px;border-left:1px solid var(--border2)}
+.server-actions{display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:flex-end;margin-left:auto;min-width:0}
+@media (max-width:720px){.server-card{align-items:stretch}.server-main{flex-basis:100%}.server-actions{margin-left:0;justify-content:flex-start;width:100%}}
 .my-tribes>summary{cursor:pointer;margin-bottom:8px}
 .my-tribes>summary .section-title{display:inline}
 .tribe-servers{flex-wrap:wrap;gap:6px}
