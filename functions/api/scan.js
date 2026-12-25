@@ -5,6 +5,7 @@ import { cleanData, DSTATS, BP_STATS, TIERS, str, num } from './_items.js';
 import { rarityName, findChibi } from './_chibis.js';
 import { SERVER_PROMPT, normaliseServerInfo } from './_serverinfo.js';
 import { BOSSES, DIFFICULTIES, EXPLORER_NOTE_SETS, cleanChibi, levelCap } from './_progression.js';
+import { tekPanelCrop, TEK_CROP_PROMPT, parseTekLines } from './_tekcrop.js';
 
 const DAILY_LIMIT = 100;
 const XAI_DEFAULT = 'grok-4.7';
@@ -17,7 +18,7 @@ Reply with ONLY a JSON object, no prose and no code fence.
 Dino:
 {"type":"dino","species":"","nickname":"","level":0,"sex":"M|F","imprint_pct":0,"capture_source":"inventory|tek_binoculars|gene_scanner|cryopod",
 "final_stats":{"hp":0,"stamina":0,"oxygen":0,"food":0,"weight":0,"melee":0},
-"stat_points":null,"traits":[],"low_confidence":[],"warnings":[]}
+"stat_points":null,"tek_stat_lines":[],"traits":[],"low_confidence":[],"warnings":[]}
 Blueprint:
 {"type":"blueprint","item_name":"","category":"armor|saddle|weapon|tool","quality_tier":"${TIERS.join('|')}",
 "stats":{"armor":0,"durability":0,"damage":0,"hypo_insulation":0,"hyper_insulation":0},
@@ -26,8 +27,14 @@ Chibi-Pet (the small cosmetic pet item, named like "Chibi-Rex"):
 {"type":"chibi","chibi_name":"","rarity":"Common|Uncommon|Rare|Very Rare|Legendary","level":1,"xp":null,"colors":"","low_confidence":[],"warnings":[]}
 Rules:
 - For a bar shown as "current / max" use the max value. melee is the percentage number without the % sign.
-- species is the creature type (Rex, Argentavis, ...); nickname is the player-given name if different.
+- species is the creature type (Rex, Argentavis, Thylacoleo, ...); nickname is the creature's own player-given name if different from the species.
 - Only when wild/mutated point counts are actually shown, set stat_points like {"hp":{"wild":40,"mutated":0}}, else null.
+- TEK BINOCULARS: a Tek Binoculars / spyglass view shows the creature in the game world (not the inventory screen) with a dark creature info card, usually on the right side of the screen: a portrait with a male/female symbol, "<name> - Lvl <n>", "Tamed" or "Wild", the tribe, stat rows next to icons, often with point counts in parentheses such as "(7 | 0 | 0)", colour ID squares and a "Mutations:" line. If that card is visible, capture_source is "tek_binoculars", even when a centre panel also offers "Access Inventory". Use "inventory" only for the creature inventory stat screen.
+- Tek Binoculars stat rows, top to bottom by icon: Health (plus icon), Stamina (lightning), Oxygen (bubbles), Food (meat), Weight (bag), Melee Damage (sword / slash), then Movement Speed (%), then torpor. Movement Speed and torpor are NOT melee: melee is the sword/slash row just above the % speed row.
+- Each row reads "current / max". Always report the MAX (the number after the slash), never the current value. A row can be empty, for example Oxygen "0 / 1,422.5" or Weight "0.0 / 216.0": then the value is the max (1422.5 or 216.0), not 0.
+- Tek Binoculars point counts "(a | b | c)" mean a = wild/base points, b = mutation points, c = points added after taming. Set stat_points for every stat whose parentheses are shown, e.g. {"hp":{"wild":7,"mutated":0},"stamina":{"wild":9,"mutated":0}}, including stats with 0 points. Skip a stat whose row shows no parentheses.
+- For a Tek Binoculars card, also fill "tek_stat_lines": copy the text of each stat row of the right-hand card EXACTLY as printed, top to bottom, one string per row, starting with the Health row (plus icon) and ending with the torpor row (down arrow), for example ["480.1 / 480.1 (7 | 0 | 0)","494.0 / 494.0 (9 | 0 | 0)","0 / 1,422.5",...]. Include rows without parentheses. Do not skip or merge rows. For other screens use [].
+- The name before " - Lvl" on the creature card is the creature's name: put it in nickname unless it is just the species name. The tribe under "Tamed" and the player line at the top-left of the screen ("<player> - Lvl <n> (Tribe: ...)") are not the nickname.
 - quality_tier comes from the item name or its colour. clipped_tooltip is true if the cost list is cut off.
 - low_confidence lists the keys you had to guess or could not read: "species","level","item_name","quality_tier", or "stat:<key>" (for example "stat:melee").
 - For a Chibi-Pet: level is 1 to 6. xp is the current experience number only if shown, else null. rarity is the written label or the tooltip/icon colour (green Common, blue Uncommon, purple Rare, yellow Very Rare, pink Legendary), else "". colors only if visible. low_confidence keys are "chibi_name","rarity","level","xp".
@@ -309,6 +316,45 @@ export async function onRequestPost({ request, env }) {
       item_type: 'implant', draft: imp.draft, low_confidence: imp.low_confidence, warnings: imp.warnings });
   }
   const r = normalise(raw, hint);
+  // Tek Binoculars: the card's small digits are often misread on a full screenshot (empty Oxygen read as 0,
+  // point counts misread, card labelled "inventory"). When a cyan-framed card is found, re-read an enlarged crop
+  // and use its transcribed rows, which are parsed here instead of trusting the model's own mapping.
+  if (r.type === 'dino' && hint !== 'blueprint' && hint !== 'chibi') {
+    const crop = tekPanelCrop(img.bytes);
+    if (crop) {
+      try {
+        const t0 = Date.now();
+        const second = await p.run(env, TEK_CROP_PROMPT, toDataUrl(crop.bytes, 'image/jpeg'));
+        const card = second.data && typeof second.data === 'object' ? second.data : {};
+        // The model sometimes answers is_tek_card:false while still transcribing the card's rows correctly,
+        // so trust the rows themselves: a real card yields at least 6 ordered stat rows with point counts.
+        const tek = parseTekLines(card.tek_stat_lines);
+        const tekLike = tek && Array.isArray(card.tek_stat_lines) && card.tek_stat_lines.filter((l) => /\(\s*\d+\s*\|\s*\d+\s*\|\s*\d+\s*\)/.test(String(l))).length >= 3;
+        console.log('tek crop read', Date.now() - t0 + 'ms', JSON.stringify(card).slice(0, 600));
+        if (tekLike) {
+          const d = r.data;
+          d.capture_source = 'tek_binoculars';
+          for (const k of Object.keys(tek.stats)) if (tek.stats[k] > 0) d.final_stats[k] = tek.stats[k];
+          if (tek.points) d.stat_points = cleanData('dino', { stat_points: tek.points }).stat_points;
+          const cardName = str(card.name, 60).replace(/\s*-?\s*lvl\.?\s*\d+\s*$/i, '').trim();
+          if (cardName) d.nickname = cardName.toLowerCase() === String(d.species || '').toLowerCase() ? '' : cardName;
+          const cardSpecies = str(card.species, 60).trim();
+          if (cardSpecies && cardSpecies.toLowerCase() !== String(d.species || '').toLowerCase()) {
+            d.species = cardSpecies;
+          }
+          if (cardName && cardName.toLowerCase() === String(d.species || '').toLowerCase()) d.nickname = '';
+          if (!d.level && Number(card.level)) d.level = Math.round(num(card.level, 100000));
+          const low = new Set(r.low_confidence);
+          for (const k of DSTATS) { if (tek.stats[k] > 0) low.delete('stat:' + k); }
+          if (d.level) low.delete('level');
+          r.low_confidence = [...low];
+        }
+      } catch (e) { console.error('tek crop read failed', String((e && e.message) || e)); }
+      // A cyan-framed creature card is the Tek Binoculars view even when the re-read fails
+      // (for example the vision provider is unavailable). Don't leave it labelled inventory.
+      if (r.data.capture_source !== 'tek_binoculars' && (!r.data.capture_source || r.data.capture_source === 'inventory')) r.data.capture_source = 'tek_binoculars';
+    }
+  }
   const found = r.type === 'dino' ? r.data.species || r.data.level : r.type === 'chibi' ? r.data.chibi_name : r.data.item_name;
   if (!found) {
     if (!hint) { const server = await serverFallback(p, env, dataUrl); if (server) return serverReply(server); }

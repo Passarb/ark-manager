@@ -585,3 +585,27 @@ body.signed-out .status-row,body.auth-pending .status-row{display:none!important
 .platform-filter{align-items:center;gap:8px;margin:-4px 0 14px}
 .platform-filter label.f{margin:0;font-size:13px;color:var(--muted)}
 .platform-filter select{width:auto;min-width:190px}
+
+/* v20261225-12: proof photo lightbox, Scan cancel/clear, Brave flag helper, already-verified banner */
+.proof-zoom{display:block;position:relative;width:100%;padding:0;border:0;background:transparent;cursor:zoom-in;border-radius:inherit;overflow:hidden;text-align:left}
+.proof-zoom img{display:block;width:100%;max-height:360px;object-fit:contain;background:#05080d}
+.proof-preview .proof-zoom img,.proof-zoom .proof-full{width:100%}
+.proof-zoom-hint{position:absolute;right:8px;bottom:8px;background:rgba(5,10,18,.82);border:1px solid #1f6f55;color:#d7fbe9;font-size:11px;font-weight:600;padding:3px 8px;border-radius:999px;pointer-events:none}
+.proof-zoom:focus-visible{outline:2px solid var(--green,#22c55e);outline-offset:2px}
+.proof-thumb{cursor:zoom-in}
+.scan-clear{border-color:#7f1d1d;color:#fecaca}
+.scan-escape{align-items:center;flex-wrap:wrap;gap:8px}
+.already-verified{border-color:#1f6f55}
+.brave-flag-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:8px 0}
+.brave-flag{background:#0b1422;border:1px solid #1a2a42;border-radius:8px;padding:4px 8px;user-select:all;word-break:break-all}
+.brave-steps{margin:6px 0 6px 18px;padding:0;line-height:1.6}
+body.lightbox-open{overflow:hidden}
+.lightbox{position:fixed;inset:0;z-index:120;background:rgba(2,5,10,.94);display:flex;flex-direction:column;overflow:hidden}
+.lightbox-bar{display:flex;align-items:center;gap:10px;padding:10px 12px;flex-wrap:wrap}
+.lightbox-bar .spacer{flex:1}
+.lightbox-tip{color:#94a3b8}
+.lightbox-stage{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;overflow:hidden;padding:0 8px 8px}
+.lightbox-img{max-width:95vw;max-height:90vh;object-fit:contain;cursor:zoom-in;border-radius:8px}
+.lightbox.zoomed .lightbox-stage{display:block;overflow:auto;-webkit-overflow-scrolling:touch;text-align:center}
+.lightbox.zoomed .lightbox-img{max-width:none;max-height:none;width:200%;cursor:zoom-out}
+@media (max-width:520px){.lightbox-tip{display:none}.lightbox.zoomed .lightbox-img{width:260%}}

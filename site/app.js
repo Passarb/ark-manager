@@ -6,7 +6,7 @@ const ME = { owner_id:null, owner_handle:'', name:'', username:'', role:'Member'
 
 /* ---------------- Discord auth ---------------- */
 let authUser = null;
-const APP_VERSION = '20261225-11';
+const APP_VERSION = '20261225-12';
 const DISCORD_INVITE_URL = 'https://discord.gg/AykRTQhrcF';
 const AUTH_ERRORS = {
   not_allowed: "This Discord account isn't on the beta allowlist. Public sign-ups are currently closed.",
@@ -207,11 +207,11 @@ function setStatus(text, kind = 'ok') {
   const el = $('#sync-status'); if (!el) return;
   el.textContent = text; el.dataset.kind = kind;
 }
-async function api(path, { method = 'GET', body } = {}) {
+async function api(path, { method = 'GET', body, signal } = {}) {
   pending++; setStatus(method === 'GET' ? 'Syncing…' : 'Saving…', 'busy');
   let failed = false;
   try {
-    const res = await fetch(path, { method, credentials:'same-origin', cache:'no-store', headers: body ? { 'Content-Type':'application/json', accept:'application/json' } : { accept:'application/json' }, body: body ? JSON.stringify(body) : undefined });
+    const res = await fetch(path, { method, credentials:'same-origin', cache:'no-store', signal, headers: body ? { 'Content-Type':'application/json', accept:'application/json' } : { accept:'application/json' }, body: body ? JSON.stringify(body) : undefined });
     const out = await res.json().catch(() => null);
     if (res.status === 401) { data = emptyData(); showSignIn(null); throw new Error('Please sign in again'); }
     if (!res.ok || !out) throw new Error((out && out.error) || 'Request failed (' + res.status + ')');
@@ -526,7 +526,7 @@ function proofNote(i) {
 function proofThumb(i) {
   if (!i.source_image_url) return `<div class="proof-thumb"><div class="ph">No scan</div><div><div class="small"><b>Manual entry</b></div><div class="small muted">No photo attached</div></div></div>`;
   const [a, b] = proofNote(i);
-  return `<button type="button" class="proof-thumb" data-action="proof" data-id="${esc(i.id)}"><img src="${esc(i.source_image_url)}" alt="Original scan proof" loading="lazy"><div><div class="small"><b>${a}</b></div><div class="small muted">${b} · tap to view</div></div></button>`;
+  return `<button type="button" class="proof-thumb" data-action="proof-zoom" data-src="${esc(i.source_image_url)}" data-id="${esc(i.id)}"><img src="${esc(i.source_image_url)}" alt="Original scan proof" loading="lazy"><div><div class="small"><b>${a}</b></div><div class="small muted">${b} · 🔍 click to enlarge</div></div></button>`;
 }
 const flagButton = (i) => isMine(i) ? '' : `<button class="btn sm ${i.flagged_by_me ? 'danger' : 'ghost'}" type="button" data-action="flag" data-id="${esc(i.id)}">${i.flagged_by_me ? '⚑ Flagged' : '⚐ Flag'}${i.flag_count ? ' (' + esc(i.flag_count) + ')' : ''}</button>`;
 
@@ -705,13 +705,17 @@ function verifyResultHtml(d, r) {
 }
 function serverConfirmCard() {
   const d = scan.draft;
+  const keyOf = (v) => String(v || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+  const existing = !scan.result && d.server_key ? (data.verified || []).find(v => v.server_key === d.server_key || keyOf(v.server_name) === d.server_key) : null;
   const facts = [['Server Name', d.server_name], ['Mode', d.mode], ['Environment', d.environment], ['Map', d.map_name || 'Not shown']];
   return `<div class="panel verify-panel">
-    <div class="section-title" style="margin-top:0">🛡️ ${scan.result ? 'Server verified' : '2 · Confirm your server'}</div>
+    <div class="row" style="align-items:center"><div class="section-title" style="margin-top:0">🛡️ ${scan.result ? 'Server verified' : '2 · Confirm your server'}</div><span class="spacer"></span>${scanClearBtn(scan.result ? '✕ Done / Clear' : undefined)}</div>
+    ${existing ? `<div class="note info already-verified" role="status" style="margin-bottom:10px"><span><b>✓ Already verified</b> — You've already verified this server — no duplicate will be created.${existing.channel_url ? ` Your Discord channel: <a href="${esc(existing.channel_url)}" target="_blank" rel="noopener">#${esc(existing.discord_channel_name || 'server channel')} &nearr;</a>` : ''}</span></div>` : ''}
+    ${scan.image ? `<div class="preview proof-preview" style="max-width:420px">${proofZoomHtml(scan.image, 'Server Info proof photo')}<span class="pill ver-verified_scan tag">Proof photo</span></div>` : ''}
     <dl class="kv">${facts.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
     ${scan.result ? verifyResultHtml(d, scan.result) + `<button class="btn ghost" type="button" data-action="discard-draft">Done</button><a class="btn ghost" href="#account">View verified servers</a></div>`
       : `<p class="small muted">Read from your screenshot and locked. If something is wrong, scan a sharper picture.</p>
-      <div class="row"><button class="btn success" type="button" data-action="verify-server" ${scan.saving ? 'disabled' : ''}>${scan.saving ? 'Verifying…' : '🛡️ Verify &amp; Unlock Discord Channel'}</button><button class="btn ghost" type="button" data-action="discard-draft">Cancel</button></div>`}
+      <div class="row"><button class="btn success" type="button" data-action="verify-server" ${scan.saving ? 'disabled' : ''}>${scan.saving ? 'Verifying…' : existing ? '🛡️ Update Verification Proof' : '🛡️ Verify &amp; Unlock Discord Channel'}</button><button class="btn ghost" type="button" data-action="discard-draft">${existing ? 'Done / Clear' : 'Cancel'}</button>${existing ? '' : scanClearBtn()}</div>`}
   </div>`;
 }
 const verifyServer = () => run(async () => {
@@ -827,6 +831,7 @@ const watchPref = (key) => { try { return localStorage.getItem(key) === '1'; } c
 const setWatchPref = (key, on) => { try { localStorage.setItem(key, on ? '1' : '0'); } catch {} };
 const watch = {
   supported: watchSupported(),
+  isBrave: false,
   handle: null,        // remembered FileSystemDirectoryHandle
   folderName: '',
   active: false,
@@ -1003,8 +1008,24 @@ async function resumeWatchFolder() {
   await beginWatching();
 }
 
+async function detectBrave() {
+  if (watch.supported) return;
+  try {
+    if (navigator.brave && typeof navigator.brave.isBrave === 'function' && await navigator.brave.isBrave()) { watch.isBrave = true; refreshWatchUi(); if (route.view === 'scan') render(); }
+  } catch (e) { console.warn(e); }
+}
+const BRAVE_FLAG_URL = 'brave://flags/#file-system-access-api';
+async function copyBraveFlag(btn) {
+  let ok = false;
+  try { await navigator.clipboard.writeText(BRAVE_FLAG_URL); ok = true; } catch {}
+  if (!ok) {
+    try { const ta = document.createElement('textarea'); ta.value = BRAVE_FLAG_URL; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.opacity = '0'; document.body.appendChild(ta); ta.select(); ok = document.execCommand('copy'); ta.remove(); } catch {}
+  }
+  if (btn) { btn.textContent = ok ? '✓ Copied!' : 'Copy failed — select the URL'; setTimeout(() => { btn.textContent = '📋 Copy flag URL'; }, 2000); }
+  if (!ok) toast('Copy failed. Select and copy: ' + BRAVE_FLAG_URL);
+}
 async function initWatchFolder() {
-  if (!watch.supported) return;
+  if (!watch.supported) { detectBrave(); return; }
   const h = await loadWatchHandle();
   if (h && typeof h.entries === 'function') { watch.handle = h; watch.folderName = h.name || 'folder'; refreshWatchUi(); }
 }
@@ -1027,6 +1048,13 @@ function watchQueueHtml() {
 }
 
 function watchFolderHtml() {
+  if (!watch.supported && watch.isBrave) {
+    return '<div class="watch-panel watch-brave" id="watch-root"><div class="watch-title"><span class="eyebrow">📁 Watch Folder (PC)</span></div>' +
+      '<div class="note info brave-help" style="margin-top:8px"><span><b>Brave disables folder access by default.</b> Turn on the File System Access API to let Watch Folder pick up new screenshots automatically:' +
+      '<span class="brave-flag-row"><code class="brave-flag">' + BRAVE_FLAG_URL + '</code> <button class="btn sm" type="button" data-action="copy-brave-flag">📋 Copy flag URL</button></span>' +
+      '<ol class="brave-steps"><li>Paste into the Brave address bar</li><li>Set <b>File System Access API</b> to <b>Enabled</b></li><li>Relaunch Brave</li></ol>' +
+      '<span class="small muted">Edge and Chrome work out of the box without any flag.</span></span></div></div>';
+  }
   if (!watch.supported) {
     return '<div class="watch-panel watch-unsupported" id="watch-root"><span class="small faint">📁 Watch Folder (auto-pick up new screenshots) is available on desktop in Brave, Edge and Chrome.</span></div>';
   }
@@ -1098,7 +1126,8 @@ function renderScan() {
             <button class="btn" type="button" data-action="upload">🖼️ Upload Screenshot</button>
           </div>
         </div>
-        ${scan.image ? `<div class="preview"><img src="${scan.image}" alt="Selected scan preview"><span class="pill ver-verified_scan tag">Preview · ${esc(scan.imageName || 'image')}</span>${scan.scanning ? '<div class="scanline"></div><div class="scanning">ANALYZING STAT SCREEN…</div>' : ''}</div>` : ''}
+        ${scan.image ? `<div class="preview">${proofZoomHtml(scan.image, 'Selected scan preview')}<span class="pill ver-verified_scan tag">Preview · ${esc(scan.imageName || 'image')}</span>${scan.scanning ? '<div class="scanline"></div><div class="scanning">ANALYZING STAT SCREEN…</div>' : ''}</div>` : ''}
+        ${scan.image || scan.failed || scan.message ? `<div class="row scan-escape" style="margin-top:10px">${scanClearBtn()}<span class="small muted">${scan.scanning ? 'Taking too long? Cancel and pick another screenshot.' : 'Clear this picture to start over or scan the next queued capture.'}</span></div>` : ''}
         <div class="row" style="margin-top:12px">
           <select data-scan-hint style="width:auto">${opt('','Auto-detect',scan.hint)}${opt('dino','Dino',scan.hint)}${opt('blueprint','Blueprint',scan.hint)}${opt('chibi','Chibi-Pet',scan.hint)}${opt('implant','Survivor Implant (character)',scan.hint)}${opt('server_info','Server Info (verify server)',scan.hint)}</select>
           <button class="btn success" type="button" data-action="run-scan" ${(!scan.image || scan.scanning) ? 'disabled' : ''}>✨ Scan with AI</button>
@@ -1124,7 +1153,7 @@ function renderScan() {
     </div>`;
   }
   return `<div class="page-head"><div><div class="eyebrow">${scan.editing ? 'Edit Item' : 'Scan / Add Item'}</div><h1>${scan.editing ? 'Edit stats' : 'Scan a Dino, Blueprint, Chibi, Survivor Implant or Server Info'}</h1><p>Confirm &amp; edit before saving</p></div>${helpButton('start')}</div>
-  ${scan.editing || verifying ? '' : activeServerBar()}${scan.editing ? '' : watchFolderHtml()}${body}`;
+  ${scan.editing || verifying ? '' : activeServerBar()}${watchFolderHtml()}${body}`;
 }
 
 function lowTag(field) {
@@ -1204,16 +1233,16 @@ function confirmCard() {
   }
   const todo = scan.lowConf.filter(f => !scan.confirmed.has(f)).length;
   return `<div class="panel">${rescanBar}
-    <div class="row"><div><div class="eyebrow">Confirm &amp; Edit Card</div><h2 style="margin:2px 0 0;font-size:20px">${scan.editing ? esc(itemTitle(scan.editing)) : scan.manual ? 'Manual entry' : 'Review extracted stats'}</h2></div><span class="spacer"></span>
+    <div class="row"><div><div class="eyebrow">Confirm &amp; Edit Card</div><h2 style="margin:2px 0 0;font-size:20px">${scan.editing ? esc(itemTitle(scan.editing)) : scan.manual ? 'Manual entry' : 'Review extracted stats'}</h2></div><span class="spacer"></span>${scan.editing ? '' : scanClearBtn()}
       ${scan.editing ? '' : `<div class="seg"><button type="button" data-action="draft-type" data-type="dino" class="${isDino ? 'active' : ''}">Dino</button><button type="button" data-action="draft-type" data-type="blueprint" class="${d.type === 'blueprint' ? 'active' : ''}">Blueprint</button><button type="button" data-action="draft-type" data-type="chibi" class="${isChibi ? 'active' : ''}">Chibi</button></div>`}</div>
     ${scan.editing && d.server_mode !== scan.editing.server_mode ? `<div class="note" style="margin-top:10px">⚠️ <span>Items can't transfer between environments in-game, so change this only to fix a data entry mistake. An entry whose environment was changed does not rank on Official leaderboards.</span></div>` : ''}
     ${scan.message ? `<div class="note info" style="margin-top:10px">ℹ️ <span>${esc(scan.message)}</span></div>` : ''}
     ${scan.warnings.map(w => `<div class="note" style="margin-top:8px">⚠️ <span>${esc(w)}</span></div>`).join('')}
     <div class="row" style="margin-top:10px"><span class="pill neutral">Will save as: ${saveLabel()}</span>${modePill(d.server_mode)}
       ${scan.lowConf.length ? `<span class="pill locked">${todo ? todo + ' low-confidence field' + (todo > 1 ? 's' : '') + ' to verify' : 'All flagged fields confirmed'}</span>` : ''}</div>
-    ${scan.image ? `<div class="preview" style="max-width:420px"><img src="${scan.image}" alt="Scan proof"><span class="pill ver-verified_scan tag">Proof photo</span></div>` : ''}
+    ${scan.image ? `<div class="preview proof-preview" style="max-width:420px">${proofZoomHtml(scan.image, 'Scan proof')}<span class="pill ver-verified_scan tag">Proof photo</span></div>` : (scan.editing && scan.editing.source_image_url ? `<div class="preview proof-preview" style="max-width:420px">${proofZoomHtml(scan.editing.source_image_url, 'Scan proof')}<span class="pill ver-verified_scan tag">Proof photo</span></div>` : '')}
     ${specific}${common}
-    <div class="row" style="margin-top:16px"><button class="btn success" type="button" data-action="save-draft" ${scan.saving ? 'disabled' : ''}>💾 ${scan.saving ? 'Saving…' : scan.editing ? 'Save changes' : 'Save to Vault'}</button><button class="btn ghost" type="button" data-action="discard-draft">${scan.editing ? 'Cancel' : 'Discard'}</button></div>
+    <div class="row" style="margin-top:16px"><button class="btn success" type="button" data-action="save-draft" ${scan.saving ? 'disabled' : ''}>💾 ${scan.saving ? 'Saving…' : scan.editing ? 'Save changes' : 'Save to Vault'}</button><button class="btn ghost" type="button" data-action="discard-draft">${scan.editing ? 'Cancel' : 'Discard'}</button>${scan.editing ? '' : scanClearBtn()}</div>
   </div>`;
 }
 
@@ -1239,10 +1268,14 @@ function blankDraft(type) {
 async function runScan() {
   if (!scan.image || scan.scanning) return;
   const current = scan;
+  const ctrl = new AbortController();
+  scanCtrl = ctrl;
+  let timedOut = false;
+  const timer = setTimeout(() => { timedOut = true; ctrl.abort(); }, SCAN_TIMEOUT_MS);
   scan.scanning = true; render();
   try {
-    const r = await api('/api/scan', { method:'POST', body:{ dataUrl: current.image, hintType: current.hint || undefined } });
-    if (scan !== current) return;
+    const r = await api('/api/scan', { method:'POST', body:{ dataUrl: current.image, hintType: current.hint || undefined }, signal: ctrl.signal });
+    if (scan !== current || ctrl.cancelled) return;
     scan.confirmed = new Set();
     if (current.hint === 'server_info' || (r.ok && r.item_type === 'server_info')) {
       if (r.ok) { scan.draft = { ...r.draft, type:'server_info' }; scan.scanId = r.scan_id; scan.result = null; scan.message = ''; scan.failed = false; }
@@ -1279,9 +1312,28 @@ async function runScan() {
         scan.draft = current.draft; scan.manual = true;
       }
     }
-  } catch (e) { toast(e.message); }
-  if (scan === current) { scan.scanning = false; if (route.view === 'scan') render(); else refreshWatchUi(); watchAfterScanChange(); }
+  } catch (e) {
+    if (scan !== current || ctrl.cancelled) return;
+    if (timedOut) { scan.failed = true; scan.message = 'The scan took too long and was stopped. Try again, or tap ✕ Cancel / Clear to start over.'; }
+    else toast(e.name === 'AbortError' ? 'Scan cancelled' : e.message);
+  } finally {
+    clearTimeout(timer);
+    if (scanCtrl === ctrl) scanCtrl = null;
+    if (scan === current && !ctrl.cancelled) { scan.scanning = false; if (route.view === 'scan') { render(); if (scan.draft) window.scrollTo(0, 0); } else refreshWatchUi(); watchAfterScanChange(); }
+  }
 }
+// Workers AI plus the Tek Binoculars card re-read can take up to 2 minutes; the ✕ Cancel scan button can stop it sooner.
+const SCAN_TIMEOUT_MS = 150000;
+let scanCtrl = null;
+// ✕ Cancel / Clear: abort any running scan and reset the Scan tab so the next picture (or queued capture) can load.
+function clearScanState() {
+  if (scanCtrl) { scanCtrl.cancelled = true; try { scanCtrl.abort(); } catch {} scanCtrl = null; }
+  scan = freshScan();
+  implantTarget = null;
+  render();
+  watchAfterScanChange();
+}
+const scanClearBtn = (label) => '<button class="btn sm scan-clear" type="button" data-action="scan-clear" title="Clear this scan and go back to an empty Scan tab">' + (label || (scan.scanning ? '✕ Cancel scan' : '✕ Cancel / Clear')) + '</button>';
 
 function compressImage(file) {
   return new Promise((resolve, reject) => {
@@ -1624,6 +1676,47 @@ async function openWhatsNew() {
   if (body) { body.className = ''; body.innerHTML = changelogHtml(releases); }
 }
 
+
+/* ---------------- proof photo lightbox ---------------- */
+let lightboxZoomed = false;
+const proofZoomHtml = (src, alt) => '<button type="button" class="proof-zoom" data-action="proof-zoom" data-src="' + esc(src) + '" aria-label="Enlarge ' + esc(alt || 'proof photo') + '"><img src="' + esc(src) + '" alt="' + esc(alt || 'Proof photo') + '" loading="lazy"><span class="proof-zoom-hint" aria-hidden="true">🔍 Click to enlarge</span></button>';
+function openLightbox(src) {
+  if (!src) return;
+  lightboxZoomed = false;
+  let root = $('#lightbox-root');
+  if (!root) { root = document.createElement('div'); root.id = 'lightbox-root'; document.body.appendChild(root); }
+  root.innerHTML = '<div class="lightbox" role="dialog" aria-modal="true" aria-label="Proof photo">' +
+    '<div class="lightbox-bar"><button type="button" class="btn sm" data-lb="zoom" aria-pressed="false">🔍 Zoom 2x</button><span class="small lightbox-tip">Click the photo to zoom in or out · drag to pan</span><span class="spacer"></span>' +
+    '<button type="button" class="btn sm lightbox-close" data-lb="close" aria-label="Close">✕ Close</button></div>' +
+    '<div class="lightbox-stage"><img class="lightbox-img" src="' + esc(src) + '" alt="Proof photo full size" draggable="false"></div></div>';
+  document.body.classList.add('lightbox-open');
+  const close = root.querySelector('.lightbox-close'); if (close) close.focus();
+}
+function closeLightbox() {
+  const root = $('#lightbox-root');
+  if (root) root.innerHTML = '';
+  document.body.classList.remove('lightbox-open');
+  lightboxZoomed = false;
+}
+const lightboxIsOpen = () => { const root = $('#lightbox-root'); return !!(root && root.innerHTML); };
+function setLightboxZoom(on) {
+  const root = $('#lightbox-root'); if (!root) return;
+  lightboxZoomed = on;
+  const box = root.querySelector('.lightbox'); const stage = root.querySelector('.lightbox-stage'); const btn = root.querySelector('[data-lb="zoom"]');
+  if (box) box.classList.toggle('zoomed', on);
+  if (btn) { btn.textContent = on ? '⤢ Fit' : '🔍 Zoom 2x'; btn.setAttribute('aria-pressed', on ? 'true' : 'false'); }
+  if (stage && on) { stage.scrollLeft = (stage.scrollWidth - stage.clientWidth) / 2; stage.scrollTop = 0; }
+}
+document.addEventListener('click', (e) => {
+  if (!lightboxIsOpen()) return;
+  const lb = e.target.closest('#lightbox-root .lightbox');
+  if (!lb) return;
+  const ctl = e.target.closest('[data-lb]');
+  if (ctl) { if (ctl.dataset.lb === 'close') closeLightbox(); else setLightboxZoom(!lightboxZoomed); return; }
+  if (e.target.classList.contains('lightbox-img')) { setLightboxZoom(!lightboxZoomed); return; }
+  if (e.target.classList.contains('lightbox-stage') || e.target.classList.contains('lightbox')) closeLightbox();
+});
+
 /* ---------------- modals ---------------- */
 function openModal(title, body) {
   $('#modal-root').innerHTML = `<div class="modal-backdrop" data-action="close-modal"><div class="modal" role="dialog" aria-modal="true"><div class="modal-head"><h2>${title}</h2><button class="icon-btn" type="button" data-action="close-modal-btn" aria-label="Close">✕</button></div><div class="modal-body">${body}</div></div></div>`;
@@ -1649,7 +1742,7 @@ function detailModal(id) {
     ${i.notes ? `<div class="section-title">Personal notes</div><div class="item-note full">${esc(i.notes)}</div>` : ''}
     ${isMine(i) ? `<label class="check" style="margin-top:12px"><input type="checkbox" data-show-server="${esc(i.id)}" ${i.show_server_publicly ? 'checked' : ''}> Show server name publicly</label>` : ''}
     <div class="section-title">Proof photo</div>
-    ${i.source_image_url ? `<img class="proof-full" src="${esc(i.source_image_url)}" alt="Original scan proof">` : '<div class="empty">No photo attached.</div>'}
+    ${i.source_image_url ? proofZoomHtml(i.source_image_url, 'Original scan proof') : '<div class="empty">No photo attached.</div>'}
     <div class="row" style="margin-top:14px">
       ${canEdit(i) ? `<button class="btn sm" type="button" data-action="edit" data-id="${esc(i.id)}">✎ Edit</button>${i.source_image_url && i.verification !== 'verified_scan' ? `<button class="btn sm primary" type="button" data-action="reverify-item" data-id="${esc(i.id)}">🔍 Re-verify Proof</button>` : ''}${i.type === 'dino' ? `<button class="btn sm" type="button" data-action="item-deceased" data-id="${esc(i.id)}">${i.deceased ? '♻️ Mark Alive' : '💀 Mark Deceased'}</button>` : ''}<button class="btn sm" type="button" data-action="move" data-id="${esc(i.id)}">⇄ Move Server</button>` : ''}
       <button class="btn sm" type="button" data-action="share" data-id="${esc(i.id)}">🔗 Copy Share Card</button>
@@ -1659,7 +1752,7 @@ function detailModal(id) {
 }
 function proofModal(id) {
   const i = findItem(id); if (!i || !i.source_image_url) return;
-  openModal('Scan Proof', `<div class="row" style="margin-bottom:10px">${verPill(i.verification)}${modePill(i.server_mode)}<span class="small muted">${esc(itemTitle(i))} · ${esc(i.owner_handle)}</span></div><img class="proof-full" src="${esc(i.source_image_url)}" alt="Original scan proof">`);
+  openModal('Scan Proof', `<div class="row" style="margin-bottom:10px">${verPill(i.verification)}${modePill(i.server_mode)}<span class="small muted">${esc(itemTitle(i))} · ${esc(i.owner_handle)}</span></div>${proofZoomHtml(i.source_image_url, 'Original scan proof')}`);
 }
 function moveModal(id) {
   const i = findItem(id); if (!i || !canEdit(i)) return;
@@ -1724,6 +1817,7 @@ const actions = {
   'watch-stop': () => stopWatching('Stopped watching ' + (watch.folderName || 'the folder')),
   'watch-scan': (el, id) => scanQueued(id),
   'watch-dismiss': (el, id) => { removeQueued(id); refreshWatchUi(); },
+  'copy-brave-flag': (el) => copyBraveFlag(el),
   'watch-clear': () => { while (watch.queue.length) removeQueued(watch.queue[0].id); refreshWatchUi(); },
   'type-filter': (el) => { const f = filtersFor(el.dataset.scopeFilter); f.type = el.dataset.type; if (el.dataset.scopeFilter === 'vault') { f.tier = ''; f.rarity = ''; } render(); },
   'chibi-view': (el) => { chibiView = el.dataset.view; render(); },
@@ -1731,6 +1825,7 @@ const actions = {
   'chibi-own': (el, id) => toggleChibiOwned(id),
   'detail': (el, id) => detailModal(id),
   'proof': (el, id) => proofModal(id),
+  'proof-zoom': (el) => openLightbox(el.dataset.src || (el.querySelector('img') || {}).src),
   'edit': (el, id) => editItem(id),
   'reverify-item': (el, id) => {
     const orig = el.textContent; el.disabled = true; el.textContent = '🔍 Verifying…';
@@ -1791,8 +1886,8 @@ const actions = {
   'scope': (el) => { prefs.vaultScope = el.dataset.scope; if (prefs.vaultScope === 'tribe' && !prefs.vaultTribe && myTribes().length === 1) prefs.vaultTribe = myTribes()[0].id; savePrefs(); if (prefs.vaultScope === 'tribe') run(async () => { await loadTribe(); render(); }); else render(); },
   'clear-filters': () => { Object.assign(vaultFilters, { q:'', rarity:'', type:'all', server:'', map:'', mode:'', cluster:'', tier:'', vis:'', hideDeceased:false }); render(); },
   'toggle-hide-deceased': () => { vaultFilters.hideDeceased = !vaultFilters.hideDeceased; render(); },
-  'camera': () => $('#file-camera').click(),
-  'upload': () => $('#file-upload').click(),
+  'camera': () => { implantTarget = null; $('#file-camera').click(); },
+  'upload': () => { implantTarget = null; $('#file-upload').click(); },
   'run-scan': () => runScan(),
   'retry-server-info': () => { scan.hint = 'server_info'; scan.failed = false; scan.message = ''; runScan(); },
   'start-verify': () => { scan = { ...freshScan(), hint:'server_info' }; closeModal(); go('scan'); },
@@ -1808,7 +1903,8 @@ const actions = {
   },
   'confirm-field': (el) => { scan.confirmed.add(el.dataset.field); render(); },
   'save-draft': () => saveDraft(),
-  'discard-draft': () => { scan = freshScan(); render(); watchAfterScanChange(); },
+  'discard-draft': () => clearScanState(),
+  'scan-clear': () => clearScanState(),
   'lb-tab': (el) => { prefs.lbTab = el.dataset.tab; savePrefs(); render(); refresh(); },
   'lb-type': (el) => { prefs.lbType = el.dataset.type; prefs.lbSubject = ''; prefs.lbStat = ''; savePrefs(); render(); refresh(); },
   'flag': (el, id) => run(async () => {
@@ -2079,13 +2175,13 @@ function updateSaveLabel() { const el = $('#app .panel .pill.neutral'); if (el &
 
 ['file-camera','file-upload'].forEach(id => $('#' + id).addEventListener('change', (e) => {
   const f = e.target.files[0]; e.target.value = '';
-  if (implantTarget) { implantTarget = null; handleImplantFile(f); return; }
+  if (implantTarget) { const target = implantTarget; implantTarget = null; handleImplantFile(f, target); return; }
   handleFile(f);
 }));
 document.addEventListener('dragover', (e) => { const dz = e.target.closest && e.target.closest('#dropzone'); if (dz) { e.preventDefault(); dz.classList.add('over'); } });
 document.addEventListener('dragleave', (e) => { const dz = e.target.closest && e.target.closest('#dropzone'); if (dz) dz.classList.remove('over'); });
 document.addEventListener('drop', (e) => { const dz = e.target.closest && e.target.closest('#dropzone'); if (dz) { e.preventDefault(); dz.classList.remove('over'); handleFile(e.dataTransfer.files[0]); } });
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeModal(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { if (lightboxIsOpen()) closeLightbox(); else closeModal(); } });
 document.addEventListener('paste', (e) => {
   if (!authUser || route.view !== 'scan' || scan.draft || $('#modal-root').innerHTML) return;
   const item = [...((e.clipboardData && e.clipboardData.items) || [])].find(i => i.type.startsWith('image/'));
@@ -2380,7 +2476,7 @@ function renderCharacterEditor(id) {
     '<div class="section-title" style="margin-top:0">Survivor Implant</div>' +
     '<div class="row">' + (!isNew && hasImplantPhoto ? '<button class="btn" type="button" data-action="char-implant-rescan-current"' + (c.scanning ? ' disabled' : '') + '>🔄 Re-scan Current Photo</button>' : '') + '<button class="btn" type="button" data-action="' + (isNew ? 'char-implant-camera' : 'char-implant-upload') + '"' + (c.scanning ? ' disabled' : '') + '>📷 ' + (isNew ? 'Scan Survivor Implant' : 'Upload Updated Photo') + '</button>' + (isNew ? '<button class="btn" type="button" data-action="char-implant-upload">🖼️ Upload Implant Photo</button>' : '') +
       (c.scanning ? '<span class="small muted">Reading implant…</span>' : '') + '</div>' +
-    (c.scanImage ? '<div class="preview" style="max-width:420px"><img src="' + c.scanImage + '" alt="Survivor Implant photo"><span class="pill ver-verified_scan tag">Implant photo</span></div>' : (c.implant_image_url ? '<div class="preview" style="max-width:420px"><img src="' + esc(c.implant_image_url) + '" alt="Survivor Implant photo"></div>' : '')) +
+    (c.scanImage ? '<div class="preview proof-preview" style="max-width:420px">' + proofZoomHtml(c.scanImage, 'Survivor Implant photo') + '<span class="pill ver-verified_scan tag">Implant photo</span></div>' : (c.implant_image_url ? '<div class="preview proof-preview" style="max-width:420px">' + proofZoomHtml(c.implant_image_url, 'Survivor Implant photo') + '</div>' : '')) +
     (c.message ? '<div class="note info" style="margin-top:10px">ℹ️ <span>' + esc(c.message) + '</span></div>' : '') +
     (c.warnings || []).map(w => '<div class="note" style="margin-top:8px">⚠️ <span>' + esc(w) + '</span></div>').join('') +
     ((c.lowConf || []).length ? '<div class="note" style="margin-top:8px">⚠️ <span>Low confidence: ' + esc(c.lowConf.join(', ')) + ' — please double-check before saving.</span></div>' : '') +
@@ -2466,11 +2562,11 @@ function applyImplant(c, r) {
   return false;
 }
 let implantTarget = null; // 'editor' | 'scan'
-async function handleImplantFile(file) {
+async function handleImplantFile(file, target = implantTarget) {
   if (!file || !file.type.startsWith('image/')) { toast('Please choose an image'); return; }
   try {
     const image = await compressImage(file);
-    if (implantTarget === 'scan') {
+    if (target === 'scan') {
       scan = { ...freshScan(), hint: 'implant', image, imageName: file.name || 'implant.jpg' };
       render(); await runScan(); return;
     }
@@ -2536,7 +2632,8 @@ function implantConfirmCard() {
     (scan.message ? '<div class="note info" style="margin-top:10px">ℹ️ <span>' + esc(scan.message) + '</span></div>' : '') +
     scan.warnings.map(w => '<div class="note" style="margin-top:8px">⚠️ <span>' + esc(w) + '</span></div>').join('') +
     (scan.lowConf.length ? '<div class="note" style="margin-top:8px">⚠️ <span>Low confidence: ' + esc(scan.lowConf.join(', ')) + ' — please double-check.</span></div>' : '') +
-    (scan.image ? '<div class="preview" style="max-width:420px"><img src="' + scan.image + '" alt="Survivor Implant photo"></div>' : '') +
+    '<div class="row" style="justify-content:flex-end;margin-top:8px">' + scanClearBtn() + '</div>' +
+    (scan.image ? '<div class="preview proof-preview" style="max-width:420px">' + proofZoomHtml(scan.image, 'Survivor Implant photo') + '</div>' : '') +
     ((data.characters || []).filter(c => c.mine).length ? '<div style="margin-top:10px"><label class="f">Save as<select data-implant="update_char_id">' + opt('', '＋ Create new character', d.update_char_id || '') + (data.characters || []).filter(c => c.mine && (!c.sample_id || !d.sample_id || c.sample_id === d.sample_id)).map(c => opt(c.id, '🔄 Update existing: ' + c.name + (c.sample_id ? ' · #' + c.sample_id : '') + ' (Lv. ' + c.level + ')', d.update_char_id || '')).join('') + '</select></label></div>' : '') +
     '<div class="grid-form" style="margin-top:10px"><label class="f">Survivor name<input type="text" maxlength="60" value="' + esc(d.name) + '" data-implant="name"></label>' +
     sampleIdField(d.sample_id) +
@@ -2551,7 +2648,7 @@ function implantConfirmCard() {
     '</div>' + capBox(d) +
     '<div class="section-title">Bosses read from the implant</div><div class="boss-matrix">' + p.bosses.map(b => { const cur = (d.bosses || {})[b.id] || 'none';
       return '<div class="boss-row"><div class="bn"><b>' + esc(b.name) + '</b><small>' + esc(b.map) + '</small></div><div class="diff-pills">' + p.difficulties.map(x => '<button type="button" data-action="implant-boss" data-boss="' + esc(b.id) + '" data-diff="' + x + '" class="' + (cur === x ? 'on d-' + x : '') + '">' + (x === 'none' ? 'None' : x[0].toUpperCase() + x.slice(1)) + '</button>').join('') + '</div></div>'; }).join('') + '</div>' +
-    '<div class="row" style="margin-top:16px"><button class="btn success" type="button" data-action="implant-save">💾 Save Character</button><button class="btn" type="button" data-action="implant-edit">🧬 Open full editor</button><button class="btn ghost" type="button" data-action="discard-draft">Discard</button></div></div>';
+    '<div class="row" style="margin-top:16px"><button class="btn success" type="button" data-action="implant-save">💾 Save Character</button><button class="btn" type="button" data-action="implant-edit">🧬 Open full editor</button><button class="btn ghost" type="button" data-action="discard-draft">Discard</button>' + scanClearBtn() + '</div></div>';
 }
 function implantDraftFrom(r) {
   const a = prefs.activeServer;

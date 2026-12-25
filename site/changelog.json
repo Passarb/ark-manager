@@ -1,6 +1,21 @@
 {
   "releases": [
     {
+      "version": "20261225-12",
+      "date": "December 25, 2026",
+      "title": "Tek Binoculars scans and Scan tab fixes",
+      "highlights": [
+        "Tek Binoculars screenshots are now recognised as Tek Binoculars instead of Inventory, and the wild / mutated point counts shown in parentheses are saved with the dino.",
+        "Stats on a Tek Binoculars card are re-read from an enlarged crop of the card, so an empty bar such as Oxygen 0 / 1,422.5 is saved as its maximum (1,422.5) instead of 0, and the species is checked against the card portrait.",
+        "Click any proof photo to open it full screen, with Zoom 2x / Fit, click-to-zoom, and close by button, backdrop or Escape. Works on the Scan review screens, vault item details and character implant photos.",
+        "Scanning a server you already verified now shows an \"Already verified\" banner with your Discord channel link, and the button reads Update Verification Proof, with Done / Clear to leave without re-submitting.",
+        "In Brave, where folder access is off by default, the Watch Folder panel now explains how to turn it on and has a Copy flag URL button for brave://flags/#file-system-access-api.",
+        "Fixed the Scan Survivor Implant button on the Scan tab, which did nothing after you picked a photo.",
+        "Every Scan tab state (preview, couldn't-read error, and each review card) now has a ✕ Cancel / Clear button, and a ✕ Cancel scan button while a scan is running, so you can always get back to an empty Scan tab and let the next queued capture load.",
+        "The Watch Folder queue stays visible while you verify a server, and a scan that takes longer than 150 seconds stops by itself instead of leaving the queue stuck."
+      ]
+    },
+    {
       "version": "20261225-11",
       "date": "December 25, 2026",
       "title": "Character platforms",
