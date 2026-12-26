@@ -40,7 +40,7 @@ const aiOff = () => aiPaused() ? ' disabled aria-disabled="true" title="AI scann
 
 /* ---------------- Discord auth ---------------- */
 let authUser = null;
-const APP_VERSION = '20261225-32';
+const APP_VERSION = '20261225-33';
 const REQUEST_SENT_MSG = 'Request sent — waiting for tribe owner approval';
 const DISCORD_INVITE_URL = 'https://discord.gg/AykRTQhrcF';
 const AUTH_ERRORS = {
@@ -1049,7 +1049,7 @@ const HELP = {
     '<b>Chibis:</b> hover the Chibi so its name, level and XP bar show. It goes to your Vault and is ticked off your 162-Chibi Collection Checklist.',
     '<b>Duplicates:</b> the Scan tab warns when a screenshot or matching stats are already in your vault, or your tribe vault on that server. Skip it, update the saved entry, or keep both.',
     '<b>Server Info:</b> press <kbd>Esc</kbd> and capture the full box, including <i>ARK Server Name</i>, PvE/PvP and the map line.',
-    '<b>Watch Folder (PC):</b> in desktop Brave, Edge or Chrome, click <b>Watch Folder</b> on the Scan tab and pick your Xbox Game Bar Captures, Steam screenshots or Windows Screenshots folder. Use <b>+ Add folder</b> to watch several folders at the same time, for example Xbox Game Bar <b>Captures</b> and the PC <b>DinoExports</b> folder (Steam or Xbox/Game Pass). Files already there are ignored; each new one lands in the shared <b>New Captures Queue</b> (tagged with the folder it came from) for a 1-click Scan, or turn on <b>Auto-scan new images</b>. Each screenshot folder has its own <b>ARK filenames only</b> switch to skip captures from other games (Xbox Game Bar puts "ARK" in the name); Dino Export .ini files are always picked up. A <b>DinoExports</b> folder shows <b>🔄 Rescan</b> instead: it checks the .ini exports already in the folder, skips any dino (by its Dino ID) already in your Vault or queue, and queues the rest. Adding a DinoExports folder runs the same check once automatically. Each folder can be paused, resumed or removed on its own, and <b>Stop all</b> / <b>Resume all</b> handle every folder at once. Folders are remembered, so next time it is one click on <b>Resume all</b>.',
+    '<b>Watch Folder (PC):</b> in desktop Brave, Edge or Chrome, click <b>Watch Folder</b> on the Scan tab and pick your Xbox Game Bar Captures, Steam screenshots or Windows Screenshots folder. Use <b>+ Add folder</b> to watch several folders at the same time, for example Xbox Game Bar <b>Captures</b> and the PC <b>DinoExports</b> folder (Steam or Xbox/Game Pass). Files already there are ignored; each new one lands in the shared <b>New Captures Queue</b> (tagged with the folder it came from) for a 1-click Scan, or turn on <b>Auto-scan new images</b>. Each screenshot folder has its own <b>ARK filenames only</b> switch to skip captures from other games (Xbox Game Bar puts "ARK" in the name), and screenshots of the Ark Manager window itself are always skipped; Dino Export .ini files are always picked up. Use <b>✂️ Crop &amp; Scan</b> on a queued image to crop it in the crop box before scanning, or turn on <b>Auto-crop Watch Folder images</b> to crop every queued image to your saved crop or a layout preset (Center Tooltip, Left / Right Inventory, Cryopod) automatically, which sends fewer pixels and uses fewer AI Neurons. A <b>DinoExports</b> folder shows <b>🔄 Rescan</b> instead: it checks the .ini exports already in the folder, skips any dino (by its Dino ID) already in your Vault or queue, and queues the rest. Adding a DinoExports folder runs the same check once automatically. Each folder can be paused, resumed or removed on its own, and <b>Stop all</b> / <b>Resume all</b> handle every folder at once. Folders are remembered, so next time it is one click on <b>Resume all</b>.',
   ])) + helpCard('PC Dino Export (Steam & Xbox/Game Pass) (.ini), no AI scan needed', helpList([
     'In game, open your tamed dino’s radial menu and choose <b>Export</b>. This works on PC in both the Steam and the Xbox / Game Pass versions of ASA. The file lands in <code>ShooterGame\\Saved\\DinoExports</code> inside your ARK install.',
     '<b>Steam:</b> <code>...\\ARK Survival Ascended\\ShooterGame\\Saved\\DinoExports</code>',
@@ -1111,6 +1111,8 @@ const WATCH_FOLDERS_KEY = 'ark_manager_watch_folders';   // localStorage [{ id, 
 const WATCH_AUTOSCAN_KEY = 'ark_manager_watch_autoscan';
 const WATCH_POLL_MS = 2500;
 const WATCH_IMAGE_RE = /\.(png|jpe?g|webp)$/i;
+// v20261225-33: ARK filenames only, but never screenshots of the Ark Manager window.
+const arkWatchNameOk = (name) => /ark/i.test(String(name || '')) && !/^ark\s*manager/i.test(String(name || ''));
 const WATCH_EMPTY_TICKS = 4; // ~10 s: an export still empty by then hit the ASA 0-byte bug
 const watchSupported = () => typeof window.showDirectoryPicker === 'function';
 const watchPref = (key) => { try { return localStorage.getItem(key) === '1'; } catch { return false; } };
@@ -1294,7 +1296,8 @@ async function pollFolder(f) {
     ready.sort((a, b) => a.file.lastModified - b.file.lastModified);
     for (const x of ready) {
       // The ARK filter only applies to image filenames; Dino Export .ini files always pass through.
-      if (f.arkOnly && !x.ini && !/ark/i.test(x.name)) continue;
+      // v20261225-33: also skip Game Bar screenshots of the Ark Manager window itself ("Ark Manager · ASA Dino & Blueprint Tracker ...").
+      if (f.arkOnly && !x.ini && !arkWatchNameOk(x.name)) continue;
       let url = '';
       if (!x.ini) { try { url = URL.createObjectURL(x.file); } catch {} }
       // A re-export overwrites its file: keep only the newest copy queued (per folder).
@@ -1349,11 +1352,17 @@ async function scanQueued(id, { auto = false } = {}) {
   if (aiPaused()) { if (!auto) toast('AI scanning is paused until the daily limit resets — ' + q.name + ' stays in the queue'); return; }
   if (scan.scanning || scan.saving) { if (!auto) toast('Wait for the current scan to finish'); return; }
   if (!auto && scan.draft && !confirm('Replace the unsaved scan you are reviewing with ' + q.name + '?')) return;
+  // v20261225-33: optional auto-crop before the image is sent to the AI scan.
+  let scanFile = q.file;
+  if (watchAutoCropOn()) {
+    try { scanFile = await applyWatchAutoCrop(q.file, activeWatchCropRect()); }
+    catch (e) { console.warn(e); if (!auto) toast('Could not auto-crop ' + q.name + '; scanning the full image'); scanFile = q.file; }
+  }
   removeQueued(id);
   refreshWatchUi();
   if (route.view !== 'scan') { location.hash = '#scan'; }
   try {
-    const image = await compressImage(q.file);
+    const image = await compressImage(scanFile);
     scan = { ...freshScan(), hint: scan.hint === 'server_info' ? '' : scan.hint, image, imageName: q.name };
     render();
     await runScan();
@@ -1733,6 +1742,7 @@ function watchQueueHtml() {
       (q.folderName && (multi || watch.folders.length > 1) ? '<span class="watch-src" title="From watched folder ' + esc(q.folderName) + '">📁 ' + esc(q.folderName) + '</span>' : '') +
       '<span>' + esc(watchTime(q.lastModified)) + '</span></div></div>' +
       '<div class="watch-actions"><button class="btn sm success" type="button" data-action="watch-scan" data-id="' + esc(q.id) + '"' + (busy || (aiPaused() && !q.ini) ? ' disabled' : '') + '>' + (q.ini ? '📄 Review' : '✨ Scan') + '</button>' +
+      (q.ini ? '' : '<button class="btn sm" type="button" data-action="watch-crop-scan" data-id="' + esc(q.id) + '" title="Crop this capture to just the stats or tooltip, then scan only that area (uses fewer AI Neurons)"' + (busy || aiPaused() ? ' disabled' : '') + '>✂️ Crop &amp; Scan</button>') +
       '<button class="btn sm ghost" type="button" data-action="watch-dismiss" data-id="' + esc(q.id) + '" aria-label="Dismiss ' + esc(q.name) + '">Dismiss</button></div>' +
     '</li>').join('') + '</ul></div>';
 }
@@ -1809,7 +1819,9 @@ function watchFolderHtml() {
     (n ? '<ul class="watch-folders">' + watch.folders.map(folderRowHtml).join('') + '</ul>' : '') +
     '<div class="watch-opts">' +
       '<label class="watch-opt" title="When off, new screenshots wait in the queue for a 1-click Scan, so nothing uses a scan until you choose. Dino Export .ini files are always read right away, even while AI scans are paused."><input type="checkbox" data-watch-opt="autoScan"' + (watch.autoScan ? ' checked' : '') + (aiPaused() ? ' disabled' : '') + '> <span>Auto-scan new images</span><small>' + (aiPaused() ? 'Paused until the daily AI limit resets at ' + esc(aiResetLabel(aiQuota.resets_at)) + '; captures stay queued' : watch.autoScan ? 'New captures scan automatically when the Scan tab is idle' : 'Off: new captures wait in the queue for 1-click Scan') + '</small></label>' +
+      '<label class="watch-opt" title="Crop queued Watch Folder images to the chosen region before scanning, so only that area is sent and fewer AI Neurons are used. Dino Export .ini files are never cropped."><input type="checkbox" data-watch-opt="autoCrop"' + (watchAutoCropOn() ? ' checked' : '') + '> <span>✂️ Auto-crop Watch Folder images</span><small>' + (watchAutoCropOn() ? 'On: Scan and Auto-scan crop images to ' + esc(watchCropPresetLabel()) + ' (' + esc(cropRectSummary(activeWatchCropRect())) + ')' : 'Off: queued images scan in full unless you use ✂️ Crop &amp; Scan') + '</small></label>' +
     '</div>' +
+    (watchAutoCropOn() ? watchCropPresetsHtml() : '') +
     (anyActive ? '<p class="small faint watch-hint">Files already in a screenshot folder are ignored when watching starts.' + (isWindowsClient() ? '' : ' A <b>DinoExports</b> folder is checked when added, and <b>🔄 Rescan</b> checks it again anytime: .ini exports already in your Vault or queue are skipped, and new ones are queued (no AI scan used).') + ' Keep this Ark Manager tab or app window open while you play.</p>' : n ? '<p class="small faint watch-hint">Your folders are remembered. Click Resume (or Resume all) to start watching again.</p>' : '') +
     watchQueueHtml() +
   '</div>';
@@ -2922,6 +2934,8 @@ const actions = {
   'watch-resume': () => resumeWatchFolder(),
   'watch-stop': () => stopAllFolders('Stopped watching all folders'),
   'watch-scan': (el, id) => scanQueued(id),
+  'watch-crop-scan': (el, id) => cropScanQueued(id),
+  'watch-crop-preset': (el) => setWatchCropPreset(el.dataset.preset),
   'watch-dismiss': (el, id) => { removeQueued(id); refreshWatchUi(); },
   'copy-brave-flag': (el) => copyBraveFlag(el),
   'watch-clear': () => { while (watch.queue.length) removeQueued(watch.queue[0].id); refreshWatchUi(); },
@@ -3349,6 +3363,7 @@ document.addEventListener('change', (e) => {
       return;
     }
     if (t.dataset.watchOpt === 'autoScan') { watch.autoScan = t.checked; setWatchPref(WATCH_AUTOSCAN_KEY, t.checked); }
+    if (t.dataset.watchOpt === 'autoCrop') { setWatchPref(WATCH_AUTOCROP_KEY, t.checked); }
     refreshWatchUi();
     if (watch.autoScan) maybeAutoScanQueue();
     return;
@@ -4390,7 +4405,7 @@ function withOriginDefault(d) {
 
 /* ---------------- v20261225-32: desktop Capture & Crop Screen ---------------- */
 const CROP_KEY = 'ark_screen_crop_v1';
-const screenCrop = { root: null, canvas: null, rect: null, stream: null, drag: null };
+const screenCrop = { root: null, canvas: null, rect: null, stream: null, drag: null, onConfirm: null, fileName: 'screen-crop.jpg' };
 function loadCropRect() {
   try {
     const r = JSON.parse(localStorage.getItem(CROP_KEY) || 'null');
@@ -4444,27 +4459,68 @@ async function grabScreenFrame() {
     stopScreenStream(); // stop sharing immediately so the browser's sharing bar disappears
   }
 }
-async function openScreenCrop() {
-  if (!authUser || !canCaptureScreen()) { toast('Screen capture is not available in this browser. Use Win+Shift+S, then Ctrl+V here.'); return; }
+// Loads an image File/Blob onto a canvas (createImageBitmap, falling back to <img>).
+async function imageFileToCanvas(file) {
+  let bmp = null;
+  if (typeof createImageBitmap === 'function') { try { bmp = await createImageBitmap(file); } catch {} }
+  if (!bmp) {
+    const url = URL.createObjectURL(file);
+    try {
+      const img = new Image();
+      await new Promise((res, rej) => { img.onload = res; img.onerror = () => rej(new Error('Could not read image')); img.src = url; });
+      bmp = img;
+    } finally { URL.revokeObjectURL(url); }
+  }
+  const c = document.createElement('canvas');
+  c.width = bmp.width || bmp.naturalWidth; c.height = bmp.height || bmp.naturalHeight;
+  c.getContext('2d').drawImage(bmp, 0, 0);
+  if (typeof bmp.close === 'function') { try { bmp.close(); } catch {} }
+  if (!c.width || !c.height) throw new Error('Could not read image');
+  return c;
+}
+// v20261225-33: the crop modal works for a live screen frame (Capture & Crop Screen) or any
+// canvas/image, with an optional confirm callback (Watch Folder Crop & Scan).
+// opts: { source?: canvas|image|Blob|File, rect?, title?, hint?, confirmLabel?, fileName?, onConfirm?(file, info) }
+async function openScreenCrop(opts = {}) {
+  if (opts && (opts.nodeType || opts instanceof Blob)) opts = { source: opts };
+  const source = opts.source || null;
+  if (!source) {
+    if (!authUser || !canCaptureScreen()) { toast('Screen capture is not available in this browser. Use Win+Shift+S, then Ctrl+V here.'); return; }
+  } else if (!authUser) return;
   closeScreenCrop();
   let frame;
-  try { frame = await grabScreenFrame(); }
+  try {
+    if (!source) frame = await grabScreenFrame();
+    else if (source instanceof Blob) frame = await imageFileToCanvas(source);
+    else if (source instanceof HTMLCanvasElement) frame = source;
+    else {
+      frame = document.createElement('canvas');
+      frame.width = source.width || source.naturalWidth; frame.height = source.height || source.naturalHeight;
+      frame.getContext('2d').drawImage(source, 0, 0);
+    }
+  }
   catch (e) {
+    if (source) { toast('Could not open that image for cropping'); return; }
     if (e && (e.name === 'NotAllowedError' || e.name === 'AbortError')) toast('Screen capture was cancelled');
     else toast('Could not capture the screen. Use Win+Shift+S, then Ctrl+V here.');
     return;
   }
   screenCrop.canvas = frame;
-  screenCrop.rect = loadCropRect();
+  screenCrop.onConfirm = typeof opts.onConfirm === 'function' ? opts.onConfirm : null;
+  screenCrop.fileName = opts.fileName || (source ? 'watch-crop.jpg' : 'screen-crop.jpg');
+  const want = opts.rect;
+  screenCrop.rect = want && [want.x, want.y, want.w, want.h].every(Number.isFinite) && want.w > 0.02 && want.h > 0.02 ? { x: want.x, y: want.y, w: want.w, h: want.h } : loadCropRect();
+  const title = opts.title || 'Crop Screen Capture';
   const root = document.createElement('div');
   root.className = 'crop-screen'; root.id = 'crop-screen';
-  root.setAttribute('role', 'dialog'); root.setAttribute('aria-modal', 'true'); root.setAttribute('aria-label', 'Crop Screen Capture');
-  root.innerHTML = '<div class="crop-head"><b>Crop Screen Capture</b><span class="small muted">Drag the box around just the stats or tooltip, then scan only that area.</span></div>' +
+  root.setAttribute('role', 'dialog'); root.setAttribute('aria-modal', 'true'); root.setAttribute('aria-label', title);
+  root.innerHTML = '<div class="crop-head"><b>' + esc(title) + '</b><span class="small muted">' + esc(opts.hint || 'Drag the box around just the stats or tooltip, then scan only that area.') + '</span>' +
+    '<span class="crop-dims" data-crop-dims title="Size of the cropped image that will be scanned"></span></div>' +
     '<div class="crop-stage"><div class="crop-holder"><img class="crop-img" alt="Captured screen" draggable="false">' +
     '<div class="crop-box" tabindex="0"><i data-h="nw"></i><i data-h="ne"></i><i data-h="sw"></i><i data-h="se"></i></div></div></div>' +
     '<div class="crop-bar"><button type="button" class="btn" data-crop="cancel">Cancel</button>' +
     '<button type="button" class="btn" data-crop="full">Use Full Frame</button>' +
-    '<button type="button" class="btn primary" data-crop="scan">✂️ Scan Cropped Area</button></div>';
+    '<button type="button" class="btn primary" data-crop="scan">' + esc(opts.confirmLabel || '✂️ Scan Cropped Area') + '</button></div>';
   document.body.appendChild(root);
   screenCrop.root = root;
   document.body.classList.add('guided-open');
@@ -4481,11 +4537,18 @@ async function openScreenCrop() {
     await finishScreenCrop(mode === 'full');
   });
 }
+function updateCropDims() {
+  const root = screenCrop.root, src = screenCrop.canvas; if (!root || !src) return;
+  const el = root.querySelector('[data-crop-dims]'); if (!el) return;
+  const p = cropPixels(screenCrop.rect, src.width, src.height);
+  el.textContent = 'Crop: ' + p.outW + ' × ' + p.outH + ' px · full ' + src.width + ' × ' + src.height;
+}
 function layoutCropBox() {
   const root = screenCrop.root; if (!root) return;
   const box = root.querySelector('.crop-box'), r = screenCrop.rect;
   box.style.left = (r.x * 100) + '%'; box.style.top = (r.y * 100) + '%';
   box.style.width = (r.w * 100) + '%'; box.style.height = (r.h * 100) + '%';
+  updateCropDims();
 }
 function onCropDown(e) {
   const box = e.target.closest('.crop-box');
@@ -4527,6 +4590,7 @@ function onCropUp() {
   const d = screenCrop.drag; if (!d) return;
   screenCrop.drag = null;
   if (d.mode === 'new' && (screenCrop.rect.w < 0.03 || screenCrop.rect.h < 0.03)) { screenCrop.rect = d.start; layoutCropBox(); }
+  updateCropDims();
 }
 async function finishScreenCrop(full) {
   const src = screenCrop.canvas; if (!src) return;
@@ -4537,11 +4601,87 @@ async function finishScreenCrop(full) {
   c.width = p.outW; c.height = p.outH;
   c.getContext('2d').drawImage(src, p.x, p.y, p.w, p.h, 0, 0, p.outW, p.outH);
   const blob = await new Promise(res => c.toBlob(res, 'image/jpeg', 0.9));
+  const cb = screenCrop.onConfirm, fname = screenCrop.fileName || 'screen-crop.jpg';
   closeScreenCrop();
   if (!blob) { toast('Could not crop the capture'); return; }
-  await handleFile(new File([blob], 'screen-crop.jpg', { type: 'image/jpeg' }));
+  const file = new File([blob], fname, { type: 'image/jpeg' });
+  if (cb) { await cb(file, { rect: { ...rect }, full, width: p.outW, height: p.outH, sourceWidth: src.width, sourceHeight: src.height }); return; }
+  await handleFile(file);
 }
-window.ArkScreenCrop = { cropPixels, loadCropRect, isOpen: () => !!screenCrop.root, rect: () => screenCrop.rect && { ...screenCrop.rect }, streamActive: () => !!(screenCrop.stream && screenCrop.stream.getTracks().some(t => t.readyState === 'live')) };
+
+/* ---------------- v20261225-33: Watch Folder Crop & Scan + saved auto-crop region ---------------- */
+const WATCH_AUTOCROP_KEY = 'ark_manager_watch_autocrop';
+const WATCH_AUTOCROP_PRESET_KEY = 'ark_manager_watch_autocrop_preset';
+const WATCH_CROP_PRESETS = [
+  { id: 'saved', label: 'Saved Custom' },
+  { id: 'tooltip', label: 'Center Tooltip (50%×65%)', rect: { x: 0.25, y: 0.175, w: 0.5, h: 0.65 } },
+  { id: 'left', label: 'Left Inventory (45%×80%)', rect: { x: 0, y: 0.1, w: 0.45, h: 0.8 } },
+  { id: 'right', label: 'Right Inventory (45%×80%)', rect: { x: 0.55, y: 0.1, w: 0.45, h: 0.8 } },
+  { id: 'cryopod', label: 'Cryopod / Center Box (42%×55%)', rect: { x: 0.29, y: 0.225, w: 0.42, h: 0.55 } },
+];
+const watchAutoCropOn = () => watchPref(WATCH_AUTOCROP_KEY);
+function watchCropPresetId() {
+  try { const v = localStorage.getItem(WATCH_AUTOCROP_PRESET_KEY); if (WATCH_CROP_PRESETS.some(p => p.id === v)) return v; } catch {}
+  return 'saved';
+}
+function activeWatchCropRect() {
+  const p = WATCH_CROP_PRESETS.find(x => x.id === watchCropPresetId());
+  return p && p.rect ? { ...p.rect } : loadCropRect();
+}
+const watchCropPresetLabel = () => (WATCH_CROP_PRESETS.find(x => x.id === watchCropPresetId()) || WATCH_CROP_PRESETS[0]).label;
+const cropPct = (n) => Math.round(n * 100) + '%';
+const cropRectSummary = (r) => cropPct(r.x) + ',' + cropPct(r.y) + ' · ' + cropPct(r.w) + '×' + cropPct(r.h);
+function setWatchCropPreset(id) {
+  if (!WATCH_CROP_PRESETS.some(p => p.id === id)) return;
+  try { localStorage.setItem(WATCH_AUTOCROP_PRESET_KEY, id); } catch {}
+  refreshWatchUi();
+}
+function watchCropPresetsHtml() {
+  const cur = watchCropPresetId(), saved = loadCropRect();
+  return '<div class="watch-crop-presets" role="group" aria-label="Auto-crop region"><span class="small faint">Region:</span>' +
+    WATCH_CROP_PRESETS.map(p => '<button type="button" class="btn sm watch-crop-preset' + (p.id === cur ? ' active' : '') + '" data-action="watch-crop-preset" data-preset="' + p.id + '" aria-pressed="' + (p.id === cur) + '">' +
+      esc(p.label) + (p.id === 'saved' ? ' <span class="faint">' + esc(cropRectSummary(saved)) + '</span>' : '') + '</button>').join('') +
+    '<span class="small faint">Saved Custom updates whenever you crop with Capture &amp; Crop Screen or ✂️ Crop &amp; Scan.</span></div>';
+}
+// Pure-ish helper: crop an image File to a normalized rect (output capped at 1920px) -> new JPEG File.
+async function applyWatchAutoCrop(file, rect) {
+  const src = await imageFileToCanvas(file);
+  const p = cropPixels(rect || { x: 0, y: 0, w: 1, h: 1 }, src.width, src.height, 1920);
+  const c = document.createElement('canvas');
+  c.width = p.outW; c.height = p.outH;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#000'; ctx.fillRect(0, 0, c.width, c.height);
+  ctx.drawImage(src, p.x, p.y, p.w, p.h, 0, 0, p.outW, p.outH);
+  const blob = await new Promise(res => c.toBlob(res, 'image/jpeg', 0.9));
+  if (!blob) throw new Error('Could not crop image');
+  const base = String(file.name || 'capture').replace(/\.[^.]+$/, '');
+  return new File([blob], base + '-crop.jpg', { type: 'image/jpeg' });
+}
+async function cropScanQueued(id) {
+  const q = watch.queue.find(x => x.id === id);
+  if (!q || q.ini) return;
+  if (aiPaused()) { toast('AI scanning is paused until the daily limit resets — ' + q.name + ' stays in the queue'); return; }
+  if (scan.scanning || scan.saving) { toast('Wait for the current scan to finish'); return; }
+  if (scan.draft && !confirm('Replace the unsaved scan you are reviewing with ' + q.name + '?')) return;
+  let frame;
+  try { frame = await imageFileToCanvas(q.file); }
+  catch (e) { toast('Could not read ' + q.name); return; }
+  await openScreenCrop({
+    source: frame, rect: activeWatchCropRect(), title: '✂️ Crop & Scan · ' + q.name,
+    hint: 'Drag the box around just the stats or tooltip, then scan only that area.',
+    confirmLabel: '✂️ Scan Cropped Area', fileName: 'watch-crop.jpg',
+    onConfirm: async (file, info) => {
+      removeQueued(id);
+      refreshWatchUi();
+      if (route.view !== 'scan') location.hash = '#scan';
+      await handleFile(file);
+      // Crop & Scan scans right away, like the queue's Scan button.
+      if (scan.image && !scan.scanning && !aiPaused()) await runScan();
+    },
+  });
+}
+window.ArkWatchCrop = { applyWatchAutoCrop, activeWatchCropRect, arkWatchNameOk, presets: WATCH_CROP_PRESETS, cropRectSummary };
+window.ArkScreenCrop = { cropPixels, loadCropRect, open: openScreenCrop, isOpen: () => !!screenCrop.root, rect: () => screenCrop.rect && { ...screenCrop.rect }, streamActive: () => !!(screenCrop.stream && screenCrop.stream.getTracks().some(t => t.readyState === 'live')) };
 
 /* ---------------- v20261225-32: Android PWA Share Target ---------------- */
 const SHARE_CACHE = 'ark-share-target-v1';

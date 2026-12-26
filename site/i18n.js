@@ -1,4 +1,4 @@
-/* Ark Manager translation data (v20261225-32). English is the source language. */
+/* Ark Manager translation data (v20261225-33). English is the source language. */
 window.ARK_I18N_DATA =
 {
  "strings": {
@@ -9526,7 +9526,7 @@ window.ARK_I18N_DATA =
   ]
  }
 };
-/* Ark Manager i18n (v20261225-32): zero-build UI translations for 9 languages.
+/* Ark Manager i18n (v20261225-33): zero-build UI translations for 9 languages.
    English is the source language: the app keeps rendering English, and this module translates the
    rendered DOM (text nodes + placeholder/title/aria-label/alt attributes) into the active language.
    Switching languages restores the English originals and re-translates, with no page reload. */

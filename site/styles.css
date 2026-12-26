@@ -877,3 +877,7 @@ body.guided-open{overflow:hidden}
 .pill.gear-crafted{color:#fdba74;border-color:#9a5a1a;background:rgba(249,115,22,.12)}
 .pill.gear-looted{color:#cbd5e1;border-color:#475569;background:rgba(148,163,184,.08)}
 .pill.tag-bonus,.pill.tag-crafter{color:#e2e8f0;border-color:#334155;background:rgba(148,163,184,.08)}
+/* v20261225-33: Watch Folder Crop & Scan + auto-crop presets */
+.crop-dims{margin-left:auto;font-size:12px;font-weight:600;color:#67e8f9;white-space:nowrap}
+.watch-crop-presets{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:8px}
+.watch-crop-preset.active{border-color:#22d3ee;color:#67e8f9;background:rgba(34,211,238,.12)}

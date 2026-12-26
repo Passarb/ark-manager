@@ -1,6 +1,16 @@
 {
   "releases": [
     {
+      "version": "20261225-33",
+      "date": "December 25, 2026",
+      "title": "Watch Folder Crop & Scan, auto-crop region, Ark Manager screenshot filter",
+      "highlights": [
+        "Each image in the Watch Folder New Captures Queue now has a ✂️ Crop & Scan button. It opens the same crop box as Capture & Crop Screen, shows the cropped size in pixels live, and scans only the cropped area, which uses fewer AI Neurons.",
+        "Auto-crop Watch Folder images (off by default) crops queued images before Scan or Auto-scan new images. Pick Saved Custom, which updates whenever you crop, or a preset: Center Tooltip, Left Inventory, Right Inventory, or Cryopod / Center Box. Dino Export .ini files are never cropped.",
+        "With ARK filenames only on, Watch Folder now skips Windows Game Bar screenshots of the Ark Manager window itself."
+      ]
+    },
+    {
       "version": "20261225-32",
       "date": "December 25, 2026",
       "title": "Device-tailored Scan, Capture & Crop Screen, Android sharing, dino origin & gear source",
