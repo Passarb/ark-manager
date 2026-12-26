@@ -1,6 +1,14 @@
 {
   "releases": [
     {
+      "version": "20261225-36",
+      "date": "December 26, 2026",
+      "title": "Capture & Crop keeps Ark Manager in front",
+      "highlights": [
+        "Capture & Crop Screen now keeps Ark Manager in front after you pick the window or screen to capture, so the crop box is ready right away instead of falling behind the game."
+      ]
+    },
+    {
       "version": "20261225-35",
       "date": "2026-12-26",
       "title": "Gemini 3 Flash fallback & auto-discovery",

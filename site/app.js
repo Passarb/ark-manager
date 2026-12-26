@@ -40,7 +40,7 @@ const aiOff = () => aiPaused() ? ' disabled aria-disabled="true" title="AI scann
 
 /* ---------------- Discord auth ---------------- */
 let authUser = null;
-const APP_VERSION = '20261225-35';
+const APP_VERSION = '20261225-36';
 const REQUEST_SENT_MSG = 'Request sent — waiting for tribe owner approval';
 const DISCORD_INVITE_URL = 'https://discord.gg/AykRTQhrcF';
 const AUTH_ERRORS = {
@@ -4435,14 +4435,26 @@ function closeScreenCrop() {
 window.addEventListener('pagehide', closeScreenCrop);
 async function grabScreenFrame() {
   let stream;
-  // v20261225-35: keep Ark Manager focused (on top) while the user picks the window to capture.
+  // v20261225-36: keep Ark Manager focused (on top) after the user picks the window to capture.
+  // setFocusBehavior must be called BEFORE getDisplayMedia: the browser finalizes the focus
+  // decision as the getDisplayMedia promise resolves, so a call after an await is too late.
   let controller = null;
   if (typeof CaptureController === 'function') { try { controller = new CaptureController(); } catch { controller = null; } }
+  const applyFocusBehavior = () => {
+    if (!controller || typeof controller.setFocusBehavior !== 'function') return;
+    try { controller.setFocusBehavior('focus-capturing-application'); }
+    catch (e) {
+      if (e && (e instanceof TypeError || e.name === 'TypeError')) {
+        try { controller.setFocusBehavior('no-focus-change'); } catch {}
+      }
+    }
+  };
   const cancelled = (e) => !!(e && (e.name === 'NotAllowedError' || e.name === 'AbortError'));
   const badController = (e) => !!(e && (e instanceof TypeError || e.name === 'TypeError' || e.name === 'OverconstrainedError'));
   const grab = async (simple) => {
     const opts = simple ? { video: true } : { video: { cursor: 'never' }, audio: false };
     if (controller) opts.controller = controller;
+    applyFocusBehavior(); // before the call, so the focus decision is not finalized yet
     try { return await navigator.mediaDevices.getDisplayMedia(opts); }
     catch (e) {
       if (controller && !cancelled(e) && badController(e)) {
@@ -4457,7 +4469,6 @@ async function grabScreenFrame() {
     if (cancelled(e)) throw e;
     stream = await grab(true);
   }
-  try { if (controller && typeof controller.setFocusBehavior === 'function') controller.setFocusBehavior('no-focus-change'); } catch {}
   screenCrop.stream = stream;
   try {
     const video = document.createElement('video');
