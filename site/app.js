@@ -40,7 +40,7 @@ const aiOff = () => aiPaused() ? ' disabled aria-disabled="true" title="AI scann
 
 /* ---------------- Discord auth ---------------- */
 let authUser = null;
-const APP_VERSION = '20261225-33';
+const APP_VERSION = '20261225-34';
 const REQUEST_SENT_MSG = 'Request sent — waiting for tribe owner approval';
 const DISCORD_INVITE_URL = 'https://discord.gg/AykRTQhrcF';
 const AUTH_ERRORS = {
@@ -4435,11 +4435,29 @@ function closeScreenCrop() {
 window.addEventListener('pagehide', closeScreenCrop);
 async function grabScreenFrame() {
   let stream;
-  try { stream = await navigator.mediaDevices.getDisplayMedia({ video: { cursor: 'never' }, audio: false }); }
+  // v20261225-34: keep Ark Manager focused (on top) while the user picks the window to capture.
+  let controller = null;
+  if (typeof CaptureController === 'function') { try { controller = new CaptureController(); } catch { controller = null; } }
+  const cancelled = (e) => !!(e && (e.name === 'NotAllowedError' || e.name === 'AbortError'));
+  const badController = (e) => !!(e && (e instanceof TypeError || e.name === 'TypeError' || e.name === 'OverconstrainedError'));
+  const grab = async (simple) => {
+    const opts = simple ? { video: true } : { video: { cursor: 'never' }, audio: false };
+    if (controller) opts.controller = controller;
+    try { return await navigator.mediaDevices.getDisplayMedia(opts); }
+    catch (e) {
+      if (controller && !cancelled(e) && badController(e)) {
+        controller = null; // browser rejected the controller option: retry without it
+        return await navigator.mediaDevices.getDisplayMedia(simple ? { video: true } : { video: { cursor: 'never' }, audio: false });
+      }
+      throw e;
+    }
+  };
+  try { stream = await grab(false); }
   catch (e) {
-    if (e && (e.name === 'NotAllowedError' || e.name === 'AbortError')) throw e;
-    stream = await navigator.mediaDevices.getDisplayMedia({ video: true });
+    if (cancelled(e)) throw e;
+    stream = await grab(true);
   }
+  try { if (controller && typeof controller.setFocusBehavior === 'function') controller.setFocusBehavior('no-focus-change'); } catch {}
   screenCrop.stream = stream;
   try {
     const video = document.createElement('video');

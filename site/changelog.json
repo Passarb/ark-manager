@@ -1,6 +1,16 @@
 {
   "releases": [
     {
+      "version": "20261225-34",
+      "date": "December 26, 2026",
+      "title": "Capture & Crop stays on top, more reliable Gemini scans",
+      "highlights": [
+        "On desktop, Capture & Crop Screen now keeps the Ark Manager window on top after you pick the ARK window or screen, so the crop box is ready right away instead of hiding behind the game.",
+        "When a scan falls back to Google Gemini, Gemini 2.5 thinking is turned off and any thinking text is ignored, so the stats JSON is read cleanly. If Gemini is overloaded, times out, or returns an unreadable reply, the scan tries the lighter Gemini model before giving up.",
+        "Failed scans now record a short, redacted reason (provider, model and status) so problems can be diagnosed. No keys or secrets are stored."
+      ]
+    },
+    {
       "version": "20261225-33",
       "date": "December 25, 2026",
       "title": "Watch Folder Crop & Scan, auto-crop region, Ark Manager screenshot filter",

@@ -1,6 +1,6 @@
 // Ark Manager service worker: makes the app installable. Network only (cache: 'no-store' on navigations),
 // so installed PWAs never get stuck on stale HTML or old app versions.
-const SW_VERSION = '20261225-33';
+const SW_VERSION = '20261225-34';
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()));
 // v20261225-33: Android share target. Shared screenshots / .ini exports are parked in a short-lived

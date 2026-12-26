@@ -127,8 +127,11 @@ class GeminiHttpError extends Error {
   }
 }
 
-async function callGeminiModel(env, base, model, prompt, dataUrl) {
+async function callGeminiModel(env, base, model, prompt, dataUrl, noThinking = false) {
   const img = splitDataUrl(dataUrl);
+  // v20261225-34: disable Gemini 2.5 thinking so thought text can't eat the reply or break JSON parsing.
+  const useThinking = !noThinking && /^gemini-2\.5-/.test(model);
+  const generationConfig = { responseMimeType: 'application/json', temperature: 0.1, ...(useThinking ? { thinkingConfig: { thinkingBudget: 0 } } : {}) };
   let res;
   try {
     res = await fetch(`${base}/models/${encodeURIComponent(model)}:generateContent`, {
@@ -136,21 +139,36 @@ async function callGeminiModel(env, base, model, prompt, dataUrl) {
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': String(env.GEMINI_API_KEY) },
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: GEMINI_SYSTEM }] },
-        contents: [{ role: 'user', parts: [{ text: prompt }, { inline_data: { mime_type: img.mime, data: img.data } }] }],
-        generationConfig: { responseMimeType: 'application/json', temperature: 0.1 },
+        contents: [{ role: 'user', parts: [{ text: prompt }, { inlineData: { mimeType: img.mime, data: img.data } }] }],
+        generationConfig,
       }),
       signal: AbortSignal.timeout(60000),
     });
   } catch (e) {
-    throw new Error(redactSecrets('Gemini request failed: ' + String((e && e.message) || e), env));
+    const err = new Error(redactSecrets('Gemini request failed: ' + String((e && e.message) || e), env));
+    err.ai_model = model;
+    throw err;
   }
   const text = await res.text();
-  if (!res.ok) throw new GeminiHttpError(res.status, redactSecrets(text, env).slice(0, 2000), model);
-  let r;
-  try { r = JSON.parse(text); } catch { throw new Error('Gemini returned a non-JSON response'); }
-  const parts = r?.candidates?.[0]?.content?.parts;
-  const out = Array.isArray(parts) ? parts.map((p) => (p && p.text) || '').join('') : '';
-  return { model, data: extractJson(out), ai_provider: 'gemini' };
+  if (!res.ok) {
+    if (useThinking && res.status === 400 && /thinkingConfig|thinkingBudget|thinking_config|thinking_budget/i.test(text)) {
+      return callGeminiModel(env, base, model, prompt, dataUrl, true);
+    }
+    const err = new GeminiHttpError(res.status, redactSecrets(text, env).slice(0, 2000), model);
+    err.ai_model = model;
+    err.http_status = err.status;
+    throw err;
+  }
+  try {
+    let r;
+    try { r = JSON.parse(text); } catch { throw new Error('Gemini returned a non-JSON response'); }
+    const parts = r?.candidates?.[0]?.content?.parts;
+    const out = Array.isArray(parts) ? parts.filter((p) => p && !p.thought && p.text).map((p) => p.text).join('') : '';
+    return { model, data: extractJson(out), ai_provider: 'gemini' };
+  } catch (e) {
+    if (e && typeof e === 'object') { try { e.ai_model = model; } catch {} }
+    throw e;
+  }
 }
 
 // Classifies a Gemini failure: 'model' (try the lite model), 'daily', 'transient', or 'other'.
@@ -170,6 +188,11 @@ export function classifyGeminiError(e) {
   return 'other';
 }
 
+function geminiRetryable(e) {
+  if (e instanceof GeminiHttpError) return [500, 502, 503, 504].includes(e.status);
+  return true; // network failure, timeout, non-JSON response, or JSON parse error
+}
+
 // Runs Gemini: primary model, then gemini-2.5-flash-lite once if the primary returns 429 or 404.
 export async function viaGemini(env, prompt, dataUrl) {
   const base = geminiApiBase(env);
@@ -185,7 +208,10 @@ export async function viaGemini(env, prompt, dataUrl) {
       const kind = classifyGeminiError(e);
       kinds.push(kind);
       console.error('Gemini scan failed', model, kind, redactSecrets((e && e.message) || e, env), e instanceof GeminiHttpError ? redactSecrets(e.bodyText, env).slice(0, 300) : '');
-      if (kind !== 'model' && kind !== 'daily' && kind !== 'transient') break;
+      // v20261225-34: also try the next model on overload (500/502/503/504), network/timeout and bad-JSON errors.
+      // Stop early only on 400/401/403 (bad key, permission, malformed request).
+      if (e instanceof GeminiHttpError && [400, 401, 403].includes(e.status)) break;
+      if (kind !== 'model' && kind !== 'daily' && kind !== 'transient' && !geminiRetryable(e)) break;
     }
   }
   const quotaKinds = kinds.filter((k) => k === 'daily' || k === 'transient');
@@ -196,7 +222,14 @@ export async function viaGemini(env, prompt, dataUrl) {
     }
     throw new AiBusyError();
   }
-  throw new Error(redactSecrets('Gemini could not read the picture: ' + String((last && last.message) || last), env));
+  const finalErr = new Error(redactSecrets('Gemini could not read the picture: ' + String((last && last.message) || last), env));
+  // v20261225-34: carry the model and HTTP status so failed scans can record them.
+  if (last && typeof last === 'object') {
+    if (last.ai_model) finalErr.ai_model = last.ai_model;
+    const st = last.http_status ?? (typeof last.status === 'number' ? last.status : null);
+    if (st) finalErr.http_status = st;
+  }
+  throw finalErr;
 }
 
 // v20261225-28: remember which provider actually failed so error messages name it.

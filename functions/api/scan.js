@@ -248,6 +248,8 @@ export async function onRequestPost({ request, env }) {
     out = await p.run(env, prompt, toDataUrl(img.bytes, img.contentType));
   } catch (e) {
     console.error('scan failed', p.name, redactSecrets((e && e.message) || e, env));
+    // v20261225-34: keep a compact, redacted failure reason so rejected scans can be diagnosed later.
+    try { await env.DB.prepare('UPDATE scans SET result_json = ? WHERE id = ?').bind(JSON.stringify({ error: true, provider: (e && e.ai_provider) || p.name, model: (e && e.ai_model) || null, status: (e && (e.http_status || (typeof e.status === 'number' ? e.status : null))) || null, message: redactSecrets(String((e && e.message) || e), env).slice(0, 280) }), scanId).run(); } catch {}
     if (isAiQuotaExhausted(e)) return aiQuotaPausedResponse(e.status && e.status.paused ? e.status : await getAiQuotaStatus(env));
     if (isAiBusy(e)) return aiBusyResponse();
     if (p.name === 'workers-ai' && isQuotaError(e)) return aiQuotaPausedResponse(await tripAiQuotaPause(env, (e && e.message) || e));
