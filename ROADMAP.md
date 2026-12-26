@@ -46,20 +46,21 @@ Release notes for every version are in [`site/changelog.json`](site/changelog.js
     - Automatic **Offline** (4+ min unreachable) and **Back Online** alerts to each server's Discord channel (or external webhook) plus optional alerts for users who `⭐` favorite a server.
     - Live Official event rates banner (such as 2x/3x EVO weekend multipliers) on the Servers tab.
 
+11. **Tribe members Discord status & 1-click invite.** In **Servers → My Tribes** under the Members list, flag tribe members who haven't joined the Ark Manager Discord server yet and provide a one-click action to send or share a Discord invite directly from the app.
 
 ## Discord Expansion (Post-Beta)
 
-11. **Discord `#directory`, slash commands & live server rosters** (serverless Discord HTTP Interactions on Cloudflare Pages — zero always-on server cost):
+12. **Discord `#directory`, slash commands & live server rosters** (serverless Discord HTTP Interactions on Cloudflare Pages — zero always-on server cost):
     - **Read-only `#directory` channel (Yellow Pages):** Auto-updated index of active Official servers, Unofficial clusters, tribes, and breeders (built around cluster admins, breeders, and tribes, and easy to tune later).
     - **Auto-updated pinned server/cluster roster embeds (White Pages):** Keep a single pinned roster embed refreshed inside each verified server or cluster channel (such as `#na-pve-dragontopia6575`) whenever players verify or join/leave a tribe.
     - **`/roster [server]` & optional `/whois`:** Quick Discord lookups (private/ephemeral by default so they don't clutter chat; individual `/whois` kept optional and adjustable).
     - **Optional Gateway bot later:** Only if real-time presence or chat event listeners are ever needed.
-12. **"Add to your Discord"** for external tribe and cluster servers, using scoped multi-guild commands kept separate from the main Ark Manager Discord.
+13. **"Add to your Discord"** for external tribe and cluster servers, using scoped multi-guild commands kept separate from the main Ark Manager Discord.
 
 ## Unofficial Cluster Features (Post-Beta)
 
-13. **Cluster profiles & grouped maps.** Bundle all maps in an unofficial cluster under one profile card (rates, mod list, wipe schedule, and Discord invite) so players can favorite the whole cluster at once instead of adding each map separately.
-14. **Cluster-scoped leaderboards & season archives.** Keep boosted or modded clusters on their own leaderboards separate from Official 1x, and let cluster owners snapshot a **Season Hall of Fame** before a wipe so ended-season Vault dinos automatically archive cleanly.
-15. **Modded creature & custom cap support.** Let cluster owners declare their mod list (Paleo Ark, Additions Ascended, etc.) and custom level/stat caps so AI scans and `.ini` imports recognize modded dinos cleanly.
-16. **Cluster-scoped verified trade board.** Let players list verified (`✓✓`) dinos, eggs, and blueprints strictly within their cluster, backed by Discord `/whois` and `/roster` lookups so buyers and admins can confirm stats before trading.
-17. **Live server status & optional RCON / Nitrado hooks.** Show live player counts, uptime, and restart alerts on the cluster card, with optional RCON / BattleMetrics hooks for cluster owners who want deeper tribe verification or log automation.
+14. **Cluster profiles & grouped maps.** Bundle all maps in an unofficial cluster under one profile card (rates, mod list, wipe schedule, and Discord invite) so players can favorite the whole cluster at once instead of adding each map separately.
+15. **Cluster-scoped leaderboards & season archives.** Keep boosted or modded clusters on their own leaderboards separate from Official 1x, and let cluster owners snapshot a **Season Hall of Fame** before a wipe so ended-season Vault dinos automatically archive cleanly.
+16. **Modded creature & custom cap support.** Let cluster owners declare their mod list (Paleo Ark, Additions Ascended, etc.) and custom level/stat caps so AI scans and `.ini` imports recognize modded dinos cleanly.
+17. **Cluster-scoped verified trade board.** Let players list verified (`✓✓`) dinos, eggs, and blueprints strictly within their cluster, backed by Discord `/whois` and `/roster` lookups so buyers and admins can confirm stats before trading.
+18. **Live server status & optional RCON / Nitrado hooks.** Show live player counts, uptime, and restart alerts on the cluster card, with optional RCON / BattleMetrics hooks for cluster owners who want deeper tribe verification or log automation.
