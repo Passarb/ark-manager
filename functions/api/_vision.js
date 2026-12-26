@@ -9,8 +9,9 @@ import {
 } from './_ai_quota.js';
 
 const XAI_DEFAULT = 'grok-4.7';
-export const GEMINI_DEFAULT_MODEL = 'gemini-2.5-flash';
-export const GEMINI_LITE_MODEL = 'gemini-2.5-flash-lite';
+export const GEMINI_DEFAULT_MODEL = 'gemini-3.6-flash';
+export const GEMINI_LITE_MODEL = 'gemini-3.1-flash-lite';
+export const GEMINI_FALLBACK_MODELS = ['gemini-3.6-flash', 'gemini-3.8-flash', 'gemini-3.1-flash-lite', 'gemini-2.5-flash', 'gemini-2.5-flash-lite'];
 const GEMINI_API = 'https://generativelanguage.googleapis.com/v1beta';
 // Neither of these needs a one-time licence acceptance on Workers AI.
 const CF_MODELS = ['@cf/meta/llama-4-scout-17b-16e-instruct', '@cf/mistralai/mistral-small-3.1-24b-instruct'];
@@ -193,25 +194,57 @@ function geminiRetryable(e) {
   return true; // network failure, timeout, non-JSON response, or JSON parse error
 }
 
-// Runs Gemini: primary model, then gemini-2.5-flash-lite once if the primary returns 429 or 404.
+async function discoverGeminiFlashModels(env, base, tried) {
+  try {
+    const res = await fetch(`${base}/models`, {
+      headers: { 'x-goog-api-key': String(env.GEMINI_API_KEY) },
+      signal: AbortSignal.timeout(10000),
+    });
+    if (!res.ok) return [];
+    const data = await res.json();
+    const list = Array.isArray(data && data.models) ? data.models : [];
+    const names = list
+      .filter((m) => m && Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent'))
+      .map((m) => String(m.name || '').replace(/^models\//, ''))
+      .filter((n) => /^gemini-/i.test(n) && /flash/i.test(n) && !/(image|tts|audio|embedding|live|robotics|computer-use)/i.test(n) && !tried.has(n));
+    // Prefer newer stable flash models first.
+    names.sort((a, b) => b.localeCompare(a));
+    return names.slice(0, 3);
+  } catch { return []; }
+}
+
+// Runs Gemini: tries current Flash models (and auto-discovers live models via /models if all return 404).
 export async function viaGemini(env, prompt, dataUrl) {
   const base = geminiApiBase(env);
   const primary = String(env.GEMINI_MODEL || GEMINI_DEFAULT_MODEL).trim() || GEMINI_DEFAULT_MODEL;
-  const models = primary === GEMINI_LITE_MODEL ? [primary] : [primary, GEMINI_LITE_MODEL];
+  const models = [primary, ...GEMINI_FALLBACK_MODELS.filter((m) => m !== primary)];
+  const tried = new Set();
   const kinds = [];
   let last;
-  for (const model of models) {
-    try {
-      return await callGeminiModel(env, base, model, prompt, dataUrl);
-    } catch (e) {
-      last = e;
-      const kind = classifyGeminiError(e);
-      kinds.push(kind);
-      console.error('Gemini scan failed', model, kind, redactSecrets((e && e.message) || e, env), e instanceof GeminiHttpError ? redactSecrets(e.bodyText, env).slice(0, 300) : '');
-      // v20261225-34: also try the next model on overload (500/502/503/504), network/timeout and bad-JSON errors.
-      // Stop early only on 400/401/403 (bad key, permission, malformed request).
-      if (e instanceof GeminiHttpError && [400, 401, 403].includes(e.status)) break;
-      if (kind !== 'model' && kind !== 'daily' && kind !== 'transient' && !geminiRetryable(e)) break;
+  const runList = async (list) => {
+    for (const model of list) {
+      if (tried.has(model)) continue;
+      tried.add(model);
+      try {
+        return await callGeminiModel(env, base, model, prompt, dataUrl);
+      } catch (e) {
+        last = e;
+        const kind = classifyGeminiError(e);
+        kinds.push(kind);
+        console.error('Gemini scan failed', model, kind, redactSecrets((e && e.message) || e, env), e instanceof GeminiHttpError ? redactSecrets(e.bodyText, env).slice(0, 300) : '');
+        if (e instanceof GeminiHttpError && [400, 401, 403].includes(e.status)) return { stop: true };
+        if (kind !== 'model' && kind !== 'daily' && kind !== 'transient' && !geminiRetryable(e)) return { stop: true };
+      }
+    }
+    return null;
+  };
+  const first = await runList(models);
+  if (first && !first.stop) return first;
+  if (!first && kinds.length && kinds.every((k) => k === 'model')) {
+    const discovered = await discoverGeminiFlashModels(env, base, tried);
+    if (discovered.length) {
+      const second = await runList(discovered);
+      if (second && !second.stop) return second;
     }
   }
   const quotaKinds = kinds.filter((k) => k === 'daily' || k === 'transient');

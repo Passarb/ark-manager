@@ -40,7 +40,7 @@ const aiOff = () => aiPaused() ? ' disabled aria-disabled="true" title="AI scann
 
 /* ---------------- Discord auth ---------------- */
 let authUser = null;
-const APP_VERSION = '20261225-34';
+const APP_VERSION = '20261225-35';
 const REQUEST_SENT_MSG = 'Request sent — waiting for tribe owner approval';
 const DISCORD_INVITE_URL = 'https://discord.gg/AykRTQhrcF';
 const AUTH_ERRORS = {
@@ -4435,7 +4435,7 @@ function closeScreenCrop() {
 window.addEventListener('pagehide', closeScreenCrop);
 async function grabScreenFrame() {
   let stream;
-  // v20261225-34: keep Ark Manager focused (on top) while the user picks the window to capture.
+  // v20261225-35: keep Ark Manager focused (on top) while the user picks the window to capture.
   let controller = null;
   if (typeof CaptureController === 'function') { try { controller = new CaptureController(); } catch { controller = null; } }
   const cancelled = (e) => !!(e && (e.name === 'NotAllowedError' || e.name === 'AbortError'));
