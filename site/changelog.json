@@ -1,6 +1,18 @@
 {
   "releases": [
     {
+      "version": "20261225-32",
+      "date": "December 25, 2026",
+      "title": "Device-tailored Scan, Capture & Crop Screen, Android sharing, dino origin & gear source",
+      "highlights": [
+        "The Scan page now fits your device. On Windows and desktop PCs, the phone camera buttons (Take Photo and Guided Camera) are hidden, and Watch Folder, Capture & Crop Screen, Upload Screenshot and the PC Dino Export imports come first, with a tip: press Win+Shift+S to snip just the stat box, then Ctrl+V to save scan tokens. On phones and tablets, Watch Folder, Import DinoExports Folder and Capture & Crop Screen are hidden, and Guided Camera, Take Photo and Upload Screenshot stay front and center.",
+        "On desktop, Capture & Crop Screen grabs your ARK window or screen, stops sharing right away, and lets you drag a crop box around just the stats or tooltip. Scan Cropped Area sends only that crop (your last crop box is remembered), or choose Use Full Frame.",
+        "On Android, the installed Ark Manager app now appears in the Share menu. Share a screenshot or Dino Export .ini from the Xbox, Photos or Files app to Ark Manager and it opens straight in Scan.",
+        "Dinos can be tagged Tamed, Bred or Cloned, plus Neutered / Spayed. PC Dino Exports detect Neutered and bred dinos (imprint, mutations or ancestors) automatically, and an imprinted dino defaults to Bred. The tags show as badges on My Vault and Showcase cards, and My Vault has an origin filter.",
+        "Weapons, armor, saddles and blueprints can be tagged Blueprint, Crafted or Looted, with Crafting Bonus % and Crafted By. AI scans read these from the tooltip when they are shown, the badges appear on item cards, and My Vault has a gear source filter."
+      ]
+    },
+    {
       "version": "20261225-31",
       "date": "December 25, 2026",
       "title": "Guided camera scans, tribe ownership transfer, Showcase privacy & tribe servers",

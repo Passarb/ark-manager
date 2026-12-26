@@ -211,6 +211,32 @@ function costs(v) {
   return Object.keys(out).length ? out : null;
 }
 
+// v20261225-32: Dino Origin & Neutered, Gear Source tagging. Stored inside items.data_json (no schema change).
+export const DINO_ORIGINS = ['tamed', 'bred', 'cloned'];
+export const GEAR_SOURCES = ['blueprint', 'crafted', 'looted'];
+const truthy = (v) => v === true || v === 1 || /^(true|1|yes)$/i.test(String(v ?? '').trim());
+function dinoOrigin(s) {
+  const o = String(s.dino_origin ?? '').trim().toLowerCase();
+  if (DINO_ORIGINS.includes(o)) return o;
+  // Auto-default: an imprinted creature was bred (unless it is marked cloned).
+  return num(s.imprint_pct, 100) > 0 ? 'bred' : null;
+}
+function gearSource(v) {
+  const o = String(v ?? '').trim().toLowerCase();
+  if (GEAR_SOURCES.includes(o)) return o;
+  if (/blueprint|^bp$/.test(o)) return 'blueprint';
+  if (/craft/.test(o)) return 'crafted';
+  if (/loot|drop/.test(o)) return 'looted';
+  return null;
+}
+function craftingBonus(v) {
+  if (v === undefined || v === null || String(v).trim() === '') return null;
+  const m = /-?\d+(?:[.,]\d+)?/.exec(String(v));
+  if (!m) return null;
+  const n = Number(m[0].replace(',', '.'));
+  return Number.isFinite(n) ? Math.min(10000, Math.max(0, Math.round(n * 10) / 10)) : null;
+}
+
 // Normalises the dino / blueprint / chibi specific fields.
 export function cleanData(type, src) {
   const s = src || {};
@@ -228,6 +254,8 @@ export function cleanData(type, src) {
       traits: (Array.isArray(s.traits) ? s.traits : typeof s.traits === 'string' ? s.traits.split(',') : [])
         .map((t) => str(t, 60)).filter(Boolean).slice(0, 20),
       deceased: !!s.deceased,
+      dino_origin: dinoOrigin(s),
+      is_neutered: truthy(s.is_neutered),
       notes: str(s.notes, 1000),
     };
   }
@@ -259,6 +287,9 @@ export function cleanData(type, src) {
     stats: Object.fromEntries(BP_STATS[category].map((k) => [k, num(stats[k])])),
     ...blueprintCosts(s),
     clipped_tooltip: !!s.clipped_tooltip,
+    gear_source: gearSource(s.gear_source),
+    crafting_bonus: craftingBonus(s.crafting_bonus),
+    crafted_by: str(s.crafted_by, 60),
     notes: str(s.notes, 1000),
   };
 }

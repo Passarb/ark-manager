@@ -1,4 +1,4 @@
-/* Ark Manager translation data (v20261225-31). English is the source language. */
+/* Ark Manager translation data (v20261225-32). English is the source language. */
 window.ARK_I18N_DATA =
 {
  "strings": {
@@ -735,7 +735,44 @@ window.ARK_I18N_DATA =
    "A tribemate plays with their tribe on this server": "Un compañero de tribu juega con su tribu en este servidor",
    "tribe server": "servidor de la tribu",
    "🎯 Guided Camera": "🎯 Cámara guiada",
-   "🖼️ Photo library": "🖼️ Galería de fotos"
+   "🖼️ Photo library": "🖼️ Galería de fotos",
+   "Capture & Crop Screen": "Capturar y recortar pantalla",
+   "Grab your ARK window or screen, then crop just the stat box before scanning": "Captura la ventana o pantalla de ARK y recorta solo el cuadro de estadísticas antes de escanear",
+   "Tip: Press Win+Shift+S to snip just the stat box, then Ctrl+V here to save scan tokens.": "Consejo: pulsa Win+Shift+S para recortar solo el cuadro de estadísticas y luego Ctrl+V aquí para ahorrar tokens de escaneo.",
+   "Crop Screen Capture": "Recortar captura de pantalla",
+   "Drag the box around just the stats or tooltip, then scan only that area.": "Arrastra el cuadro alrededor solo de las estadísticas o la descripción y escanea solo esa zona.",
+   "Use Full Frame": "Usar imagen completa",
+   "Scan Cropped Area": "Escanear área recortada",
+   "Origin": "Origen",
+   "Unspecified": "Sin especificar",
+   "Tamed": "Domesticado",
+   "Bred": "Criado",
+   "Cloned": "Clonado",
+   "Neutered / Spayed": "Castrado / Esterilizado",
+   "Neutered": "Castrado",
+   "Gear source (optional)": "Origen del equipo (opcional)",
+   "Gear Source": "Origen del equipo",
+   "Crafting Bonus %": "Bonificación de fabricación %",
+   "Crafted By": "Fabricado por",
+   "Crafted": "Fabricado",
+   "Looted": "Saqueado",
+   "Any origin": "Cualquier origen",
+   "Any gear source": "Cualquier origen de equipo",
+   "Has craft bonus": "Con bonificación de fabricación",
+   "Origin not set": "Origen sin definir",
+   "Gear source not set": "Origen de equipo sin definir",
+   "Dino origin": "Origen del dino",
+   "Gear source": "Origen del equipo",
+   "Screen capture is not available in this browser. Use Win+Shift+S, then Ctrl+V here.": "La captura de pantalla no está disponible en este navegador. Usa Win+Shift+S y luego Ctrl+V aquí.",
+   "Screen capture was cancelled": "Se canceló la captura de pantalla",
+   "Could not capture the screen. Use Win+Shift+S, then Ctrl+V here.": "No se pudo capturar la pantalla. Usa Win+Shift+S y luego Ctrl+V aquí.",
+   "Could not crop the capture": "No se pudo recortar la captura",
+   "No shared file was received. Try sharing it again.": "No se recibió ningún archivo compartido. Intenta compartirlo de nuevo.",
+   "Shared file received — tap Scan with AI": "Archivo compartido recibido — pulsa Escanear con IA",
+   "Shared file is not an image or Dino Export .ini": "El archivo compartido no es una imagen ni un .ini de Dino Export",
+   "Captured screen": "Pantalla capturada",
+   "✂️ Capture & Crop Screen": "✂️ Capturar y recortar pantalla",
+   "✂️ Scan Cropped Area": "✂️ Escanear área recortada"
   },
   "pt-BR": {
    "(PC)": "(PC)",
@@ -1470,7 +1507,44 @@ window.ARK_I18N_DATA =
    "A tribemate plays with their tribe on this server": "Um companheiro de tribo joga com a tribo neste servidor",
    "tribe server": "servidor da tribo",
    "🎯 Guided Camera": "🎯 Câmera guiada",
-   "🖼️ Photo library": "🖼️ Galeria de fotos"
+   "🖼️ Photo library": "🖼️ Galeria de fotos",
+   "Capture & Crop Screen": "Capturar e recortar tela",
+   "Grab your ARK window or screen, then crop just the stat box before scanning": "Capture a janela ou tela do ARK e recorte só o quadro de estatísticas antes de escanear",
+   "Tip: Press Win+Shift+S to snip just the stat box, then Ctrl+V here to save scan tokens.": "Dica: pressione Win+Shift+S para recortar só o quadro de estatísticas e depois Ctrl+V aqui para economizar tokens de escaneamento.",
+   "Crop Screen Capture": "Recortar captura de tela",
+   "Drag the box around just the stats or tooltip, then scan only that area.": "Arraste a caixa ao redor só das estatísticas ou da dica e escaneie apenas essa área.",
+   "Use Full Frame": "Usar quadro inteiro",
+   "Scan Cropped Area": "Escanear área recortada",
+   "Origin": "Origem",
+   "Unspecified": "Não especificado",
+   "Tamed": "Domesticado",
+   "Bred": "Criado",
+   "Cloned": "Clonado",
+   "Neutered / Spayed": "Castrado / Esterilizado",
+   "Neutered": "Castrado",
+   "Gear source (optional)": "Origem do equipamento (opcional)",
+   "Gear Source": "Origem do equipamento",
+   "Crafting Bonus %": "Bônus de fabricação %",
+   "Crafted By": "Fabricado por",
+   "Crafted": "Fabricado",
+   "Looted": "Saqueado",
+   "Any origin": "Qualquer origem",
+   "Any gear source": "Qualquer origem de equipamento",
+   "Has craft bonus": "Com bônus de fabricação",
+   "Origin not set": "Origem não definida",
+   "Gear source not set": "Origem do equipamento não definida",
+   "Dino origin": "Origem do dino",
+   "Gear source": "Origem do equipamento",
+   "Screen capture is not available in this browser. Use Win+Shift+S, then Ctrl+V here.": "A captura de tela não está disponível neste navegador. Use Win+Shift+S e depois Ctrl+V aqui.",
+   "Screen capture was cancelled": "A captura de tela foi cancelada",
+   "Could not capture the screen. Use Win+Shift+S, then Ctrl+V here.": "Não foi possível capturar a tela. Use Win+Shift+S e depois Ctrl+V aqui.",
+   "Could not crop the capture": "Não foi possível recortar a captura",
+   "No shared file was received. Try sharing it again.": "Nenhum arquivo compartilhado foi recebido. Tente compartilhar novamente.",
+   "Shared file received — tap Scan with AI": "Arquivo compartilhado recebido — toque em Escanear com IA",
+   "Shared file is not an image or Dino Export .ini": "O arquivo compartilhado não é uma imagem nem um .ini de Dino Export",
+   "Captured screen": "Tela capturada",
+   "✂️ Capture & Crop Screen": "✂️ Capturar e recortar tela",
+   "✂️ Scan Cropped Area": "✂️ Escanear área recortada"
   },
   "fr": {
    "(PC)": "(PC)",
@@ -2205,7 +2279,44 @@ window.ARK_I18N_DATA =
    "A tribemate plays with their tribe on this server": "Un membre de la tribu joue avec sa tribu sur ce serveur",
    "tribe server": "serveur de la tribu",
    "🎯 Guided Camera": "🎯 Caméra guidée",
-   "🖼️ Photo library": "🖼️ Photothèque"
+   "🖼️ Photo library": "🖼️ Photothèque",
+   "Capture & Crop Screen": "Capturer et recadrer l'écran",
+   "Grab your ARK window or screen, then crop just the stat box before scanning": "Capturez la fenêtre ou l'écran d'ARK, puis recadrez uniquement la zone des stats avant de scanner",
+   "Tip: Press Win+Shift+S to snip just the stat box, then Ctrl+V here to save scan tokens.": "Astuce : appuyez sur Win+Shift+S pour capturer uniquement la zone des stats, puis Ctrl+V ici pour économiser des jetons de scan.",
+   "Crop Screen Capture": "Recadrer la capture d'écran",
+   "Drag the box around just the stats or tooltip, then scan only that area.": "Faites glisser le cadre autour des stats ou de l'infobulle uniquement, puis scannez seulement cette zone.",
+   "Use Full Frame": "Utiliser l'image entière",
+   "Scan Cropped Area": "Scanner la zone recadrée",
+   "Origin": "Origine",
+   "Unspecified": "Non précisé",
+   "Tamed": "Apprivoisé",
+   "Bred": "Élevé",
+   "Cloned": "Cloné",
+   "Neutered / Spayed": "Castré / Stérilisé",
+   "Neutered": "Castré",
+   "Gear source (optional)": "Origine de l'équipement (facultatif)",
+   "Gear Source": "Origine de l'équipement",
+   "Crafting Bonus %": "Bonus de fabrication %",
+   "Crafted By": "Fabriqué par",
+   "Crafted": "Fabriqué",
+   "Looted": "Pillé",
+   "Any origin": "Toute origine",
+   "Any gear source": "Toute origine d'équipement",
+   "Has craft bonus": "Avec bonus de fabrication",
+   "Origin not set": "Origine non définie",
+   "Gear source not set": "Origine d'équipement non définie",
+   "Dino origin": "Origine du dino",
+   "Gear source": "Origine de l'équipement",
+   "Screen capture is not available in this browser. Use Win+Shift+S, then Ctrl+V here.": "La capture d'écran n'est pas disponible dans ce navigateur. Utilisez Win+Shift+S, puis Ctrl+V ici.",
+   "Screen capture was cancelled": "La capture d'écran a été annulée",
+   "Could not capture the screen. Use Win+Shift+S, then Ctrl+V here.": "Impossible de capturer l'écran. Utilisez Win+Shift+S, puis Ctrl+V ici.",
+   "Could not crop the capture": "Impossible de recadrer la capture",
+   "No shared file was received. Try sharing it again.": "Aucun fichier partagé n'a été reçu. Essayez de le partager à nouveau.",
+   "Shared file received — tap Scan with AI": "Fichier partagé reçu — appuyez sur Scanner avec l'IA",
+   "Shared file is not an image or Dino Export .ini": "Le fichier partagé n'est ni une image ni un .ini Dino Export",
+   "Captured screen": "Écran capturé",
+   "✂️ Capture & Crop Screen": "✂️ Capturer et recadrer l'écran",
+   "✂️ Scan Cropped Area": "✂️ Scanner la zone recadrée"
   },
   "de": {
    "(PC)": "(PC)",
@@ -2940,7 +3051,44 @@ window.ARK_I18N_DATA =
    "A tribemate plays with their tribe on this server": "Ein Stammesmitglied spielt mit seinem Stamm auf diesem Server",
    "tribe server": "Stamm-Server",
    "🎯 Guided Camera": "🎯 Geführte Kamera",
-   "🖼️ Photo library": "🖼️ Fotomediathek"
+   "🖼️ Photo library": "🖼️ Fotomediathek",
+   "Capture & Crop Screen": "Bildschirm aufnehmen und zuschneiden",
+   "Grab your ARK window or screen, then crop just the stat box before scanning": "Nimm dein ARK-Fenster oder den Bildschirm auf und schneide vor dem Scan nur den Statistikbereich zu",
+   "Tip: Press Win+Shift+S to snip just the stat box, then Ctrl+V here to save scan tokens.": "Tipp: Drücke Win+Shift+S, um nur den Statistikbereich auszuschneiden, und dann hier Strg+V, um Scan-Tokens zu sparen.",
+   "Crop Screen Capture": "Bildschirmaufnahme zuschneiden",
+   "Drag the box around just the stats or tooltip, then scan only that area.": "Ziehe den Rahmen nur um die Werte oder den Tooltip und scanne nur diesen Bereich.",
+   "Use Full Frame": "Ganzes Bild verwenden",
+   "Scan Cropped Area": "Zugeschnittenen Bereich scannen",
+   "Origin": "Herkunft",
+   "Unspecified": "Nicht angegeben",
+   "Tamed": "Gezähmt",
+   "Bred": "Gezüchtet",
+   "Cloned": "Geklont",
+   "Neutered / Spayed": "Kastriert / Sterilisiert",
+   "Neutered": "Kastriert",
+   "Gear source (optional)": "Herkunft der Ausrüstung (optional)",
+   "Gear Source": "Herkunft der Ausrüstung",
+   "Crafting Bonus %": "Herstellungsbonus %",
+   "Crafted By": "Hergestellt von",
+   "Crafted": "Hergestellt",
+   "Looted": "Erbeutet",
+   "Any origin": "Jede Herkunft",
+   "Any gear source": "Jede Ausrüstungsherkunft",
+   "Has craft bonus": "Mit Herstellungsbonus",
+   "Origin not set": "Herkunft nicht festgelegt",
+   "Gear source not set": "Ausrüstungsherkunft nicht festgelegt",
+   "Dino origin": "Dino-Herkunft",
+   "Gear source": "Ausrüstungsherkunft",
+   "Screen capture is not available in this browser. Use Win+Shift+S, then Ctrl+V here.": "Bildschirmaufnahme ist in diesem Browser nicht verfügbar. Nutze Win+Shift+S und dann hier Strg+V.",
+   "Screen capture was cancelled": "Bildschirmaufnahme wurde abgebrochen",
+   "Could not capture the screen. Use Win+Shift+S, then Ctrl+V here.": "Bildschirm konnte nicht aufgenommen werden. Nutze Win+Shift+S und dann hier Strg+V.",
+   "Could not crop the capture": "Aufnahme konnte nicht zugeschnitten werden",
+   "No shared file was received. Try sharing it again.": "Es wurde keine geteilte Datei empfangen. Versuche, sie erneut zu teilen.",
+   "Shared file received — tap Scan with AI": "Geteilte Datei empfangen — tippe auf Mit KI scannen",
+   "Shared file is not an image or Dino Export .ini": "Die geteilte Datei ist weder ein Bild noch eine Dino-Export-.ini",
+   "Captured screen": "Aufgenommener Bildschirm",
+   "✂️ Capture & Crop Screen": "✂️ Bildschirm aufnehmen und zuschneiden",
+   "✂️ Scan Cropped Area": "✂️ Zugeschnittenen Bereich scannen"
   },
   "ru": {
    "(PC)": "(ПК)",
@@ -3675,7 +3823,44 @@ window.ARK_I18N_DATA =
    "A tribemate plays with their tribe on this server": "Соплеменник играет со своим племенем на этом сервере",
    "tribe server": "сервер племени",
    "🎯 Guided Camera": "🎯 Камера с рамкой",
-   "🖼️ Photo library": "🖼️ Галерея фото"
+   "🖼️ Photo library": "🖼️ Галерея фото",
+   "Capture & Crop Screen": "Захват и обрезка экрана",
+   "Grab your ARK window or screen, then crop just the stat box before scanning": "Захватите окно или экран ARK и обрежьте только область характеристик перед сканированием",
+   "Tip: Press Win+Shift+S to snip just the stat box, then Ctrl+V here to save scan tokens.": "Совет: нажмите Win+Shift+S, чтобы вырезать только область характеристик, затем Ctrl+V здесь, чтобы сэкономить токены сканирования.",
+   "Crop Screen Capture": "Обрезка снимка экрана",
+   "Drag the box around just the stats or tooltip, then scan only that area.": "Обведите рамкой только характеристики или подсказку и сканируйте только эту область.",
+   "Use Full Frame": "Использовать весь кадр",
+   "Scan Cropped Area": "Сканировать обрезанную область",
+   "Origin": "Происхождение",
+   "Unspecified": "Не указано",
+   "Tamed": "Приручён",
+   "Bred": "Выведен",
+   "Cloned": "Клонирован",
+   "Neutered / Spayed": "Кастрирован / Стерилизован",
+   "Neutered": "Кастрирован",
+   "Gear source (optional)": "Источник снаряжения (необязательно)",
+   "Gear Source": "Источник снаряжения",
+   "Crafting Bonus %": "Бонус крафта %",
+   "Crafted By": "Создано",
+   "Crafted": "Создано",
+   "Looted": "Найдено",
+   "Any origin": "Любое происхождение",
+   "Any gear source": "Любой источник снаряжения",
+   "Has craft bonus": "С бонусом крафта",
+   "Origin not set": "Происхождение не указано",
+   "Gear source not set": "Источник снаряжения не указан",
+   "Dino origin": "Происхождение дино",
+   "Gear source": "Источник снаряжения",
+   "Screen capture is not available in this browser. Use Win+Shift+S, then Ctrl+V here.": "Захват экрана недоступен в этом браузере. Используйте Win+Shift+S, затем Ctrl+V здесь.",
+   "Screen capture was cancelled": "Захват экрана отменён",
+   "Could not capture the screen. Use Win+Shift+S, then Ctrl+V here.": "Не удалось захватить экран. Используйте Win+Shift+S, затем Ctrl+V здесь.",
+   "Could not crop the capture": "Не удалось обрезать снимок",
+   "No shared file was received. Try sharing it again.": "Общий файл не получен. Попробуйте поделиться им снова.",
+   "Shared file received — tap Scan with AI": "Общий файл получен — нажмите «Сканировать с ИИ»",
+   "Shared file is not an image or Dino Export .ini": "Общий файл не является изображением или .ini экспорта дино",
+   "Captured screen": "Захваченный экран",
+   "✂️ Capture & Crop Screen": "✂️ Захват и обрезка экрана",
+   "✂️ Scan Cropped Area": "✂️ Сканировать обрезанную область"
   },
   "ja": {
    "(PC)": "(PC)",
@@ -4410,7 +4595,44 @@ window.ARK_I18N_DATA =
    "A tribemate plays with their tribe on this server": "部族メイトがこのサーバーで部族とプレイしています",
    "tribe server": "部族サーバー",
    "🎯 Guided Camera": "🎯 ガイド付きカメラ",
-   "🖼️ Photo library": "🖼️ 写真ライブラリ"
+   "🖼️ Photo library": "🖼️ 写真ライブラリ",
+   "Capture & Crop Screen": "画面をキャプチャして切り抜き",
+   "Grab your ARK window or screen, then crop just the stat box before scanning": "ARKのウィンドウまたは画面を取り込み、スキャン前にステータス部分だけを切り抜きます",
+   "Tip: Press Win+Shift+S to snip just the stat box, then Ctrl+V here to save scan tokens.": "ヒント: Win+Shift+S でステータス部分だけを切り取り、ここで Ctrl+V するとスキャントークンを節約できます。",
+   "Crop Screen Capture": "画面キャプチャを切り抜き",
+   "Drag the box around just the stats or tooltip, then scan only that area.": "ステータスやツールチップだけを囲むように枠をドラッグし、その範囲だけをスキャンします。",
+   "Use Full Frame": "全体を使う",
+   "Scan Cropped Area": "切り抜いた範囲をスキャン",
+   "Origin": "由来",
+   "Unspecified": "未指定",
+   "Tamed": "テイム",
+   "Bred": "ブリード",
+   "Cloned": "クローン",
+   "Neutered / Spayed": "去勢 / 避妊済み",
+   "Neutered": "去勢済み",
+   "Gear source (optional)": "装備の入手元（任意）",
+   "Gear Source": "装備の入手元",
+   "Crafting Bonus %": "クラフトボーナス %",
+   "Crafted By": "製作者",
+   "Crafted": "クラフト",
+   "Looted": "ルート品",
+   "Any origin": "すべての由来",
+   "Any gear source": "すべての装備入手元",
+   "Has craft bonus": "クラフトボーナスあり",
+   "Origin not set": "由来未設定",
+   "Gear source not set": "装備入手元未設定",
+   "Dino origin": "恐竜の由来",
+   "Gear source": "装備の入手元",
+   "Screen capture is not available in this browser. Use Win+Shift+S, then Ctrl+V here.": "このブラウザでは画面キャプチャを利用できません。Win+Shift+S を使い、ここで Ctrl+V してください。",
+   "Screen capture was cancelled": "画面キャプチャがキャンセルされました",
+   "Could not capture the screen. Use Win+Shift+S, then Ctrl+V here.": "画面をキャプチャできませんでした。Win+Shift+S を使い、ここで Ctrl+V してください。",
+   "Could not crop the capture": "キャプチャを切り抜けませんでした",
+   "No shared file was received. Try sharing it again.": "共有されたファイルを受信できませんでした。もう一度共有してください。",
+   "Shared file received — tap Scan with AI": "共有ファイルを受信しました — 「AIでスキャン」をタップ",
+   "Shared file is not an image or Dino Export .ini": "共有ファイルは画像でも恐竜エクスポートの .ini でもありません",
+   "Captured screen": "キャプチャした画面",
+   "✂️ Capture & Crop Screen": "✂️ 画面をキャプチャして切り抜き",
+   "✂️ Scan Cropped Area": "✂️ 切り抜いた範囲をスキャン"
   },
   "ko": {
    "(PC)": "(PC)",
@@ -5145,7 +5367,44 @@ window.ARK_I18N_DATA =
    "A tribemate plays with their tribe on this server": "부족원이 이 서버에서 부족과 함께 플레이합니다",
    "tribe server": "부족 서버",
    "🎯 Guided Camera": "🎯 가이드 카메라",
-   "🖼️ Photo library": "🖼️ 사진 보관함"
+   "🖼️ Photo library": "🖼️ 사진 보관함",
+   "Capture & Crop Screen": "화면 캡처 및 자르기",
+   "Grab your ARK window or screen, then crop just the stat box before scanning": "ARK 창이나 화면을 캡처한 뒤 스캔하기 전에 능력치 영역만 잘라냅니다",
+   "Tip: Press Win+Shift+S to snip just the stat box, then Ctrl+V here to save scan tokens.": "팁: Win+Shift+S로 능력치 영역만 캡처한 뒤 여기에서 Ctrl+V를 누르면 스캔 토큰을 절약할 수 있습니다.",
+   "Crop Screen Capture": "화면 캡처 자르기",
+   "Drag the box around just the stats or tooltip, then scan only that area.": "능력치나 툴팁만 둘러싸도록 상자를 드래그한 뒤 그 영역만 스캔하세요.",
+   "Use Full Frame": "전체 화면 사용",
+   "Scan Cropped Area": "자른 영역 스캔",
+   "Origin": "기원",
+   "Unspecified": "지정 안 함",
+   "Tamed": "테이밍",
+   "Bred": "교배",
+   "Cloned": "복제",
+   "Neutered / Spayed": "중성화 / 불임",
+   "Neutered": "중성화",
+   "Gear source (optional)": "장비 출처(선택)",
+   "Gear Source": "장비 출처",
+   "Crafting Bonus %": "제작 보너스 %",
+   "Crafted By": "제작자",
+   "Crafted": "제작",
+   "Looted": "전리품",
+   "Any origin": "모든 기원",
+   "Any gear source": "모든 장비 출처",
+   "Has craft bonus": "제작 보너스 있음",
+   "Origin not set": "기원 미설정",
+   "Gear source not set": "장비 출처 미설정",
+   "Dino origin": "공룡 기원",
+   "Gear source": "장비 출처",
+   "Screen capture is not available in this browser. Use Win+Shift+S, then Ctrl+V here.": "이 브라우저에서는 화면 캡처를 사용할 수 없습니다. Win+Shift+S를 누른 뒤 여기에서 Ctrl+V를 누르세요.",
+   "Screen capture was cancelled": "화면 캡처가 취소되었습니다",
+   "Could not capture the screen. Use Win+Shift+S, then Ctrl+V here.": "화면을 캡처하지 못했습니다. Win+Shift+S를 누른 뒤 여기에서 Ctrl+V를 누르세요.",
+   "Could not crop the capture": "캡처를 자르지 못했습니다",
+   "No shared file was received. Try sharing it again.": "공유된 파일을 받지 못했습니다. 다시 공유해 보세요.",
+   "Shared file received — tap Scan with AI": "공유 파일을 받았습니다 — AI로 스캔을 누르세요",
+   "Shared file is not an image or Dino Export .ini": "공유 파일이 이미지나 공룡 내보내기 .ini가 아닙니다",
+   "Captured screen": "캡처한 화면",
+   "✂️ Capture & Crop Screen": "✂️ 화면 캡처 및 자르기",
+   "✂️ Scan Cropped Area": "✂️ 자른 영역 스캔"
   },
   "zh-CN": {
    "(PC)": "(PC)",
@@ -5880,7 +6139,44 @@ window.ARK_I18N_DATA =
    "A tribemate plays with their tribe on this server": "部落成员在此服务器上与部落一起游玩",
    "tribe server": "部落服务器",
    "🎯 Guided Camera": "🎯 引导相机",
-   "🖼️ Photo library": "🖼️ 照片图库"
+   "🖼️ Photo library": "🖼️ 照片图库",
+   "Capture & Crop Screen": "截取并裁剪屏幕",
+   "Grab your ARK window or screen, then crop just the stat box before scanning": "截取 ARK 窗口或屏幕，扫描前只裁剪属性框",
+   "Tip: Press Win+Shift+S to snip just the stat box, then Ctrl+V here to save scan tokens.": "提示：按 Win+Shift+S 只截取属性框，然后在此处按 Ctrl+V，可节省扫描用量。",
+   "Crop Screen Capture": "裁剪屏幕截图",
+   "Drag the box around just the stats or tooltip, then scan only that area.": "拖动选框只框住属性或提示框，然后只扫描该区域。",
+   "Use Full Frame": "使用完整画面",
+   "Scan Cropped Area": "扫描裁剪区域",
+   "Origin": "来源",
+   "Unspecified": "未指定",
+   "Tamed": "驯服",
+   "Bred": "繁殖",
+   "Cloned": "克隆",
+   "Neutered / Spayed": "已阉割 / 绝育",
+   "Neutered": "已阉割",
+   "Gear source (optional)": "装备来源（可选）",
+   "Gear Source": "装备来源",
+   "Crafting Bonus %": "制作加成 %",
+   "Crafted By": "制作者",
+   "Crafted": "制作",
+   "Looted": "拾取",
+   "Any origin": "所有来源",
+   "Any gear source": "所有装备来源",
+   "Has craft bonus": "有制作加成",
+   "Origin not set": "未设置来源",
+   "Gear source not set": "未设置装备来源",
+   "Dino origin": "恐龙来源",
+   "Gear source": "装备来源",
+   "Screen capture is not available in this browser. Use Win+Shift+S, then Ctrl+V here.": "此浏览器不支持屏幕截取。请使用 Win+Shift+S，然后在此处按 Ctrl+V。",
+   "Screen capture was cancelled": "屏幕截取已取消",
+   "Could not capture the screen. Use Win+Shift+S, then Ctrl+V here.": "无法截取屏幕。请使用 Win+Shift+S，然后在此处按 Ctrl+V。",
+   "Could not crop the capture": "无法裁剪截图",
+   "No shared file was received. Try sharing it again.": "未收到共享文件。请重新分享。",
+   "Shared file received — tap Scan with AI": "已收到共享文件 — 点击“AI 扫描”",
+   "Shared file is not an image or Dino Export .ini": "共享文件不是图片或恐龙导出 .ini",
+   "Captured screen": "截取的屏幕",
+   "✂️ Capture & Crop Screen": "✂️ 截取并裁剪屏幕",
+   "✂️ Scan Cropped Area": "✂️ 扫描裁剪区域"
   }
  },
  "patterns": {
@@ -6292,6 +6588,14 @@ window.ARK_I18N_DATA =
    [
     "^Ownership transferred to (.+)$",
     "Propiedad transferida a $1"
+   ],
+   [
+    "^\\+([\\d.,]+)% Craft Bonus$",
+    "+$1% bonif. de fabricación"
+   ],
+   [
+    "^Crafted by (.+)$",
+    "Fabricado por $1"
    ]
   ],
   "pt-BR": [
@@ -6702,6 +7006,14 @@ window.ARK_I18N_DATA =
    [
     "^Ownership transferred to (.+)$",
     "Propriedade transferida para $1"
+   ],
+   [
+    "^\\+([\\d.,]+)% Craft Bonus$",
+    "+$1% bônus de fabricação"
+   ],
+   [
+    "^Crafted by (.+)$",
+    "Fabricado por $1"
    ]
   ],
   "fr": [
@@ -7112,6 +7424,14 @@ window.ARK_I18N_DATA =
    [
     "^Ownership transferred to (.+)$",
     "Propriété transférée à $1"
+   ],
+   [
+    "^\\+([\\d.,]+)% Craft Bonus$",
+    "+$1 % bonus de fabrication"
+   ],
+   [
+    "^Crafted by (.+)$",
+    "Fabriqué par $1"
    ]
   ],
   "de": [
@@ -7522,6 +7842,14 @@ window.ARK_I18N_DATA =
    [
     "^Ownership transferred to (.+)$",
     "Besitz an $1 übertragen"
+   ],
+   [
+    "^\\+([\\d.,]+)% Craft Bonus$",
+    "+$1 % Herstellungsbonus"
+   ],
+   [
+    "^Crafted by (.+)$",
+    "Hergestellt von $1"
    ]
   ],
   "ru": [
@@ -7932,6 +8260,14 @@ window.ARK_I18N_DATA =
    [
     "^Ownership transferred to (.+)$",
     "Владение передано пользователю $1"
+   ],
+   [
+    "^\\+([\\d.,]+)% Craft Bonus$",
+    "+$1% бонус крафта"
+   ],
+   [
+    "^Crafted by (.+)$",
+    "Создано: $1"
    ]
   ],
   "ja": [
@@ -8342,6 +8678,14 @@ window.ARK_I18N_DATA =
    [
     "^Ownership transferred to (.+)$",
     "所有権を $1 に譲渡しました"
+   ],
+   [
+    "^\\+([\\d.,]+)% Craft Bonus$",
+    "+$1% クラフトボーナス"
+   ],
+   [
+    "^Crafted by (.+)$",
+    "製作者: $1"
    ]
   ],
   "ko": [
@@ -8752,6 +9096,14 @@ window.ARK_I18N_DATA =
    [
     "^Ownership transferred to (.+)$",
     "소유권이 $1 님에게 이전되었습니다"
+   ],
+   [
+    "^\\+([\\d.,]+)% Craft Bonus$",
+    "+$1% 제작 보너스"
+   ],
+   [
+    "^Crafted by (.+)$",
+    "제작자: $1"
    ]
   ],
   "zh-CN": [
@@ -9162,11 +9514,19 @@ window.ARK_I18N_DATA =
    [
     "^Ownership transferred to (.+)$",
     "所有权已转让给 $1"
+   ],
+   [
+    "^\\+([\\d.,]+)% Craft Bonus$",
+    "+$1% 制作加成"
+   ],
+   [
+    "^Crafted by (.+)$",
+    "制作者：$1"
    ]
   ]
  }
 };
-/* Ark Manager i18n (v20261225-31): zero-build UI translations for 9 languages.
+/* Ark Manager i18n (v20261225-32): zero-build UI translations for 9 languages.
    English is the source language: the app keeps rendering English, and this module translates the
    rendered DOM (text nodes + placeholder/title/aria-label/alt attributes) into the active language.
    Switching languages restores the English originals and re-translates, with no page reload. */

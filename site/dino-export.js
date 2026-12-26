@@ -129,6 +129,14 @@
     const colors = [0, 1, 2, 3, 4, 5].map((i) => colorValue(get('ColorSet[' + i + ']') ?? get('ColorSetIndices[' + i + ']') ?? get('ColorSetNames[' + i + ']')));
     const imprint = toNum(get('DinoImprintingQuality')) || 0;
     const id = (v) => { const t = String(v ?? '').trim(); return /^-?\d{1,20}$/.test(t) && t !== '0' ? t : ''; };
+    // v20261225-32: origin & neutered. Bred when imprinted, mutated, or with recorded ancestors; cloned when flagged.
+    const yes = (v) => /^(true|1|yes)$/i.test(String(v ?? '').trim());
+    const hasAncestors = [...kv.entries()].some(([k, v]) => /^(dino)?ancestors(male|female)/.test(k) && /[A-Za-z0-9]/.test(String(v).replace(/[()",\s]/g, '')))
+      || text.split(/\r?\n/).some((l) => /^\s*(Dino)?Ancestors(Male|Female)\s*(=|\[)/i.test(l) && /[A-Za-z]{3,}/.test(l.replace(/^[^\[(]*[\[(]?\d*[\])]?\s*=?/, '')));
+    const mutM = Math.max(0, Math.round(toNum(get('RandomMutationsMale')) || 0)), mutF = Math.max(0, Math.round(toNum(get('RandomMutationsFemale')) || 0));
+    const cloned = yes(get('bIsClone')) || yes(get('bCloned')) || yes(get('bIsCloned'));
+    const dino_origin = cloned ? 'cloned' : (imprint > 0 || mutM > 0 || mutF > 0 || hasAncestors) ? 'bred' : 'tamed';
+    const is_neutered = yes(get('bNeutered')) || yes(get('Neutered')) || yes(get('bIsNeutered'));
     const id1 = id(get('DinoID1')), id2 = id(get('DinoID2'));
     const data = {
       species,
@@ -143,6 +151,8 @@
       mutations_male: Math.max(0, Math.round(toNum(get('RandomMutationsMale')) || 0)),
       mutations_female: Math.max(0, Math.round(toNum(get('RandomMutationsFemale')) || 0)),
       color_regions: colors.some((c) => c !== null) ? colors : null,
+      dino_origin,
+      is_neutered,
       dino_id_1: id1 && id2 ? id1 : '',
       dino_id_2: id1 && id2 ? id2 : '',
     };

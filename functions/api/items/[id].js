@@ -105,7 +105,9 @@ export async function onRequestPatch({ request, env, params }) {
   next.verification = proof.verification;
   // Export facts stay with the entry until it turns into a different creature (new species or a new export).
   const kept = exp ? exp.fields : (type === 'dino' && before.species.toLowerCase() === proof.data.species.toLowerCase()) || closeStats(before, proof.data) ? exportFields(beforeData) : {};
-  const stored = { ...proof.data, ...kept, verification_sources: proof.verification_sources, ...(proof.prior_sources ? { prior_sources: proof.prior_sources } : {}) };
+  // v20261225-32: a newly attached export brings its origin / neutered unless the edit set them.
+  const fromExport = exp && b.dino_origin === undefined ? { dino_origin: exp.parsed.dino_origin, ...(b.is_neutered === undefined ? { is_neutered: exp.parsed.is_neutered } : {}) } : {};
+  const stored = { ...proof.data, ...fromExport, ...kept, verification_sources: proof.verification_sources, ...(proof.prior_sources ? { prior_sources: proof.prior_sources } : {}) };
 
   // Tribe binding: explicit tribe_id, or re-checked against the (possibly changed) visibility / environment / cluster.
   let tribeId = row.tribe_id, tribeName = row.tribe_name;

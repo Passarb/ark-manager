@@ -78,7 +78,9 @@ export async function onRequestPost({ request, env }) {
     if (exp.error) return fail(400, exp.error);
   }
   const proof = resolveVerification({ type, data, before: null, beforeRow: null, scan: scanned, exp });
-  const stored = { ...proof.data, ...(exp ? exp.fields : {}), verification_sources: proof.verification_sources };
+  // v20261225-32: an export carries origin / neutered; use them when the request did not say otherwise.
+  const fromExport = exp && !b.dino_origin ? { dino_origin: exp.parsed.dino_origin, ...(b.is_neutered === undefined ? { is_neutered: exp.parsed.is_neutered } : {}) } : {};
+  const stored = { ...proof.data, ...fromExport, ...(exp ? exp.fields : {}), verification_sources: proof.verification_sources };
   const verification = proof.verification;
 
   const cluster = clusterFor(b.server_mode, b.cluster_name);

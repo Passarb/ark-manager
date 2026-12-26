@@ -40,7 +40,7 @@ const aiOff = () => aiPaused() ? ' disabled aria-disabled="true" title="AI scann
 
 /* ---------------- Discord auth ---------------- */
 let authUser = null;
-const APP_VERSION = '20261225-31';
+const APP_VERSION = '20261225-32';
 const REQUEST_SENT_MSG = 'Request sent — waiting for tribe owner approval';
 const DISCORD_INVITE_URL = 'https://discord.gg/AykRTQhrcF';
 const AUTH_ERRORS = {
@@ -162,6 +162,7 @@ function showApp() {
   hideLoading();
   processJoin().then(refresh);
   initWatchFolder();
+  consumeSharedFiles();
 }
 async function fetchMe(refreshDiscord) {
   try {
@@ -690,7 +691,7 @@ function itemCard(i) {
   const dead = i.type === 'dino' && !!i.deceased;
   return `<article class="item${dead ? ' deceased' : ''}" style="--accent:${accentFor(i)}">
     <div class="item-body" data-action="detail" data-id="${esc(i.id)}">
-      <div class="item-top">${deceasedPill(i)}${leadPill(i)}${modePill(i.server_mode)}${clusterPill(i)}${verPill(i)}${visPills(i)}${samplePill(i)}${bestValuePill(i)}</div>
+      <div class="item-top">${deceasedPill(i)}${leadPill(i)}${modePill(i.server_mode)}${clusterPill(i)}${verPill(i)}${visPills(i)}${samplePill(i)}${bestValuePill(i)}${tagPills(i)}</div>
       ${headHtml(i)}
       <div class="meta">${i.server_name ? `<span>🖥️ <b>${esc(i.server_name)}</b></span>` : ''}<span>🗺️ <b>${esc(i.map)}</b></span><span>${esc(i.owner_handle)}${i.tribe_name ? ' · ' + esc(i.tribe_name) : ''}</span></div>
       ${bodyStats(i)}
@@ -733,7 +734,7 @@ function shareCard(i) {
   const tribe = i.tribe_name ? `<span>🛡️ ${esc(i.tribe_name)}${i.tribe_hidden_from_others ? ' <span class="faint">(hidden from others)</span>' : ''}</span>` : '';
   return `<article class="item showcase-card${dead ? ' deceased' : ''}" style="--accent:${accentFor(i)}">
     <div class="item-body">
-      <div class="item-top">${deceasedPill(i)}${leadPill(i)}${modePill(i.server_mode)}${clusterPill(i)}${verPill(i)}${typePill(i)}${samplePill(i)}${bestValuePill(i)}${i.rank ? `<span class="pill rank">#${esc(i.rank.position)} ${esc(MODES[i.rank.mode])} · ${esc(statLabel(i.type, i.rank.stat))}</span>` : ''}</div>
+      <div class="item-top">${deceasedPill(i)}${leadPill(i)}${modePill(i.server_mode)}${clusterPill(i)}${verPill(i)}${typePill(i)}${samplePill(i)}${bestValuePill(i)}${tagPills(i)}${i.rank ? `<span class="pill rank">#${esc(i.rank.position)} ${esc(MODES[i.rank.mode])} · ${esc(statLabel(i.type, i.rank.stat))}</span>` : ''}</div>
       ${headHtml(i)}
       ${owner || tribe ? `<div class="meta showcase-by">${owner}${tribe}</div>` : ''}
       ${bodyStats(i)}
@@ -767,7 +768,7 @@ function shareText(i) {
 /* ---------------- routing ---------------- */
 let route = { view: 'vault', arg: null };
 function parseHash() {
-  const [view, arg] = (location.hash || '#vault').slice(1).split('/');
+  const [view, arg] = (location.hash || '#vault').slice(1).split('?')[0].split('/');
   const views = ['vault','scan','showcase','leaderboards','servers','account','characters'];
   // Old #tribe / #tribes bookmarks and links land on Servers.
   if (view === 'tribe' || view === 'tribes') { history.replaceState(null, '', '/#servers'); route = { view: 'servers', arg: null }; return; }
@@ -804,7 +805,7 @@ async function processJoin() {
 /* ---------------- filters ---------------- */
 const checkFilters = { q:'', status:'all', rarity:'', event:'' };
 let chibiView = 'mine'; // 'mine' | 'checklist', shown when the Chibis filter is on
-const vaultFilters = { bpSort:'', bpMaterial:'', q:'', rarity:'', type:'all', server:'', map:'', mode:'', cluster:'', tier:'', vis:'', hideDeceased:false };
+const vaultFilters = { bpSort:'', bpMaterial:'', q:'', rarity:'', type:'all', server:'', map:'', mode:'', cluster:'', tier:'', vis:'', hideDeceased:false, origin:'', gear:'' };
 const showcaseFilters = { q:'', type:'all', mode:'', cluster:'', map:'' };
 function opt(v, label, cur) { return `<option value="${esc(v)}" ${String(cur) === String(v) ? 'selected' : ''}>${esc(label)}</option>`; }
 const knownServers = () => data.servers;
@@ -895,6 +896,7 @@ function renderVault() {
     !(f.hideDeceased && i.type === 'dino' && i.deceased) &&
     (f.type === 'all' || i.type === f.type) && (!f.map || i.map === f.map) && envMatch(i.server_mode, f.mode) && (!f.cluster || clusterKey(i.cluster_name) === clusterKey(f.cluster)) &&
     (!f.tier || i.quality_tier === f.tier) && (!f.rarity || i.rarity === f.rarity) && (!f.vis || (f.vis === 'public' ? i.visibility === 'public' : itemScope(i) === f.vis)) &&
+    originMatch(i, f.origin) && gearMatch(i, f.gear) &&
     (!q || [itemTitle(i), i.nickname, i.notes, i.server_name, i.cluster_name, i.map, i.owner_handle, (i.traits || []).join(' '), i.quality_tier, i.rarity, i.event_source, i.colors].join(' ').toLowerCase().includes(q)));
   list.sort((a, b) => Number(!!(a.type === 'dino' && a.deceased)) - Number(!!(b.type === 'dino' && b.deceased)));
   const bpView = f.type === 'blueprint';
@@ -929,6 +931,8 @@ function renderVault() {
     <select data-filter="vis" data-scope-filter="vault">${opt('','Any access',f.vis)}${opt('tribe','Tribe',f.vis)}${opt('private','Private',f.vis)}${opt('public','Public',f.vis)}</select>
     ${bpView ? `<select data-bp-sort aria-label="Sort blueprints">${BP_SORTS.map(([k, l]) => opt(k, k ? 'Sort: ' + l : l, f.bpSort)).join('')}</select>` : ''}
     ${bpView && f.bpSort === 'material' ? `<select data-bp-material aria-label="Material to sort by">${opt('', bpMaterialsHere.length ? 'Pick a material' : 'No materials recorded', f.bpMaterial)}${bpMaterialsHere.map(m => opt(m, 'Lowest cost of ' + m, f.bpMaterial)).join('')}</select>` : ''}
+        ${(f.type === 'all' || f.type === 'dino') ? `<select data-filter="origin" data-scope-filter="vault" aria-label="Dino origin">${opt('', 'Any origin', f.origin)}${opt('tamed', 'Tamed', f.origin)}${opt('bred', 'Bred', f.origin)}${opt('cloned', 'Cloned', f.origin)}${opt('neutered', 'Neutered', f.origin)}${opt('unspecified', 'Origin not set', f.origin)}</select>` : ''}
+    ${(f.type === 'all' || f.type === 'blueprint') ? `<select data-filter="gear" data-scope-filter="vault" aria-label="Gear source">${opt('', 'Any gear source', f.gear)}${opt('blueprint', 'Blueprint', f.gear)}${opt('crafted', 'Crafted', f.gear)}${opt('looted', 'Looted', f.gear)}${opt('bonus', 'Has craft bonus', f.gear)}${opt('unspecified', 'Gear source not set', f.gear)}</select>` : ''}
     ${scopeDeceased ? `<button type="button" class="btn sm ${f.hideDeceased ? 'primary' : 'ghost'}" data-action="toggle-hide-deceased">${f.hideDeceased ? `👁️ Show Deceased (${scopeDeceased})` : `💀 Hide Deceased (${scopeDeceased})`}</button>` : ''}
   </div>
   <div class="legend">${chibiMode ? CHIBI_RARITIES.map(x => `<span style="color:var(--r-${rarityKey(x)})">${x}</span>`).join('') : TIERS.map(x => `<span style="color:var(--t-${tierKey(x)})">${x}</span>`).join('')}</div>
@@ -1776,6 +1780,7 @@ function watchSummary() {
 }
 
 function watchFolderHtml() {
+  if (isMobileDevice()) return ''; // v20261225-32: Watch Folder is desktop-only
   if (!watch.supported && watch.isBrave) {
     return '<div class="watch-panel watch-brave" id="watch-root"><div class="watch-title"><span class="eyebrow">📁 Watch Folder (PC)</span></div>' +
       '<div class="note info brave-help" style="margin-top:8px"><span><b>Brave disables folder access by default.</b> Turn on the File System Access API to let Watch Folder pick up new screenshots automatically:' +
@@ -1838,6 +1843,7 @@ function renderScan() {
   let body = '';
   const info = data.scanInfo;
   const verifying = (scan.draft ? scan.draft.type : scan.hint) === 'server_info';
+  const mobile = isMobileDevice();
   if (scan.draft) body = scan.draft.type === 'server_info' ? serverConfirmCard() : scan.draft.type === 'implant' ? implantConfirmCard() : confirmCard();
   else {
     body = `<div class="scan-layout">
@@ -1846,13 +1852,15 @@ function renderScan() {
         <div class="drop" id="dropzone">
           <div class="big">📸</div>
           <p style="margin:6px 0 12px"><b>${verifying ? 'Snap the in-game Server Info box' : 'Snap the ASA stat screen or pause-menu Server Info'}</b><br><span class="small muted">${verifying ? 'Press Esc in game, then drop, upload or paste (Ctrl+V) the screenshot' : 'or drop or paste (Ctrl+V) a screenshot here. PC (Steam & Xbox/Game Pass): drop a Dino Export .ini too'}</span></p>
-          <div class="row" style="justify-content:center">
-            <button class="btn primary" type="button" data-action="camera">📷 Take Photo</button>
-            <button class="btn" type="button" data-action="guided-camera" title="Frame just the stats or tooltip with the live camera, like a QR scanner">🎯 Guided Camera</button>
+          <div class="row scan-capture-actions" data-device="${mobile ? 'mobile' : 'desktop'}" style="justify-content:center">
+            ${mobile ? '<button class="btn primary" type="button" data-action="camera">📷 Take Photo</button>' : ''}
+            ${mobile ? '<button class="btn" type="button" data-action="guided-camera" title="Frame just the stats or tooltip with the live camera, like a QR scanner">🎯 Guided Camera</button>' : ''}
+            ${!mobile && canCaptureScreen() ? '<button class="btn primary" type="button" data-action="capture-screen" title="Grab your ARK window or screen, then crop just the stat box before scanning">✂️ Capture &amp; Crop Screen</button>' : ''}
             <button class="btn" type="button" data-action="upload">🖼️ Upload Screenshot</button>
             ${verifying ? '' : '<button class="btn" type="button" data-action="upload-ini" title="PC (Steam & Xbox/Game Pass): ShooterGame\\Saved\\DinoExports">📄 Import Dino .ini</button>'}
-            ${verifying ? '' : '<button class="btn" type="button" data-action="import-dino-folder" title="PC (Steam & Xbox/Game Pass): pick ShooterGame\\Saved\\DinoExports to import every .ini export in it at once">📁 Import DinoExports Folder</button>'}
+            ${verifying || mobile ? '' : '<button class="btn" type="button" data-action="import-dino-folder" title="PC (Steam & Xbox/Game Pass): pick ShooterGame\\Saved\\DinoExports to import every .ini export in it at once">📁 Import DinoExports Folder</button>'}
           </div>
+          ${mobile ? '' : '<p class="small muted snip-tip" data-snip-tip style="margin:10px 0 0">Tip: Press Win+Shift+S to snip just the stat box, then Ctrl+V here to save scan tokens.</p>'}
         </div>
         ${scan.image ? `<div class="preview">${proofZoomHtml(scan.image, 'Selected scan preview')}<span class="pill ver-verified_scan tag">Preview · ${esc(scan.imageName || 'image')}</span>${scan.scanning ? '<div class="scanline"></div><div class="scanning">ANALYZING STAT SCREEN…</div>' : ''}</div>` : ''}
         ${scan.image && !scan.draft && !scan.scanning ? dupeSlotHtml() : ''}
@@ -2027,8 +2035,8 @@ async function updateExisting(id) {
   const pick = (keys) => Object.fromEntries(keys.map(k => [k, d[k]]));
   const filled = (keys) => Object.fromEntries(keys.filter(k => d[k] != null && d[k] !== '' && !(Array.isArray(d[k]) && !d[k].length)).map(k => [k, d[k]]));
   const body = d.type === 'chibi' ? { ...pick(['chibi_name', 'rarity', 'level']), ...filled(['xp', 'colors', 'event_source']) }
-    : d.type === 'dino' ? { ...pick(['species', 'level', 'sex', 'imprint_pct', 'capture_source', 'final_stats']), ...filled(['nickname', 'stat_points', 'traits']) }
-    : pick(['item_name', 'category', 'quality_tier', 'stats', 'clipped_tooltip']);
+    : d.type === 'dino' ? { ...pick(['species', 'level', 'sex', 'imprint_pct', 'capture_source', 'final_stats']), ...filled(['nickname', 'stat_points', 'traits', 'dino_origin']), ...(d.is_neutered ? { is_neutered: true } : {}) }
+    : { ...pick(['item_name', 'category', 'quality_tier', 'stats', 'clipped_tooltip']), ...filled(['gear_source', 'crafting_bonus', 'crafted_by']) };
   if (d.type === 'blueprint') {
     body.crafting_materials = draftMaterials(d);
   }
@@ -2083,6 +2091,8 @@ function confirmCard() {
       <label class="f">Sex<select data-draft="sex">${opt('M','Male',d.sex)}${opt('F','Female',d.sex)}</select></label>
       <label class="f">Imprint %<input type="number" min="0" max="100" value="${esc(d.imprint_pct)}" data-draft="imprint_pct"></label>
       <label class="f">Capture source<select data-draft="capture_source">${Object.entries(CAPTURE).map(([k, v]) => opt(k, v, d.capture_source)).join('')}</select></label>
+      <label class="f">Origin<select data-draft="dino_origin" data-origin-select>${opt('', 'Unspecified', d.dino_origin || '')}${opt('tamed', 'Tamed', d.dino_origin)}${opt('bred', 'Bred', d.dino_origin)}${opt('cloned', 'Cloned', d.dino_origin)}</select></label>
+      <label class="check"><input type="checkbox" data-draft="is_neutered" ${d.is_neutered ? 'checked' : ''}> ✂️ Neutered / Spayed</label>
     </div>
     <div class="section-title">Final stats</div><div class="grid-form" style="grid-template-columns:repeat(3,minmax(0,1fr))">
       ${DSTATS.map(([k, l]) => fld(l, 'stat:' + k, `<input type="number" step="any" value="${esc(d.final_stats[k])}" data-draft="final_stats.${k}">`)).join('')}
@@ -2113,6 +2123,12 @@ function confirmCard() {
     <div class="grid-form">
       <div class="f full">${matEditorHtml(d)}</div>
       <label class="check full"><input type="checkbox" data-draft="clipped_tooltip" ${d.clipped_tooltip ? 'checked' : ''}> Clipped tooltip (cost list was cut off in the screenshot)</label>
+    </div>
+    <div class="section-title">Gear source (optional)</div>
+    <div class="grid-form">
+      <label class="f">Gear Source<select data-draft="gear_source">${opt('', 'Unspecified', d.gear_source || '')}${opt('blueprint', 'Blueprint', d.gear_source)}${opt('crafted', 'Crafted', d.gear_source)}${opt('looted', 'Looted', d.gear_source)}</select></label>
+      <label class="f">Crafting Bonus %<input type="number" step="0.1" min="0" value="${esc(d.crafting_bonus ?? '')}" data-draft="crafting_bonus" placeholder="e.g. 42.5"></label>
+      <label class="f">Crafted By<input type="text" maxlength="60" value="${esc(d.crafted_by || '')}" data-draft="crafted_by" placeholder="optional"></label>
     </div>`;
   }
   const todo = scan.lowConf.filter(f => !scan.confirmed.has(f)).length;
@@ -2147,8 +2163,8 @@ function blankDraft(type) {
   const base = { type, ...p, access: link ? 'tribe' : 'private', is_public: !!prefs.defaultPublic, tribe_id: link ? link.id : '', share_ref: serverRef(p), show_server_publicly: false, notes: '' };
   if (type === 'chibi') return { ...base, chibi_name:'', rarity:'Common', level:1, xp:'', quantity:1, event_source:'', colors:'' };
   return type === 'dino'
-    ? { ...base, species:'', nickname:'', level:'', sex:'F', imprint_pct:0, capture_source:'inventory', final_stats:{hp:'',stamina:'',oxygen:'',food:'',weight:'',melee:''}, traits:[], deceased:false }
-    : { ...base, item_name:'', category:'saddle', quality_tier:'Journeyman', stats:{}, crafting_costs:null, clipped_tooltip:false };
+    ? { ...base, species:'', nickname:'', level:'', sex:'F', imprint_pct:0, capture_source:'inventory', final_stats:{hp:'',stamina:'',oxygen:'',food:'',weight:'',melee:''}, traits:[], deceased:false, dino_origin:'', is_neutered:false }
+    : { ...base, item_name:'', category:'saddle', quality_tier:'Journeyman', stats:{}, crafting_costs:null, clipped_tooltip:false, gear_source:'', crafting_bonus:'', crafted_by:'' };
 }
 
 // v20261225-28: Dino ID read by the AI from an inventory screenshot. Same validity rules as the
@@ -2195,7 +2211,7 @@ async function runScan() {
         scan.lowConf = r.low_confidence || []; scan.warnings = r.warnings || [];
         scan.message = 'Re-scanned with AI — review the updated stats below, then Save changes.';
       } else {
-        scan.draft = { ...blankDraft(r.item_type), ...cleanScanDraftDinoIds(r.draft), type: r.item_type };
+        scan.draft = withOriginDefault({ ...blankDraft(r.item_type), ...cleanScanDraftDinoIds(r.draft), type: r.item_type });
         scan.original = clone(scan.draft); scan.scanId = r.scan_id; scan.manual = false;
         scan.lowConf = r.low_confidence || []; scan.warnings = r.warnings || []; scan.message = '';
       }
@@ -2289,7 +2305,7 @@ async function handleIni(file) {
     render(); return;
   }
   if (scanCtrl) clearScanState();
-  const draft = { ...blankDraft('dino'), ...d, type: 'dino' };
+  const draft = withOriginDefault({ ...blankDraft('dino'), ...d, type: 'dino' });
   scan = { ...freshScan(), draft, original: clone(draft), manual: false, exportText, exportData: d, imageName: file.name };
   if (route.view === 'scan') { render(); window.scrollTo(0, 0); } else location.hash = '#scan';
   recheckDupes();
@@ -2327,8 +2343,8 @@ async function saveDraft() {
   const body = d.type === 'chibi'
     ? Object.fromEntries(['chibi_name','rarity','level','xp','quantity','event_source','colors','notes'].map(k => [k, d[k]]))
     : d.type === 'dino'
-    ? Object.fromEntries(['species','nickname','level','sex','imprint_pct','capture_source','final_stats','stat_points','traits','deceased','notes'].map(k => [k, d[k]]))
-    : { item_name:d.item_name, category:d.category, quality_tier:d.quality_tier, stats:d.stats, clipped_tooltip:d.clipped_tooltip, notes: d.notes || '',
+    ? Object.fromEntries(['species','nickname','level','sex','imprint_pct','capture_source','final_stats','stat_points','traits','deceased','notes','dino_origin','is_neutered'].map(k => [k, d[k]]))
+    : { item_name:d.item_name, category:d.category, quality_tier:d.quality_tier, stats:d.stats, clipped_tooltip:d.clipped_tooltip, notes: d.notes || '', gear_source: d.gear_source || '', crafting_bonus: d.crafting_bonus ?? '', crafted_by: d.crafted_by || '',
         crafting_materials: draftMaterials(d) };
   Object.assign(body, { server_name:d.server_name, map:d.map, server_mode:d.server_mode, cluster_name: isUnofficial(d.server_mode) ? d.cluster_name || '' : '' });
   if (current.exportText && d.type === 'dino') body.export_ini = current.exportText;
@@ -2767,7 +2783,7 @@ function closeModal() { $('#modal-root').innerHTML = ''; document.body.style.ove
 function detailModal(id) {
   const i = findItem(id); if (!i) return;
   openModal(typeName(i) + ' Details', `
-    <div class="row">${deceasedPill(i)}${leadPill(i)}${modePill(i.server_mode)}${clusterPill(i)}${verPill(i)}${visPills(i)}${typePill(i)}${samplePill(i)}${bestValuePill(i)}</div>
+    <div class="row">${deceasedPill(i)}${leadPill(i)}${modePill(i.server_mode)}${clusterPill(i)}${verPill(i)}${visPills(i)}${typePill(i)}${samplePill(i)}${bestValuePill(i)}${tagPills(i)}</div>
     ${i.env_changed && i.server_mode.startsWith('official_') ? '<div class="note" style="margin-top:10px">⚠️ <span>Not ranked: the environment was changed after this entry was added.</span></div>' : ''}
     <div style="margin-top:10px">${headHtml(i)}</div>
     <dl class="kv" style="margin-top:12px">
@@ -2873,6 +2889,11 @@ function setDraftField(path, value) {
   const parts = path.split('.');
   if (parts.length === 2) { d[parts[0]] = d[parts[0]] || {}; d[parts[0]][parts[1]] = value; }
   else d[path] = value;
+  // v20261225-32: an imprinted dino defaults to Bred unless the origin is already set (e.g. Cloned).
+  if (path === 'imprint_pct' && d.type === 'dino' && !d.dino_origin && Number(String(value).replace(/[^\d.]/g, '')) > 0) {
+    d.dino_origin = 'bred';
+    const sel = document.querySelector('[data-origin-select]'); if (sel) sel.value = 'bred';
+  }
   const key = parts.length === 2 ? 'stat:' + parts[1] : path;
   if (scan.lowConf.includes(key)) scan.confirmed.add(key);
 }
@@ -2970,10 +2991,11 @@ const actions = {
   'delete': (el, id) => { if (confirm('Delete this item and its photo?')) run(async () => { await api('/api/items/' + id, { method:'DELETE' }); closeModal(); toast('Deleted'); await refresh(); }); },
   'share': (el, id) => { const i = findItem(id); if (i) copyText(shareText(i), 'Share card text + link copied'); },
   'scope': (el) => { prefs.vaultScope = el.dataset.scope; savePrefs(); render(); },
-  'clear-filters': () => { Object.assign(vaultFilters, { bpSort:'', bpMaterial:'', q:'', rarity:'', type:'all', server:'', map:'', mode:'', cluster:'', tier:'', vis:'', hideDeceased:false }); render(); },
+  'clear-filters': () => { Object.assign(vaultFilters, { bpSort:'', bpMaterial:'', q:'', rarity:'', type:'all', server:'', map:'', mode:'', cluster:'', tier:'', vis:'', hideDeceased:false, origin:'', gear:'' }); render(); },
   'toggle-hide-deceased': () => { vaultFilters.hideDeceased = !vaultFilters.hideDeceased; render(); },
   'camera': () => { implantTarget = null; $('#file-camera').click(); },
   'guided-camera': () => openGuidedCamera(),
+  'capture-screen': () => openScreenCrop(),
   'upload': () => { implantTarget = null; $('#file-upload').click(); },
   'upload-ini': () => { implantTarget = null; $('#file-ini').click(); },
   'import-dino-folder': () => pickDinoFolder(),
@@ -3455,6 +3477,7 @@ window.addEventListener('hashchange', () => {
   if (!authUser) return;
   closeModal(); parseHash(); render(); window.scrollTo(0, 0);
   if (route.view === 'scan') watchAfterScanChange(); // exports queued while on another tab open now
+  consumeSharedFiles();
   (joining ? processJoin() : Promise.resolve()).then(refresh);
 });
 
@@ -4315,6 +4338,250 @@ async function captureGuided() {
     if (!blob) { toast('Could not capture the photo'); return; }
     await handleFile(new File([blob], 'guided-scan.jpg', { type: 'image/jpeg' }));
   } finally { guided.busy = false; }
+}
+
+
+/* ---------------- v20261225-32: device-tailored Scan page ---------------- */
+// Phones & tablets (Android, iPhone/iPad incl. iPadOS desktop UA) vs. desktop / Windows PCs.
+function isMobileDevice() {
+  const ua = navigator.userAgent || '';
+  if (/android|iphone|ipad|ipod|mobile/i.test(ua)) return true;
+  if (/macintosh/i.test(ua) && navigator.maxTouchPoints > 1) return true;
+  if (/windows|cros|linux|macintosh/i.test(ua)) return false;
+  try { return matchMedia('(pointer: coarse)').matches && !matchMedia('(pointer: fine)').matches; } catch { return false; }
+}
+const canCaptureScreen = () => !!(navigator.mediaDevices && typeof navigator.mediaDevices.getDisplayMedia === 'function');
+
+/* ---------------- v20261225-32: Dino Origin & Neutered, Gear Source badges & filters ---------------- */
+const ORIGIN_LABEL = { tamed: 'Tamed', bred: 'Bred', cloned: 'Cloned' };
+const GEAR_LABEL = { blueprint: 'Blueprint', crafted: 'Crafted', looted: 'Looted' };
+function tagPills(i) {
+  if (!i) return '';
+  let out = '';
+  if (i.type === 'dino') {
+    if (ORIGIN_LABEL[i.dino_origin]) out += '<span class="pill tag-origin origin-' + esc(i.dino_origin) + '">' + ORIGIN_LABEL[i.dino_origin] + '</span>';
+    if (i.is_neutered) out += '<span class="pill tag-neutered">Neutered</span>';
+  } else if (i.type === 'blueprint') {
+    if (GEAR_LABEL[i.gear_source]) out += '<span class="pill tag-gear gear-' + esc(i.gear_source) + '">' + GEAR_LABEL[i.gear_source] + '</span>';
+    if (i.crafting_bonus !== null && i.crafting_bonus !== undefined && i.crafting_bonus !== '') out += '<span class="pill tag-bonus">+' + esc(i.crafting_bonus) + '% Craft Bonus</span>';
+    if (i.crafted_by) out += '<span class="pill tag-crafter">Crafted by ' + esc(i.crafted_by) + '</span>';
+  }
+  return out;
+}
+function originMatch(i, f) {
+  if (!f) return true;
+  if (i.type !== 'dino') return false;
+  if (f === 'neutered') return !!i.is_neutered;
+  if (f === 'unspecified') return !ORIGIN_LABEL[i.dino_origin];
+  return i.dino_origin === f;
+}
+function gearMatch(i, f) {
+  if (!f) return true;
+  if (i.type !== 'blueprint') return false;
+  if (f === 'bonus') return i.crafting_bonus !== null && i.crafting_bonus !== undefined && i.crafting_bonus !== '';
+  if (f === 'unspecified') return !GEAR_LABEL[i.gear_source];
+  return i.gear_source === f;
+}
+// An imprinted dino defaults to Bred unless an origin (e.g. Cloned) is already set.
+function withOriginDefault(d) {
+  if (d && d.type === 'dino' && !d.dino_origin && Number(d.imprint_pct) > 0) d.dino_origin = 'bred';
+  return d;
+}
+
+/* ---------------- v20261225-32: desktop Capture & Crop Screen ---------------- */
+const CROP_KEY = 'ark_screen_crop_v1';
+const screenCrop = { root: null, canvas: null, rect: null, stream: null, drag: null };
+function loadCropRect() {
+  try {
+    const r = JSON.parse(localStorage.getItem(CROP_KEY) || 'null');
+    if (r && [r.x, r.y, r.w, r.h].every(Number.isFinite) && r.w > 0.02 && r.h > 0.02 && r.x >= 0 && r.y >= 0 && r.x + r.w <= 1.001 && r.y + r.h <= 1.001) return { x: r.x, y: r.y, w: r.w, h: r.h };
+  } catch {}
+  return { x: 0.2, y: 0.15, w: 0.6, h: 0.7 };
+}
+function saveCropRect(r) { try { localStorage.setItem(CROP_KEY, JSON.stringify({ x: r.x, y: r.y, w: r.w, h: r.h })); } catch {} }
+// Pure crop math: normalized rect -> source pixels, output capped at 1920px without upscaling.
+function cropPixels(rect, width, height, max = 1920) {
+  const x = Math.max(0, Math.min(width - 1, Math.round(rect.x * width)));
+  const y = Math.max(0, Math.min(height - 1, Math.round(rect.y * height)));
+  const w = Math.max(1, Math.min(width - x, Math.round(rect.w * width)));
+  const h = Math.max(1, Math.min(height - y, Math.round(rect.h * height)));
+  const s = Math.min(1, max / Math.max(w, h));
+  return { x, y, w, h, outW: Math.max(1, Math.round(w * s)), outH: Math.max(1, Math.round(h * s)) };
+}
+function stopScreenStream() {
+  if (screenCrop.stream) { try { screenCrop.stream.getTracks().forEach(t => t.stop()); } catch {} }
+  screenCrop.stream = null;
+}
+function closeScreenCrop() {
+  stopScreenStream();
+  if (screenCrop.root) { screenCrop.root.remove(); screenCrop.root = null; document.body.classList.remove('guided-open'); }
+  screenCrop.canvas = null; screenCrop.drag = null;
+}
+window.addEventListener('pagehide', closeScreenCrop);
+async function grabScreenFrame() {
+  let stream;
+  try { stream = await navigator.mediaDevices.getDisplayMedia({ video: { cursor: 'never' }, audio: false }); }
+  catch (e) {
+    if (e && (e.name === 'NotAllowedError' || e.name === 'AbortError')) throw e;
+    stream = await navigator.mediaDevices.getDisplayMedia({ video: true });
+  }
+  screenCrop.stream = stream;
+  try {
+    const video = document.createElement('video');
+    video.muted = true; video.playsInline = true; video.srcObject = stream;
+    await video.play().catch(() => {});
+    const t0 = Date.now();
+    while ((!video.videoWidth || video.readyState < 2) && Date.now() - t0 < 4000) await new Promise(r => setTimeout(r, 50));
+    if (!video.videoWidth) throw new Error('Could not read the captured screen');
+    // Give the browser a moment to paint the first real frame.
+    await new Promise(r => setTimeout(r, 150));
+    const c = document.createElement('canvas');
+    c.width = video.videoWidth; c.height = video.videoHeight;
+    c.getContext('2d').drawImage(video, 0, 0);
+    video.srcObject = null;
+    return c;
+  } finally {
+    stopScreenStream(); // stop sharing immediately so the browser's sharing bar disappears
+  }
+}
+async function openScreenCrop() {
+  if (!authUser || !canCaptureScreen()) { toast('Screen capture is not available in this browser. Use Win+Shift+S, then Ctrl+V here.'); return; }
+  closeScreenCrop();
+  let frame;
+  try { frame = await grabScreenFrame(); }
+  catch (e) {
+    if (e && (e.name === 'NotAllowedError' || e.name === 'AbortError')) toast('Screen capture was cancelled');
+    else toast('Could not capture the screen. Use Win+Shift+S, then Ctrl+V here.');
+    return;
+  }
+  screenCrop.canvas = frame;
+  screenCrop.rect = loadCropRect();
+  const root = document.createElement('div');
+  root.className = 'crop-screen'; root.id = 'crop-screen';
+  root.setAttribute('role', 'dialog'); root.setAttribute('aria-modal', 'true'); root.setAttribute('aria-label', 'Crop Screen Capture');
+  root.innerHTML = '<div class="crop-head"><b>Crop Screen Capture</b><span class="small muted">Drag the box around just the stats or tooltip, then scan only that area.</span></div>' +
+    '<div class="crop-stage"><div class="crop-holder"><img class="crop-img" alt="Captured screen" draggable="false">' +
+    '<div class="crop-box" tabindex="0"><i data-h="nw"></i><i data-h="ne"></i><i data-h="sw"></i><i data-h="se"></i></div></div></div>' +
+    '<div class="crop-bar"><button type="button" class="btn" data-crop="cancel">Cancel</button>' +
+    '<button type="button" class="btn" data-crop="full">Use Full Frame</button>' +
+    '<button type="button" class="btn primary" data-crop="scan">✂️ Scan Cropped Area</button></div>';
+  document.body.appendChild(root);
+  screenCrop.root = root;
+  document.body.classList.add('guided-open');
+  root.querySelector('.crop-img').src = frame.toDataURL('image/png');
+  layoutCropBox();
+  root.addEventListener('pointerdown', onCropDown);
+  root.addEventListener('pointermove', onCropMove);
+  root.addEventListener('pointerup', onCropUp);
+  root.addEventListener('pointercancel', onCropUp);
+  root.addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-crop]'); if (!b) return;
+    const mode = b.dataset.crop;
+    if (mode === 'cancel') { closeScreenCrop(); return; }
+    await finishScreenCrop(mode === 'full');
+  });
+}
+function layoutCropBox() {
+  const root = screenCrop.root; if (!root) return;
+  const box = root.querySelector('.crop-box'), r = screenCrop.rect;
+  box.style.left = (r.x * 100) + '%'; box.style.top = (r.y * 100) + '%';
+  box.style.width = (r.w * 100) + '%'; box.style.height = (r.h * 100) + '%';
+}
+function onCropDown(e) {
+  const box = e.target.closest('.crop-box');
+  const holder = screenCrop.root && screenCrop.root.querySelector('.crop-holder');
+  if (!holder) return;
+  const handle = e.target.closest('[data-h]');
+  if (!box && !e.target.closest('.crop-stage')) return;
+  e.preventDefault();
+  const hr = holder.getBoundingClientRect();
+  screenCrop.drag = { mode: handle ? handle.dataset.h : box ? 'move' : 'new', sx: e.clientX, sy: e.clientY, start: { ...screenCrop.rect }, hr };
+  if (!box && !handle) {
+    const x = Math.min(1, Math.max(0, (e.clientX - hr.left) / hr.width)), y = Math.min(1, Math.max(0, (e.clientY - hr.top) / hr.height));
+    screenCrop.drag.origin = { x, y };
+  }
+  try { screenCrop.root.setPointerCapture(e.pointerId); } catch {}
+}
+function onCropMove(e) {
+  const d = screenCrop.drag; if (!d) return;
+  const dx = (e.clientX - d.sx) / d.hr.width, dy = (e.clientY - d.sy) / d.hr.height;
+  const s = d.start, min = 0.03;
+  let r = { ...s };
+  if (d.mode === 'move') {
+    r.x = Math.min(1 - s.w, Math.max(0, s.x + dx)); r.y = Math.min(1 - s.h, Math.max(0, s.y + dy));
+  } else if (d.mode === 'new') {
+    const x = Math.min(1, Math.max(0, (e.clientX - d.hr.left) / d.hr.width)), y = Math.min(1, Math.max(0, (e.clientY - d.hr.top) / d.hr.height));
+    r = { x: Math.min(x, d.origin.x), y: Math.min(y, d.origin.y), w: Math.abs(x - d.origin.x), h: Math.abs(y - d.origin.y) };
+  } else {
+    let l = s.x, t = s.y, rt = s.x + s.w, b = s.y + s.h;
+    if (d.mode.includes('w')) l = Math.min(rt - min, Math.max(0, s.x + dx));
+    if (d.mode.includes('e')) rt = Math.max(l + min, Math.min(1, s.x + s.w + dx));
+    if (d.mode.includes('n')) t = Math.min(b - min, Math.max(0, s.y + dy));
+    if (d.mode.includes('s')) b = Math.max(t + min, Math.min(1, s.y + s.h + dy));
+    r = { x: l, y: t, w: rt - l, h: b - t };
+  }
+  screenCrop.rect = r;
+  layoutCropBox();
+}
+function onCropUp() {
+  const d = screenCrop.drag; if (!d) return;
+  screenCrop.drag = null;
+  if (d.mode === 'new' && (screenCrop.rect.w < 0.03 || screenCrop.rect.h < 0.03)) { screenCrop.rect = d.start; layoutCropBox(); }
+}
+async function finishScreenCrop(full) {
+  const src = screenCrop.canvas; if (!src) return;
+  const rect = full ? { x: 0, y: 0, w: 1, h: 1 } : screenCrop.rect;
+  if (!full) saveCropRect(rect);
+  const p = cropPixels(rect, src.width, src.height);
+  const c = document.createElement('canvas');
+  c.width = p.outW; c.height = p.outH;
+  c.getContext('2d').drawImage(src, p.x, p.y, p.w, p.h, 0, 0, p.outW, p.outH);
+  const blob = await new Promise(res => c.toBlob(res, 'image/jpeg', 0.9));
+  closeScreenCrop();
+  if (!blob) { toast('Could not crop the capture'); return; }
+  await handleFile(new File([blob], 'screen-crop.jpg', { type: 'image/jpeg' }));
+}
+window.ArkScreenCrop = { cropPixels, loadCropRect, isOpen: () => !!screenCrop.root, rect: () => screenCrop.rect && { ...screenCrop.rect }, streamActive: () => !!(screenCrop.stream && screenCrop.stream.getTracks().some(t => t.readyState === 'live')) };
+
+/* ---------------- v20261225-32: Android PWA Share Target ---------------- */
+const SHARE_CACHE = 'ark-share-target-v1';
+let shareBusy = false;
+function stripSharedFlag() {
+  if (!/[?&]shared=1/.test(location.hash)) return;
+  const h = location.hash.replace(/([?&])shared=1/, '').replace(/\?$/, '');
+  history.replaceState(null, '', location.pathname + location.search + h);
+}
+async function consumeSharedFiles() {
+  if (!authUser || shareBusy || !('caches' in window)) return;
+  shareBusy = true;
+  try {
+    const flagged = /[?&]shared=1/.test(location.hash);
+    if (!(await caches.has(SHARE_CACHE))) { if (flagged) stripSharedFlag(); return; }
+    const cache = await caches.open(SHARE_CACHE);
+    const keys = (await cache.keys()).sort((a, b) => a.url.localeCompare(b.url, undefined, { numeric: true }));
+    const files = [];
+    for (const k of keys) {
+      const res = await cache.match(k);
+      await cache.delete(k);
+      if (!res) continue;
+      const blob = await res.blob();
+      let name = 'shared';
+      try { name = decodeURIComponent(res.headers.get('X-Filename') || 'shared'); } catch {}
+      files.push(new File([blob], name, { type: (res.headers.get('Content-Type') || blob.type || '').split(';')[0] }));
+    }
+    if (flagged) stripSharedFlag();
+    if (!files.length) { if (flagged) toast('No shared file was received. Try sharing it again.'); return; }
+    if (scan.draft || scan.editing) { scan = freshScan(); }
+    if (route.view !== 'scan') { location.hash = '#scan'; parseHash(); }
+    const inis = files.filter(f => /\.ini$/i.test(f.name) || (/text\/plain/.test(f.type) && !/\.(png|jpe?g|webp)$/i.test(f.name)));
+    const images = files.filter(f => !inis.includes(f) && ((f.type || '').startsWith('image/') || /\.(png|jpe?g|webp)$/i.test(f.name)));
+    if (inis.length > 1) await importDinoIniFiles(inis);
+    else if (inis.length) await handleIni(inis[0]);
+    else if (images.length) { await handleFile(images[0]); toast('Shared file received — tap Scan with AI'); }
+    else toast('Shared file is not an image or Dino Export .ini');
+    render();
+  } catch (e) { console.warn('share target', e); }
+  finally { shareBusy = false; }
 }
 
 boot();
