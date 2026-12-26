@@ -24,49 +24,50 @@ Release notes for every version are in [`site/changelog.json`](site/changelog.js
 
 ## Vault & Scanning (Planned)
 
-1. **Local in-browser OCR (Server Info & clean tooltips first, AI fallback).** Run lightweight on-device OCR directly in the browser (zero cloud AI Neurons, instant results) for crisp text captures like Server Info, clean dino/blueprint tooltips, and cropped stat panels, automatically falling back to cloud vision AI whenever confidence is low or the screenshot is angled or noisy.
-2. **Unified Proofs / Scan Types across all Vault categories.** Each item can keep several proof attachments, and the scan type is recorded for each one.
+1. **Capture & Crop: pick once per session (Keep ARK Linked) & picker hint.** Add a **Keep ARK Linked** mode to **Capture & Crop Screen** so you pick the ARK window (or Entire Screen) once per play session and every subsequent click snaps a fresh frame immediately with no picker dialog until you disconnect, plus a `displaySurface` hint so the picker opens straight on the Window or Entire Screen tab.
+2. **Local in-browser OCR (Server Info & clean tooltips first, AI fallback).** Run lightweight on-device OCR directly in the browser (zero cloud AI Neurons, instant results) for crisp text captures like Server Info, clean dino/blueprint tooltips, and cropped stat panels, automatically falling back to cloud vision AI whenever confidence is low or the screenshot is angled or noisy.
+3. **Unified Proofs / Scan Types across all Vault categories.** Each item can keep several proof attachments, and the scan type is recorded for each one.
    - **Dinos:** Inventory, Cryopod, Tek Binoculars, Steam `.ini`. `✓✓` when a Final-Stats photo (Inventory or Cryopod) and Stat-Points proof (Tek Binoculars or `.ini`) both confirm the dino, so console players can earn `✓✓` with Tek Binoculars.
    - **Characters:** Implant, Character Stats, Tribe Manager. `✓✓` for Implant + Character Stats.
    - **Blueprints:** Blueprint Tooltip, plus an optional Crafted Result photo.
    - **Weapons, Armor & Saddles:** Item Tooltip, plus an optional Equipped / Inventory photo.
    - **Chibis:** Item Tooltip, plus an optional Equipped photo.
-3. **Expanded character progression (Explorer Notes, Skill Trees, etc.).** Track additional ASA character progression details alongside levels, Ascensions, and Chibis — including Explorer Notes completion, Skill Trees / milestones, and other bonus-level or unlock progress per character.
-4. **Tribe mate read-only character view.** Clicking a tribe mate's character opens a read-only view with the same detailed progression breakdown shown on your own personal characters (levels, Ascensions, Chibis, Explorer Notes, Skill Trees, etc.), with no editing.
-5. **Character Showcase.** Allow players to showcase and feature selected characters publicly in Showcase with their progression details (respecting the same Showcase privacy controls for owner handle and tribe name).
+4. **Expanded character progression (Explorer Notes, Skill Trees, etc.).** Track additional ASA character progression details alongside levels, Ascensions, and Chibis — including Explorer Notes completion, Skill Trees / milestones, and other bonus-level or unlock progress per character.
+5. **Tribe mate read-only character view.** Clicking a tribe mate's character opens a read-only view with the same detailed progression breakdown shown on your own personal characters (levels, Ascensions, Chibis, Explorer Notes, Skill Trees, etc.), with no editing.
+6. **Character Showcase.** Allow players to showcase and feature selected characters publicly in Showcase with their progression details (respecting the same Showcase privacy controls for owner handle and tribe name).
 
 ## Imports & Platform Sync (Planned)
 
-6. **Discord Connected Accounts sync (first up for platform badges)** (Discord `connections` OAuth scope) so players can import verified **PlayStation (PSN)**, **Xbox**, **Steam**, **Twitch**, and **YouTube** badges in one click with zero extra OAuth apps.
-7. **OneDrive cloud screenshot sync** (Microsoft Graph OAuth, read-only `Files.Read`) via a single shared Microsoft Entra app to import Xbox screenshots from OneDrive on iPhone, Android, or desktop.
-8. **Xbox / Microsoft account linking** for a direct verified Xbox Gamertag badge (for players who haven't linked Xbox to Discord), riding on the same Microsoft Entra app as OneDrive sync.
-9. **Steam account linking** (Steam OpenID) for a direct verified Steam profile badge and a one-click copyable `DinoExports` path helper.
-10. **Optional Windows desktop tray watcher** that auto-discovers and syncs `DinoExports` (`.ini`) for both **Steam** and **Windows Xbox / Game Pass PC**, plus Xbox Game Bar `Captures`, in real time (for example as a Microsoft Store MSIX app), with an optional **global hotkey region-snip capture** that grabs a preset area directly from the ARK window without alt-tabbing.
+7. **Discord Connected Accounts sync (first up for platform badges)** (Discord `connections` OAuth scope) so players can import verified **PlayStation (PSN)**, **Xbox**, **Steam**, **Twitch**, and **YouTube** badges in one click with zero extra OAuth apps.
+8. **OneDrive cloud screenshot sync** (Microsoft Graph OAuth, read-only `Files.Read`) via a single shared Microsoft Entra app to import Xbox screenshots from OneDrive on iPhone, Android, or desktop.
+9. **Xbox / Microsoft account linking** for a direct verified Xbox Gamertag badge (for players who haven't linked Xbox to Discord), riding on the same Microsoft Entra app as OneDrive sync.
+10. **Steam account linking** (Steam OpenID) for a direct verified Steam profile badge and a one-click copyable `DinoExports` path helper.
+11. **Optional Windows desktop tray watcher** that auto-discovers and syncs `DinoExports` (`.ini`) for both **Steam** and **Windows Xbox / Game Pass PC**, plus Xbox Game Bar `Captures`, in real time (for example as a Microsoft Store MSIX app), with an optional **global hotkey region-snip capture** that grabs a preset area directly from the ARK window without alt-tabbing, plus automatic ARK window (or active fullscreen monitor) detection for zero-picker global-hotkey capture and preset region-snipping without alt-tabbing.
 
 ## Servers & UI (Planned)
 
-11. **Official Server Monitor, Outage Alerts & Live Event Rates.** Lightweight Cloudflare Worker cron check on Wildcard's public Official ASA feed and `dynamicconfig.ini` ($0 hosting cost):
+12. **Official Server Monitor, Outage Alerts & Live Event Rates.** Lightweight Cloudflare Worker cron check on Wildcard's public Official ASA feed and `dynamicconfig.ini` ($0 hosting cost):
     - Live online/offline dot, player count (`42/70`), and in-game day right on every Server row.
     - Automatic **Offline** (4+ min unreachable) and **Back Online** alerts to each server's Discord channel (or external webhook) plus optional alerts for users who `⭐` favorite a server.
     - Live Official event rates banner (such as 2x/3x EVO weekend multipliers) on the Servers tab.
 
-12. **Tribe members Discord status & 1-click invite.** In **Servers → My Tribes** under the Members list, flag tribe members who haven't joined the Ark Manager Discord server yet and provide a one-click action to send or share a Discord invite directly from the app.
+13. **Tribe members Discord status & 1-click invite.** In **Servers → My Tribes** under the Members list, flag tribe members who haven't joined the Ark Manager Discord server yet and provide a one-click action to send or share a Discord invite directly from the app.
 
-13. **Scan page grouping: Local Files vs. Live Capture.** Group file and folder import actions (**Import Dino .ini**, **Import DinoExports Folder**, and likely **Upload Screenshot**) with the **Watch Folder** section, while keeping **Capture & Crop Screen** on its own as the dedicated live-capture action.
+14. **Scan page grouping: Local Files vs. Live Capture.** Group file and folder import actions (**Import Dino .ini**, **Import DinoExports Folder**, and likely **Upload Screenshot**) with the **Watch Folder** section, while keeping **Capture & Crop Screen** on its own as the dedicated live-capture action.
 
 ## Discord Expansion (Post-Beta)
 
-14. **Discord `#directory`, slash commands & live server rosters** (serverless Discord HTTP Interactions on Cloudflare Pages — zero always-on server cost):
+15. **Discord `#directory`, slash commands & live server rosters** (serverless Discord HTTP Interactions on Cloudflare Pages — zero always-on server cost):
     - **Read-only `#directory` channel (Yellow Pages):** Auto-updated index of active Official servers, Unofficial clusters, tribes, and breeders (built around cluster admins, breeders, and tribes, and easy to tune later).
     - **Auto-updated pinned server/cluster roster embeds (White Pages):** Keep a single pinned roster embed refreshed inside each verified server or cluster channel (such as `#na-pve-dragontopia6575`) whenever players verify or join/leave a tribe.
     - **`/roster [server]` & optional `/whois`:** Quick Discord lookups (private/ephemeral by default so they don't clutter chat; individual `/whois` kept optional and adjustable).
     - **Optional Gateway bot later:** Only if real-time presence or chat event listeners are ever needed.
-15. **"Add to your Discord"** for external tribe and cluster servers, using scoped multi-guild commands kept separate from the main Ark Manager Discord.
+16. **"Add to your Discord"** for external tribe and cluster servers, using scoped multi-guild commands kept separate from the main Ark Manager Discord.
 
 ## Unofficial Cluster Features (Post-Beta)
 
-16. **Cluster profiles & grouped maps.** Bundle all maps in an unofficial cluster under one profile card (rates, mod list, wipe schedule, and Discord invite) so players can favorite the whole cluster at once instead of adding each map separately.
-17. **Cluster-scoped leaderboards & season archives.** Keep boosted or modded clusters on their own leaderboards separate from Official 1x, and let cluster owners snapshot a **Season Hall of Fame** before a wipe so ended-season Vault dinos automatically archive cleanly.
-18. **Modded creature & custom cap support.** Let cluster owners declare their mod list (Paleo Ark, Additions Ascended, etc.) and custom level/stat caps so AI scans and `.ini` imports recognize modded dinos cleanly.
-19. **Cluster-scoped verified trade board.** Let players list verified (`✓✓`) dinos, eggs, and blueprints strictly within their cluster, backed by Discord `/whois` and `/roster` lookups so buyers and admins can confirm stats before trading.
-20. **Live server status & optional RCON / Nitrado hooks.** Show live player counts, uptime, and restart alerts on the cluster card, with optional RCON / BattleMetrics hooks for cluster owners who want deeper tribe verification or log automation.
+17. **Cluster profiles & grouped maps.** Bundle all maps in an unofficial cluster under one profile card (rates, mod list, wipe schedule, and Discord invite) so players can favorite the whole cluster at once instead of adding each map separately.
+18. **Cluster-scoped leaderboards & season archives.** Keep boosted or modded clusters on their own leaderboards separate from Official 1x, and let cluster owners snapshot a **Season Hall of Fame** before a wipe so ended-season Vault dinos automatically archive cleanly.
+19. **Modded creature & custom cap support.** Let cluster owners declare their mod list (Paleo Ark, Additions Ascended, etc.) and custom level/stat caps so AI scans and `.ini` imports recognize modded dinos cleanly.
+20. **Cluster-scoped verified trade board.** Let players list verified (`✓✓`) dinos, eggs, and blueprints strictly within their cluster, backed by Discord `/whois` and `/roster` lookups so buyers and admins can confirm stats before trading.
+21. **Live server status & optional RCON / Nitrado hooks.** Show live player counts, uptime, and restart alerts on the cluster card, with optional RCON / BattleMetrics hooks for cluster owners who want deeper tribe verification or log automation.
