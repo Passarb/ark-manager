@@ -45,7 +45,7 @@ Release notes for every version are in [`site/changelog.json`](site/changelog.js
     - Automatic **Offline** (4+ min unreachable) and **Back Online** alerts to each server's Discord channel (or external webhook) plus optional alerts for users who `⭐` favorite a server.
     - Live Official event rates banner (such as 2x/3x EVO weekend multipliers) on the Servers tab.
 
-11. **Device-tailored Scan page (PC vs. mobile).** Tailor Scan controls to the device: hide **Take Photo** / phone-camera buttons on Windows/desktop PCs where **Watch Folder**, **Upload Screenshot**, and **PC Dino Export** (`.ini` / folder) apply, and hide **Watch Folder (PC)** and desktop-only folder import on mobile devices so phone users see a cleaner camera + upload flow.
+11. **Device-tailored Scan page (PC vs. mobile).** Tailor the Scan page to the device by hiding or reordering sections and controls that don't apply: on Windows/desktop PCs, hide **Take Photo** / phone-camera buttons and prioritize **Watch Folder**, **Upload Screenshot**, and **PC Dino Export** (`.ini` / folder); on mobile devices, hide **Watch Folder (PC)** and desktop-only folder import so phone users see camera and upload first.
 
 ## Discord Expansion (Post-Beta)
 
