@@ -34,6 +34,38 @@ export async function onRequestPatch({ request, env }) {
   const b = await readJson(request, 2000);
   const m = await membershipOf(env, user.id, str(b && b.tribe_id, 60));
   if (!m) return fail(404, 'Tribe not found');
+  const flag = (v) => [true, false, 1, 0, '1', '0'].includes(v);
+  const on = (v) => (v === true || v === 1 || v === '1' ? 1 : 0);
+  // v20261225-31: Owner-only transfer of tribe ownership to another existing member: { tribe_id, transfer_owner_to }.
+  if (b.transfer_owner_to !== undefined) {
+    if (m.role !== 'Owner' || m.owner_id !== user.id) return fail(403, 'Only the tribe Owner can transfer ownership');
+    const targetId = str(b.transfer_owner_to, 32);
+    if (!targetId) return fail(400, 'Choose a tribe member to transfer ownership to');
+    if (targetId === user.id) return fail(400, 'You already own this tribe');
+    const target = await env.DB.prepare('SELECT user_id, role FROM tribe_memberships WHERE tribe_id = ? AND user_id = ?').bind(m.tribe_id, targetId).first();
+    if (!target) return fail(404, 'That member is not in this tribe');
+    await env.DB.batch([
+      env.DB.prepare("UPDATE tribe_memberships SET role = 'Member' WHERE tribe_id = ? AND user_id = ? AND role = 'Owner'").bind(m.tribe_id, user.id),
+      env.DB.prepare("UPDATE tribe_memberships SET role = 'Owner' WHERE tribe_id = ? AND user_id = ?").bind(m.tribe_id, targetId),
+      env.DB.prepare('UPDATE tribes SET owner_id = ? WHERE id = ? AND owner_id = ?').bind(targetId, m.tribe_id, user.id),
+    ]);
+    return json({ ...(await tribeState(request, env, user)), transferred_to: targetId });
+  }
+  // v20261225-31: Owner-only tribe default for hiding the tribe name on public Showcase cards.
+  if (b.hide_tribe_on_showcase !== undefined && b.name === undefined) {
+    if (m.role !== 'Owner') return fail(403, 'Only the tribe Owner can change the tribe Showcase default');
+    if (!flag(b.hide_tribe_on_showcase)) return fail(400, 'hide_tribe_on_showcase must be true or false');
+    await env.DB.prepare('UPDATE tribes SET hide_tribe_on_showcase = ? WHERE id = ?').bind(on(b.hide_tribe_on_showcase), m.tribe_id).run();
+    return json(await tribeState(request, env, user));
+  }
+  // v20261225-31: any member's own override for their items: { tribe_id, showcase_tribe_override: 'default'|'hide'|'show' }.
+  if (b.showcase_tribe_override !== undefined && b.name === undefined) {
+    const v = b.showcase_tribe_override;
+    const map = { default: null, inherit: null, hide: 1, show: 0 };
+    if (!(typeof v === 'string' && v in map) && v !== null) return fail(400, "showcase_tribe_override must be 'default', 'hide' or 'show'");
+    await env.DB.prepare('UPDATE tribe_memberships SET showcase_tribe_override = ? WHERE tribe_id = ? AND user_id = ?').bind(v === null ? null : map[v], m.tribe_id, user.id).run();
+    return json(await tribeState(request, env, user));
+  }
   // Owner-only invite approval toggle: { tribe_id, require_invite_approval: true|false|1|0 }.
   if (b.require_invite_approval !== undefined && b.name === undefined) {
     if (m.role !== 'Owner') return fail(403, 'Only the tribe Owner can change invite approval');

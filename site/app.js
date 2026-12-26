@@ -40,7 +40,7 @@ const aiOff = () => aiPaused() ? ' disabled aria-disabled="true" title="AI scann
 
 /* ---------------- Discord auth ---------------- */
 let authUser = null;
-const APP_VERSION = '20261225-30';
+const APP_VERSION = '20261225-31';
 const REQUEST_SENT_MSG = 'Request sent — waiting for tribe owner approval';
 const DISCORD_INVITE_URL = 'https://discord.gg/AykRTQhrcF';
 const AUTH_ERRORS = {
@@ -62,6 +62,7 @@ function adoptUser(user) {
   ME.isOwner = !!user.isOwner;
   ME.role = ME.isOwner ? 'Owner' : 'Member';
   if (user.default_public !== undefined) { prefs.defaultPublic = !!user.default_public; savePrefs(); }
+  if (user.hide_showcase_owner !== undefined) { prefs.hideShowcaseOwner = !!user.hide_showcase_owner; savePrefs(); }
 }
 function setChromeVisible(on) { document.body.classList.toggle('signed-out', !on); }
 function hideLoading() {
@@ -241,7 +242,7 @@ async function copyText(text, okMsg='Copied') {
 /* ---------------- preferences (the only thing kept in the browser) ---------------- */
 const PREF_KEY = 'ark-manager:prefs:v2';
 const JOIN_KEY = 'ark_join';
-const prefs = Object.assign({ activeServer: { server_name:'', map:'The Island', server_mode:'official_pve' }, vaultScope:'solo', vaultServer:'', lbTab:'official_pve', lbType:'dino', lbSubject:'', lbStat:'melee', defaultPublic:false },
+const prefs = Object.assign({ activeServer: { server_name:'', map:'The Island', server_mode:'official_pve' }, vaultScope:'solo', vaultServer:'', lbTab:'official_pve', lbType:'dino', lbSubject:'', lbStat:'melee', defaultPublic:false, hideShowcaseOwner:false },
   (() => { try { return JSON.parse(localStorage.getItem(PREF_KEY)) || {}; } catch { return {}; } })());
 prefs.activeServer = { cluster_name:'', ...prefs.activeServer };
 if (!MODES[prefs.activeServer.server_mode]) prefs.activeServer.server_mode = 'unofficial_pve';
@@ -726,19 +727,21 @@ function proofThumb(i) {
 const flagButton = (i) => isMine(i) ? '' : `<button class="btn sm ${i.flagged_by_me ? 'danger' : 'ghost'}" type="button" data-action="flag" data-id="${esc(i.id)}">${i.flagged_by_me ? '⚑ Flagged' : '⚐ Flag'}${i.flag_count ? ' (' + esc(i.flag_count) + ')' : ''}</button>`;
 
 function shareCard(i) {
-  const serverLine = i.show_server_publicly && i.server_name ? ` · 🖥️ ${esc(i.server_name)}` : ' · 🖥️ <span class="faint">server hidden</span>';
-  return `<article class="share" style="--accent:${accentFor(i)}">
-    <div class="share-in">
-      <div class="row"><div class="row">${deceasedPill(i)}${leadPill(i)}${modePill(i.server_mode)}${clusterPill(i)}${verPill(i)}${typePill(i)}${samplePill(i)}${bestValuePill(i)}</div><span class="spacer"></span>${i.rank ? `<span class="pill rank">#${esc(i.rank.position)} ${esc(MODES[i.rank.mode])} · ${esc(statLabel(i.type, i.rank.stat))}</span>` : ''}</div>
+  // v20261225-31: public Showcase uses the My Vault card style. No Manage button (manage items in My Vault), no map or server.
+  const dead = i.type === 'dino' && !!i.deceased;
+  const owner = i.owner_handle ? `<span>${esc(i.owner_handle)}${i.owner_hidden_from_others ? ' <span class="faint">(hidden from others)</span>' : ''}</span>` : '';
+  const tribe = i.tribe_name ? `<span>🛡️ ${esc(i.tribe_name)}${i.tribe_hidden_from_others ? ' <span class="faint">(hidden from others)</span>' : ''}</span>` : '';
+  return `<article class="item showcase-card${dead ? ' deceased' : ''}" style="--accent:${accentFor(i)}">
+    <div class="item-body">
+      <div class="item-top">${deceasedPill(i)}${leadPill(i)}${modePill(i.server_mode)}${clusterPill(i)}${verPill(i)}${typePill(i)}${samplePill(i)}${bestValuePill(i)}${i.rank ? `<span class="pill rank">#${esc(i.rank.position)} ${esc(MODES[i.rank.mode])} · ${esc(statLabel(i.type, i.rank.stat))}</span>` : ''}</div>
       ${headHtml(i)}
-      <div class="share-cols">
-        <div><div class="section-title">${statsTitle(i)}${i.type === 'dino' && i.stat_points ? ' &amp; Wild / Mutated Points' : ''}</div>${bodyStats(i)}${matChipsHtml(i)}</div>
-        <div>${i.type === 'blueprint' && i.crafting_costs ? `<div class="section-title">Crafting Costs${i.clipped_tooltip ? ' · Clipped tooltip' : ''}</div><div class="panel" style="padding:8px 10px">${costRows(i.crafting_costs)}</div>` : ''}
-          <div class="section-title">Proof</div>${proofThumb(i)}</div>
-      </div>
+      ${owner || tribe ? `<div class="meta showcase-by">${owner}${tribe}</div>` : ''}
+      ${bodyStats(i)}
+      ${matChipsHtml(i)}
+      ${i.type === 'blueprint' && i.crafting_costs ? `<div class="section-title">Crafting Costs${i.clipped_tooltip ? ' · Clipped tooltip' : ''}</div><div class="panel" style="padding:8px 10px">${costRows(i.crafting_costs)}</div>` : ''}
+      <div class="showcase-proof">${proofThumb(i)}</div>
     </div>
-    <div class="share-foot"><span>${esc(i.owner_handle)}${i.tribe_name ? ' · Tribe: ' + esc(i.tribe_name) : ''} · 🗺️ ${esc(i.map)}${serverLine}</span><span>${i.sample ? 'SAMPLE DATA · ' : ''}ARK MANAGER</span></div>
-    <div class="share-actions"><button class="btn sm primary" type="button" data-action="share" data-id="${esc(i.id)}">🔗 Copy Share Card Text / Link</button>${isMine(i) ? `<button class="btn sm" type="button" data-action="detail" data-id="${esc(i.id)}">Manage</button>` : flagButton(i)}</div>
+    <div class="item-actions showcase-actions"><button class="btn sm primary" type="button" data-action="share" data-id="${esc(i.id)}">🔗 Copy Share Card Text / Link</button><span class="spacer"></span>${isMine(i) ? '' : flagButton(i)}</div>
   </article>`;
 }
 
@@ -755,7 +758,7 @@ function shareText(i) {
     lines.push(`${i.item_name} Blueprint · ${i.quality_tier} · ${CATS[i.category]}`);
     lines.push(BP_STATS_BY_CAT[i.category].map(k => `${BP_STAT_LABELS[k]}: ${fmtNum(i.stats[k])}${k === 'damage' ? '%' : ''}`).join(' | '));
   }
-  lines.push(`${MODES[i.server_mode]} · ${i.map}${i.show_server_publicly && i.cluster_name ? ' · Cluster ' + i.cluster_name : ''}${i.show_server_publicly && i.server_name ? ' · ' + i.server_name : ''} · ${verLabel(i)}`);
+  lines.push(`${MODES[i.server_mode]}${i.show_server_publicly && i.cluster_name ? ' · Cluster ' + i.cluster_name : ''} · ${verLabel(i)}`);
   lines.push(`${i.owner_handle}${i.tribe_name ? ' · ' + i.tribe_name : ''}`);
   lines.push(`${location.origin}/#showcase/${i.id}`);
   return lines.join('\n');
@@ -1845,6 +1848,7 @@ function renderScan() {
           <p style="margin:6px 0 12px"><b>${verifying ? 'Snap the in-game Server Info box' : 'Snap the ASA stat screen or pause-menu Server Info'}</b><br><span class="small muted">${verifying ? 'Press Esc in game, then drop, upload or paste (Ctrl+V) the screenshot' : 'or drop or paste (Ctrl+V) a screenshot here. PC (Steam & Xbox/Game Pass): drop a Dino Export .ini too'}</span></p>
           <div class="row" style="justify-content:center">
             <button class="btn primary" type="button" data-action="camera">📷 Take Photo</button>
+            <button class="btn" type="button" data-action="guided-camera" title="Frame just the stats or tooltip with the live camera, like a QR scanner">🎯 Guided Camera</button>
             <button class="btn" type="button" data-action="upload">🖼️ Upload Screenshot</button>
             ${verifying ? '' : '<button class="btn" type="button" data-action="upload-ini" title="PC (Steam & Xbox/Game Pass): ShooterGame\\Saved\\DinoExports">📄 Import Dino .ini</button>'}
             ${verifying ? '' : '<button class="btn" type="button" data-action="import-dino-folder" title="PC (Steam & Xbox/Game Pass): pick ShooterGame\\Saved\\DinoExports to import every .ini export in it at once">📁 Import DinoExports Folder</button>'}
@@ -2369,18 +2373,17 @@ function editItem(id) {
 /* ---------------- showcase ---------------- */
 function renderShowcase() {
   const f = showcaseFilters; const q = f.q.trim().toLowerCase();
-  const list = data.showcase.filter(i => (f.type === 'all' || i.type === f.type) && envMatch(i.server_mode, f.mode) && (!f.cluster || clusterKey(i.cluster_name) === clusterKey(f.cluster)) && (!f.map || i.map === f.map) &&
-    (!q || [itemTitle(i), i.nickname, i.cluster_name, i.map, i.owner_handle, i.tribe_name, i.quality_tier, i.rarity, i.event_source].join(' ').toLowerCase().includes(q)));
+  const list = data.showcase.filter(i => (f.type === 'all' || i.type === f.type) && envMatch(i.server_mode, f.mode) && (!f.cluster || clusterKey(i.cluster_name) === clusterKey(f.cluster)) &&
+    (!q || [itemTitle(i), i.nickname, i.cluster_name, i.owner_handle, i.tribe_name, i.quality_tier, i.rarity, i.event_source].join(' ').toLowerCase().includes(q)));
   if (route.arg) list.sort((a, b) => (b.id === route.arg) - (a.id === route.arg));
-  return `<div class="page-head"><div><div class="eyebrow">Community Showcase</div><h1>Public Stat Cards</h1><p>Cards from public vaults. Server names stay hidden unless the owner opts in.</p></div></div>
+  return `<div class="page-head"><div><div class="eyebrow">Community Showcase</div><h1>Public Stat Cards</h1><p>Cards from public vaults. Manage your own items in My Vault.</p></div></div>
   ${typePills('showcase', f.type)}
   <div class="filters">
     <div class="search"><input type="text" placeholder="Search showcase…" value="${esc(f.q)}" data-filter="q" data-scope-filter="showcase"></div>
     <select data-filter="mode" data-scope-filter="showcase">${ENV_FILTERS.map(([k, v]) => opt(k, v, f.mode)).join('')}</select>
     ${(!f.mode || f.mode === 'unofficial') && clusterNames([data.showcase]).length ? `<select data-filter="cluster" data-scope-filter="showcase">${opt('','All clusters',f.cluster)}${clusterNames([data.showcase]).map(c => opt(c, 'Cluster: ' + c, f.cluster)).join('')}</select>` : ''}
-    <select data-filter="map" data-scope-filter="showcase">${opt('','All maps',f.map)}${allMaps(f.map).map(m => opt(m, m, f.map)).join('')}</select>
   </div>
-  ${list.length ? `<div class="cards two">${list.map(shareCard).join('')}</div>` : '<div class="empty">No public items yet. Set one of your vault items to <b>Public</b> to feature it here.</div>'}`;
+  ${list.length ? `<div class="cards">${list.map(shareCard).join('')}</div>` : '<div class="empty">No public items yet. Set one of your vault items to <b>Public</b> to feature it here.</div>'}`;
 }
 
 /* ---------------- leaderboards ---------------- */
@@ -2537,6 +2540,7 @@ function renderAccount() {
         <hr class="sep">
         <div class="section-title" style="margin-top:0">Item Preferences</div>
         <label class="check"><input type="checkbox" data-pref="defaultPublic" ${prefs.defaultPublic ? 'checked' : ''}> 🌐 Default new items to Public <span class="faint small">(pre-checks Public on Scan &amp; Add; you can still toggle per item)</span></label>
+        <label class="check"><input type="checkbox" data-pref="hideShowcaseOwner" ${prefs.hideShowcaseOwner ? 'checked' : ''}> 🙈 Hide my @handle on public Showcase cards <span class="faint small">(only you can change this; other players won't see your @handle)</span></label>
         <hr class="sep">
         <div class="row"><button class="version-pill account-version" type="button" data-action="open-whats-new" title="What's New" aria-haspopup="dialog"><span class="vn-spark" aria-hidden="true">✨</span><span class="vn-label">What's New</span><span class="vn-ver">v${esc(APP_VERSION)}</span><span class="vn-new" hidden>New</span></button><button class="btn sm" type="button" data-action="check-update">🔄 Check for Updates</button><button class="btn sm" type="button" data-action="seed">Load Sample Items</button>${samples ? '<button class="btn sm ghost" type="button" data-action="unseed">Remove Sample Items</button>' : ''}<span class="spacer"></span><button class="btn sm danger" type="button" data-action="signout">Sign Out</button></div>
       </div>
@@ -2969,6 +2973,7 @@ const actions = {
   'clear-filters': () => { Object.assign(vaultFilters, { bpSort:'', bpMaterial:'', q:'', rarity:'', type:'all', server:'', map:'', mode:'', cluster:'', tier:'', vis:'', hideDeceased:false }); render(); },
   'toggle-hide-deceased': () => { vaultFilters.hideDeceased = !vaultFilters.hideDeceased; render(); },
   'camera': () => { implantTarget = null; $('#file-camera').click(); },
+  'guided-camera': () => openGuidedCamera(),
   'upload': () => { implantTarget = null; $('#file-upload').click(); },
   'upload-ini': () => { implantTarget = null; $('#file-ini').click(); },
   'import-dino-folder': () => pickDinoFolder(),
@@ -3003,6 +3008,12 @@ const actions = {
   }),
   'seed': () => run(async () => { const r = await api('/api/seed', { method:'POST', body:{} }); toast(r.added || r.characters_added ? (r.added + ' sample items, ' + (r.characters_added || 0) + ' sample characters added') : r.message); await refresh(); }),
   'unseed': () => run(async () => { const r = await api('/api/seed', { method:'DELETE' }); toast(r.removed + ' sample items, ' + (r.characters_removed || 0) + ' sample characters removed'); await refresh(); }),
+  'tribe-transfer': (el) => {
+    const sel = $('#tribe-transfer-' + el.dataset.tribe); const uid = sel && sel.value; if (!uid) { toast('Choose a tribe member'); return; }
+    const name = sel.options[sel.selectedIndex].textContent.trim();
+    if (!confirm('Transfer ownership of this tribe to ' + name + '? They become the Owner, and you become a Member.')) return;
+    tribeCall('/api/tribes', 'PATCH', { tribe_id: el.dataset.tribe, transfer_owner_to: uid }, 'Ownership transferred to ' + name);
+  },
   'tribe-rename': (el) => { const name = $('#tribe-rename-' + el.dataset.tribe).value.trim(); if (name.length < 2) { toast('Enter a tribe name'); return; } tribeCall('/api/tribes', 'PATCH', { tribe_id: el.dataset.tribe, name }, 'Tribe renamed'); },
   'tribe-open': (el) => { openTribeId = openTribeId === el.dataset.id ? '' : el.dataset.id; render(); },
   'workspace': (el) => { prefs.vaultServer = ''; prefs.vaultScope = 'tribe'; prefs.vaultTribe = el.dataset.tribe; savePrefs(); if (route.view !== 'vault') go('vault'); else render(); },
@@ -3284,6 +3295,22 @@ document.addEventListener('input', (e) => {
 
 document.addEventListener('change', (e) => {
   const t = e.target;
+  if (t.dataset && t.dataset.tribeShowcaseDefault !== undefined) {
+    const on = t.checked;
+    run(async () => {
+      try { await api('/api/tribes', { method: 'PATCH', body: { tribe_id: t.dataset.tribeShowcaseDefault, hide_tribe_on_showcase: on } }); toast(on ? 'Tribe name hidden on public Showcase by default' : 'Tribe name shown on public Showcase by default'); }
+      finally { data.loaded.delete('showcase'); await refresh(); }
+    });
+    return;
+  }
+  if (t.dataset && t.dataset.tribeShowcaseOverride !== undefined) {
+    const v = t.value;
+    run(async () => {
+      try { await api('/api/tribes', { method: 'PATCH', body: { tribe_id: t.dataset.tribeShowcaseOverride, showcase_tribe_override: v } }); toast(v === 'hide' ? 'Tribe name hidden on your public Showcase items' : v === 'show' ? 'Tribe name shown on your public Showcase items' : 'Your Showcase items follow the tribe default'); }
+      finally { data.loaded.delete('showcase'); await refresh(); }
+    });
+    return;
+  }
   if (t.dataset && t.dataset.inviteApproval !== undefined) {
     const on = t.checked;
     run(async () => {
@@ -3343,6 +3370,14 @@ document.addEventListener('change', (e) => {
   if (t.dataset.pref) {
     const val = t.type === 'checkbox' ? t.checked : t.value;
     prefs[t.dataset.pref] = val; savePrefs();
+    if (t.dataset.pref === 'hideShowcaseOwner') {
+      run(async () => {
+        await api('/api/auth/me', { method: 'PATCH', body: { hide_showcase_owner: !!val } });
+        toast(val ? 'Your @handle is hidden on public Showcase cards' : 'Your @handle is shown on public Showcase cards');
+        data.loaded.delete('showcase');
+      });
+      return;
+    }
     if (t.dataset.pref === 'defaultPublic') {
       run(async () => {
         await api('/api/auth/me', { method: 'PATCH', body: { default_public: !!val } });
@@ -3415,6 +3450,7 @@ document.addEventListener('paste', (e) => {
   e.preventDefault(); handleFile(item.getAsFile());
 });
 window.addEventListener('hashchange', () => {
+  stopGuidedCamera();
   const joining = captureJoin();
   if (!authUser) return;
   closeModal(); parseHash(); render(); window.scrollTo(0, 0);
@@ -3679,12 +3715,14 @@ function tribeCard(t) {
   const shared = data.tribeItems.filter(i => i.tribe_id === t.id && i.visibility !== 'private');
   const head = '<div class="row"><div><b style="font-size:17px">🛡️ ' + esc(t.name) + '</b><div class="row" style="margin-top:4px">' + modePill(t.environment) + (t.cluster_name ? '<span class="pill cluster">🔗 ' + esc(t.cluster_name) + '</span>' : '') +
     '<span class="pill ' + (t.my_role === 'Owner' ? 'rank' : 'neutral') + '">' + esc(t.my_role) + '</span>' + (t.my_role === 'Owner' && (t.join_requests || []).length ? '<span class="pill rank jrq-pill">🙋 ' + t.join_requests.length + ' pending join request' + (t.join_requests.length === 1 ? '' : 's') + '</span>' : '') + '<span class="small muted">' + t.members.length + ' member' + (t.members.length === 1 ? '' : 's') + ' · ' + shared.length + ' shared</span></div>' +
-    '<div class="row tribe-servers" style="margin-top:6px">' + (on.length ? '<span class="small muted">On:</span>' + on.map(s => '<span class="pill neutral">🖥️ ' + esc(s.server_name) + '</span>').join('') : '<span class="small muted">Not on any of your servers yet</span>') + '</div></div><span class="spacer"></span>' +
+    '</div><span class="spacer"></span>' +
     '<button class="btn sm" type="button" data-action="tribe-add-server" data-id="' + esc(t.id) + '">＋ Use on a server</button>' +
     '<button class="btn sm" type="button" data-action="tribe-open" data-id="' + esc(t.id) + '">' + (open ? 'Hide' : 'Manage') + '</button>' +
     '<button class="btn sm" type="button" data-action="workspace" data-tribe="' + esc(t.id) + '">Open vault</button></div>';
   // Pending link-join requests stay visible on the collapsed card so the owner can approve or deny in one click.
   if (!open) return '<div class="tribe-card" id="tribe-' + esc(t.id) + '">' + head + joinRequestsHtml(t) + '</div>';
+  // v20261225-31: the On: server pills live in the expanded Manage panel, right before Tribe Name.
+  const onHtml = '<div class="row tribe-servers tribe-on" style="margin-top:6px">' + (on.length ? '<span class="small muted">On:</span>' + on.map(s => '<span class="pill neutral">🖥️ ' + esc(s.server_name) + '</span>').join('') : '<span class="small muted">Not on any of your servers yet</span>') + '</div>';
   return '<div class="tribe-card open" id="tribe-' + esc(t.id) + '">' + head + '<hr class="sep">' +
     joinRequestsHtml(t) +
     (manager ? discordInviteSection(t) + '<div class="section-title">Discord invite links</div>' +
@@ -3701,15 +3739,37 @@ function tribeCard(t) {
     '<div class="section-title">Members</div><div class="members">' + t.members.map(m => '<div class="member">' + (m.avatarUrl ? '<img class="avatar" src="' + esc(m.avatarUrl) + '" alt="" referrerpolicy="no-referrer">' : '<span class="avatar">' + esc(m.name.charAt(0)) + '</span>') +
       '<div><b>' + esc(m.name) + '</b> <span class="muted small">' + esc(m.handle) + '</span></div><span class="spacer"></span>' +
       (manager && m.role !== 'Owner' && m.user_id !== ME.owner_id ? '<select data-member-role="' + esc(m.user_id) + '" data-tribe="' + esc(t.id) + '" style="width:auto">' + opt('Member','Member',m.role) + opt('Admin','Admin',m.role) + '</select><button class="btn sm danger" type="button" data-action="remove-member" data-id="' + esc(m.user_id) + '" data-tribe="' + esc(t.id) + '">Remove</button>' : '<span class="pill ' + (m.role === 'Owner' ? 'rank' : 'neutral') + '">' + esc(m.role) + '</span>') + '</div>').join('') + '</div>' +
-    (t.my_role === 'Owner' ? '<div class="section-title">Tribe name</div><div class="invite"><input type="text" id="tribe-rename-' + esc(t.id) + '" maxlength="40" value="' + esc(t.name) + '"><button class="btn sm" type="button" data-action="tribe-rename" data-tribe="' + esc(t.id) + '">Rename</button></div>' : '') +
+    '<div class="section-title">Servers</div>' + onHtml +
+    showcaseTribePrivacyHtml(t) +
+    (t.my_role === 'Owner' ? '<div class="section-title">Tribe name</div><div class="invite"><input type="text" id="tribe-rename-' + esc(t.id) + '" maxlength="40" value="' + esc(t.name) + '"><button class="btn sm" type="button" data-action="tribe-rename" data-tribe="' + esc(t.id) + '">Rename</button></div>' +
+      transferOwnershipHtml(t) : '') +
     '<hr class="sep"><button class="btn sm danger" type="button" data-action="leave-tribe" data-tribe="' + esc(t.id) + '">Leave tribe</button>' +
     '</div>';
+}
+
+// v20261225-31: tribe Showcase privacy. Owner sets the tribe default; every member can override it for their own items.
+function showcaseTribePrivacyHtml(t) {
+  const def = Number(t.hide_tribe_on_showcase) ? 1 : 0;
+  const ov = t.showcase_tribe_override === null || t.showcase_tribe_override === undefined ? 'default' : Number(t.showcase_tribe_override) ? 'hide' : 'show';
+  return '<div class="section-title">Tribe name on public Showcase</div>' +
+    (t.my_role === 'Owner' ? '<label class="check"><input type="checkbox" data-tribe-showcase-default="' + esc(t.id) + '" ' + (def ? 'checked' : '') + '> Hide the tribe name on public Showcase cards by default</label>' +
+      '<p class="small muted" style="margin:4px 0 6px">Tribe default (Owner only). Any member can still hide or unhide the tribe name on their own Showcase items.</p>' :
+      '<p class="small muted" style="margin:4px 0 6px">Tribe default set by the Owner: <b>' + (def ? 'Hidden' : 'Shown') + '</b></p>') +
+    '<div class="row"><label class="small" for="tribe-showcase-ov-' + esc(t.id) + '">My items in this tribe</label><select id="tribe-showcase-ov-' + esc(t.id) + '" data-tribe-showcase-override="' + esc(t.id) + '" style="width:auto">' +
+      opt('default', 'Use tribe default', ov) + opt('hide', 'Hide tribe name', ov) + opt('show', 'Show tribe name', ov) + '</select></div>';
+}
+function transferOwnershipHtml(t) {
+  const others = t.members.filter(m => m.user_id !== ME.owner_id && m.role !== 'Owner');
+  if (!others.length) return '';
+  return '<div class="section-title">Transfer ownership</div><div class="invite"><select id="tribe-transfer-' + esc(t.id) + '" aria-label="New tribe Owner" style="width:auto">' +
+    others.map(m => opt(m.user_id, m.name + ' ' + m.handle, '')).join('') + '</select><button class="btn sm" type="button" data-action="tribe-transfer" data-tribe="' + esc(t.id) + '">Transfer ownership</button></div>' +
+    '<p class="small muted" style="margin:4px 0 0">The chosen member becomes the Owner, and you become a Member.</p>';
 }
 const tribeServers = (t) => (data.userServers || []).filter(s => s.tribe && s.tribe.id === t.id);
 const plural = (n, word) => n + ' ' + word + (n === 1 ? '' : 's');
 
 function serverTribeHtml(s, ref) {
-  // v20261225-30: compact horizontal Server rows. Returns the tribe summary (left side) and the tribe quick actions (right side) separately.
+  // v20261225-31: compact horizontal Server rows. Returns the tribe summary (left side) and the tribe quick actions (right side) separately.
   const at = ' data-ref="' + esc(ref) + '"';
   if (s.server_mode === 'single_player') return { info: '<span class="small muted server-tribe">Single Player is solo-only.</span>', actions: '' };
   const t = s.tribe;
@@ -3729,13 +3789,15 @@ function serverCard(s) {
       ? '<a class="btn sm" href="' + esc(v.channel_url) + '" target="_blank" rel="noopener">Open Discord Channel &nearr;</a>'
       : '<button class="btn sm" type="button" data-action="discord-sync">🔄 Sync Discord Channel</button>';
   const tribe = serverTribeHtml(s, ref);
-  return '<article class="server-card"' + at + '><div class="server-main"><div class="row server-head">' +
+  return '<article class="server-card"' + at + '><div class="server-main"><div class="server-line"><div class="row server-head">' +
     '<button type="button" class="btn sm ghost star" data-action="server-fav"' + at + ' aria-pressed="' + s.is_favorite + '" title="' + (s.is_favorite ? 'Remove from favorites' : 'Add to favorites') + '">' + (s.is_favorite ? '⭐' : '☆') + '</button>' +
-    '<h3>' + esc(s.server_name) + '</h3>' + modePill(s.server_mode) + (s.cluster_name ? '<span class="pill cluster">🔗 ' + esc(s.cluster_name) + '</span>' : '') + '<span class="pill neutral">🗺️ ' + esc(s.map) + '</span>' + verify + '</div>' +
+    '<h3>' + esc(s.server_name) + '</h3>' + modePill(s.server_mode) + (s.cluster_name ? '<span class="pill cluster">🔗 ' + esc(s.cluster_name) + '</span>' : '') + '<span class="pill neutral">🗺️ ' + esc(s.map) + '</span>' + (s.tribe_shared && !s.tribe ? '<span class="pill tribe-pill tribe-shared" title="A tribemate plays with their tribe on this server">🛡️ ' + esc(s.tribe_shared.name) + ' · tribe server</span>' : '') + '</div>' +
+    '</div>' +
     '<div class="row server-meta">' + tribe.info + '<span class="small muted server-counts">' + plural(s.item_count, 'item') + ' · ' + plural(s.character_count, 'character') + '</span></div></div>' +
     '<div class="row server-actions">' + discord + tribe.actions +
     '<button class="btn sm ghost" type="button" data-action="server-vault"' + at + '>Open vault</button>' +
-    (s.removable ? '<button class="btn sm ghost" type="button" data-action="server-remove" data-id="' + esc(s.id) + '" title="Remove server">✕ Remove</button>' : '') + '</div></article>';
+    (s.removable ? '<button class="btn sm ghost" type="button" data-action="server-remove" data-id="' + esc(s.id) + '" title="Remove server">✕ Remove</button>' : '') + '</div>' +
+    (verify ? '<div class="server-verify">' + verify + '</div>' : '<div class="server-verify"></div>') + '</article>';
 }
 function renderServers() {
   const servers = (data.userServers || []).slice().sort((a, b) => (b.is_favorite - a.is_favorite) || (!!b.verified - !!a.verified) || a.server_name.localeCompare(b.server_name));
@@ -4126,6 +4188,134 @@ function charMoveModal(id) {
     '<div class="row" style="margin-top:12px"><button class="btn success" type="button" data-action="char-move-new" data-id="' + esc(c.id) + '">Move</button></div>');
 }
 const moveChar = (id, server_name, map) => run(async () => { const r = await api('/api/characters/' + id, { method: 'PATCH', body: { action: 'move', server_name, map } }); recordUsedServer({ server_mode: r.character.environment, cluster_name: r.character.cluster_name || '', server_name: r.character.server_name, map: r.character.map }); closeModal(); charEdit = null; toast('Moved to ' + (r.character.server_name || 'Single Player') + ' · ' + r.character.map); await refresh(); });
+
+/* ---------------- v20261225-31: mobile guided camera viewfinder & auto-crop ---------------- */
+// Frame presets as width/height aspect ratios of the guide box.
+const GUIDE_PRESETS = {
+  tooltip: { label: 'Tooltip / Cryopod', aspect: 0.62, width: 0.78 },
+  inventory: { label: 'Dino Inventory', aspect: 1.0, width: 0.9 },
+  wide: { label: 'Wide / Full', aspect: 1.7, width: 0.96 },
+};
+const guided = { stream: null, preset: 'tooltip', root: null, busy: false };
+
+// Maps a guide box drawn over a video shown with object-fit: cover back to source video pixels.
+// view: { width, height } of the video element box; video: { width, height } intrinsic frame size;
+// box: { left, top, width, height } of the guide relative to the video element box.
+function guideCropRect(view, video, box) {
+  const scale = Math.max(view.width / video.width, view.height / video.height);
+  const offX = (video.width * scale - view.width) / 2;
+  const offY = (video.height * scale - view.height) / 2;
+  let x = (box.left + offX) / scale;
+  let y = (box.top + offY) / scale;
+  let w = box.width / scale;
+  let h = box.height / scale;
+  x = Math.max(0, Math.min(video.width - 1, x));
+  y = Math.max(0, Math.min(video.height - 1, y));
+  w = Math.max(1, Math.min(video.width - x, w));
+  h = Math.max(1, Math.min(video.height - y, h));
+  return { x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h) };
+}
+// Largest guide box of the preset aspect that fits inside the view with margins, centered.
+function guideBoxFor(preset, view) {
+  const p = GUIDE_PRESETS[preset] || GUIDE_PRESETS.tooltip;
+  const maxW = view.width * p.width;
+  const maxH = view.height * 0.72;
+  let w = maxW, h = w / p.aspect;
+  if (h > maxH) { h = maxH; w = h * p.aspect; }
+  return { left: (view.width - w) / 2, top: (view.height - h) / 2 - view.height * 0.03, width: w, height: h };
+}
+window.ArkGuidedCamera = { GUIDE_PRESETS, guideCropRect, guideBoxFor, isOpen: () => !!guided.root, streamActive: () => !!(guided.stream && guided.stream.getTracks().some(t => t.readyState === 'live')) };
+
+function stopGuidedCamera() {
+  if (guided.stream) { try { guided.stream.getTracks().forEach(t => t.stop()); } catch {} }
+  guided.stream = null;
+  if (guided.root) { guided.root.remove(); guided.root = null; document.body.classList.remove('guided-open'); }
+}
+window.addEventListener('pagehide', stopGuidedCamera);
+
+function layoutGuide() {
+  const root = guided.root; if (!root) return;
+  const stage = root.querySelector('.guided-stage');
+  const view = { width: stage.clientWidth, height: stage.clientHeight };
+  const b = guideBoxFor(guided.preset, view);
+  const frame = root.querySelector('.guided-frame');
+  frame.style.left = b.left + 'px'; frame.style.top = b.top + 'px'; frame.style.width = b.width + 'px'; frame.style.height = b.height + 'px';
+  root.querySelectorAll('[data-guide-preset]').forEach(btn => btn.classList.toggle('on', btn.dataset.guidePreset === guided.preset));
+}
+window.addEventListener('resize', () => { if (guided.root) layoutGuide(); });
+
+async function openGuidedCamera() {
+  if (!authUser) return;
+  stopGuidedCamera();
+  const root = document.createElement('div');
+  root.className = 'guided-cam';
+  root.id = 'guided-cam';
+  root.setAttribute('role', 'dialog');
+  root.setAttribute('aria-label', 'Guided camera');
+  root.innerHTML = '<div class="guided-stage"><video class="guided-video" playsinline muted autoplay></video>' +
+    '<div class="guided-frame" aria-hidden="true"><i class="tl"></i><i class="tr"></i><i class="bl"></i><i class="br"></i></div>' +
+    '<div class="guided-hint">Fit only the stats or tooltip inside the frame</div></div>' +
+    '<div class="guided-bar"><div class="guided-presets" role="group" aria-label="Frame shape">' +
+    Object.entries(GUIDE_PRESETS).map(([k, p]) => '<button type="button" class="btn sm" data-guide-preset="' + k + '">' + p.label + '</button>').join('') +
+    '</div><div class="guided-controls"><button type="button" class="btn" data-guided="cancel">✕ Cancel</button>' +
+    '<button type="button" class="guided-shutter" data-guided="capture" aria-label="Capture framed area"></button>' +
+    '<button type="button" class="btn" data-guided="picker">🖼️ Photo library</button></div>' +
+    '<div class="guided-error" hidden></div></div>';
+  document.body.appendChild(root);
+  guided.root = root;
+  document.body.classList.add('guided-open');
+  root.addEventListener('click', async (e) => {
+    const pre = e.target.closest('[data-guide-preset]');
+    if (pre) { guided.preset = pre.dataset.guidePreset; layoutGuide(); return; }
+    const act = e.target.closest('[data-guided]');
+    if (!act) return;
+    if (act.dataset.guided === 'cancel') { stopGuidedCamera(); return; }
+    if (act.dataset.guided === 'picker') { stopGuidedCamera(); $('#file-upload').click(); return; }
+    if (act.dataset.guided === 'capture') await captureGuided();
+  });
+  layoutGuide();
+  const fail = (msg) => {
+    if (guided.root !== root) return;
+    const el = root.querySelector('.guided-error');
+    el.hidden = false;
+    el.innerHTML = '<p>' + esc(msg) + '</p><button type="button" class="btn primary" data-guided="picker">🖼️ Choose a photo instead</button>';
+    root.querySelector('.guided-shutter').disabled = true;
+  };
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { fail('Live camera is not available in this browser.'); return; }
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
+    if (guided.root !== root) { stream.getTracks().forEach(t => t.stop()); return; }
+    guided.stream = stream;
+    const video = root.querySelector('video');
+    video.srcObject = stream;
+    await video.play().catch(() => {});
+    layoutGuide();
+  } catch (e) {
+    fail(e && (e.name === 'NotAllowedError' || e.name === 'SecurityError') ? 'Camera permission was denied. You can choose a photo instead.' : 'Could not start the camera. You can choose a photo instead.');
+  }
+}
+
+async function captureGuided() {
+  const root = guided.root; if (!root || guided.busy) return;
+  const video = root.querySelector('video');
+  if (!video.videoWidth || !video.videoHeight) { toast('Camera is still starting'); return; }
+  guided.busy = true;
+  try {
+    const stage = root.querySelector('.guided-stage').getBoundingClientRect();
+    const fr = root.querySelector('.guided-frame').getBoundingClientRect();
+    const rect = guideCropRect({ width: stage.width, height: stage.height }, { width: video.videoWidth, height: video.videoHeight },
+      { left: fr.left - stage.left, top: fr.top - stage.top, width: fr.width, height: fr.height });
+    const max = 1920;
+    const s = Math.min(1, max / Math.max(rect.w, rect.h));
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(rect.w * s)); c.height = Math.max(1, Math.round(rect.h * s));
+    c.getContext('2d').drawImage(video, rect.x, rect.y, rect.w, rect.h, 0, 0, c.width, c.height);
+    const blob = await new Promise(res => c.toBlob(res, 'image/jpeg', 0.9));
+    stopGuidedCamera();
+    if (!blob) { toast('Could not capture the photo'); return; }
+    await handleFile(new File([blob], 'guided-scan.jpg', { type: 'image/jpeg' }));
+  } finally { guided.busy = false; }
+}
 
 boot();
 })();

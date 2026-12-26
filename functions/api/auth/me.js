@@ -8,11 +8,13 @@ export async function onRequestGet({ request, env }) {
   const s = await getSessionUser(request, env);
   if (s) {
     let defaultPublic = false;
+    let hideShowcaseOwner = false;
     try {
-      const row = await env.DB.prepare('SELECT default_public FROM users WHERE id = ?').bind(s.id).first();
+      const row = await env.DB.prepare('SELECT default_public, hide_showcase_owner FROM users WHERE id = ?').bind(s.id).first();
       defaultPublic = !!(row && row.default_public);
+      hideShowcaseOwner = !!(row && row.hide_showcase_owner);
     } catch {}
-    const user = { id: s.id, username: s.username, displayName: s.displayName, avatarUrl: s.avatarUrl, role: s.id === OWNER_ID ? 'owner' : 'member', isOwner: s.id === OWNER_ID, default_public: defaultPublic };
+    const user = { id: s.id, username: s.username, displayName: s.displayName, avatarUrl: s.avatarUrl, role: s.id === OWNER_ID ? 'owner' : 'member', isOwner: s.id === OWNER_ID, default_public: defaultPublic, hide_showcase_owner: hideShowcaseOwner };
     const ai_quota = await getAiQuotaStatus(env);
     // v20261225-19: true / false / null (unknown). Never fails the request.
     let in_discord_guild = null;
@@ -37,6 +39,11 @@ export async function onRequestPatch({ request, env }) {
   const s = await getSessionUser(request, env);
   if (!s) return fail(401, 'Sign in required');
   const b = await readJson(request, 2000);
+  // v20261225-31: per-user Showcase handle privacy, editable only by the signed-in user themself.
+  if (b && typeof b.hide_showcase_owner === 'boolean' && b.default_public === undefined) {
+    await env.DB.prepare('UPDATE users SET hide_showcase_owner = ? WHERE id = ?').bind(b.hide_showcase_owner ? 1 : 0, s.id).run();
+    return new Response(JSON.stringify({ ok: true, hide_showcase_owner: b.hide_showcase_owner }), { status: 200, headers });
+  }
   if (!b || typeof b.default_public !== 'boolean') return fail(400, 'default_public must be a boolean');
   await env.DB.prepare('UPDATE users SET default_public = ? WHERE id = ?').bind(b.default_public ? 1 : 0, s.id).run();
   return new Response(JSON.stringify({ ok: true, default_public: b.default_public }), { status: 200, headers });

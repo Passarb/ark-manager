@@ -1,6 +1,18 @@
 {
   "releases": [
     {
+      "version": "20261225-31",
+      "date": "December 25, 2026",
+      "title": "Guided camera scans, tribe ownership transfer, Showcase privacy & tribe servers",
+      "highlights": [
+        "Scan has a Guided Camera for phones: a live rear-camera viewfinder with QR-style corner brackets and Tooltip / Cryopod, Dino Inventory and Wide / Full frame shapes. Only the framed area is cropped and scanned, which uses fewer AI Neurons and keeps the stats sharper. If the camera isn't available, you can pick a photo instead.",
+        "On the Servers tab, Scan Server Info to Verify and ✓ Verified now line up across every server row, even for long names like NA-PVE-LostColony6254.",
+        "In My Tribes, the On: server list moved into the Manage panel, right before Tribe Name, so collapsed tribe rows stay compact. The tribe Owner can transfer ownership to another member, who becomes the Owner while the previous Owner becomes a Member. Tribe Name editing stays Owner-only.",
+        "Public Showcase cards now use the My Vault card style, with the same responsive grid as My Vault and Characters. The Manage button, map and server are gone from Showcase cards. In Account → Item Preferences you can hide your @handle on public Showcase cards. A tribe Owner can hide the tribe name by default, and any member can hide or show it on their own items. Hidden handles and tribe names are left out of the Showcase data for other players.",
+        "When a tribemate links a server to your tribe, that server now shows up on your Servers tab, marked as a tribe server, so you can favorite it right away. If the link is removed or you leave the tribe, servers you added or favorited yourself stay."
+      ]
+    },
+    {
       "version": "20261225-30",
       "date": "December 25, 2026",
       "title": "PC Dino Export (Steam & Xbox/Game Pass), compact Server rows, members-only Tribe Manage",

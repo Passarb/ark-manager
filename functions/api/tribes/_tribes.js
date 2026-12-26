@@ -11,14 +11,14 @@ export const inviteLink = (request, code) => `${new URL(request.url).origin}/joi
 // Every tribe the user belongs to.
 export async function memberships(env, userId) {
   return (await env.DB.prepare(
-    `SELECT m.tribe_id, m.role, m.joined_at, t.name, t.owner_id, t.environment, t.cluster_name, t.require_invite_approval
+    `SELECT m.tribe_id, m.role, m.joined_at, m.showcase_tribe_override, t.name, t.owner_id, t.environment, t.cluster_name, t.require_invite_approval, t.hide_tribe_on_showcase
      FROM tribe_memberships m JOIN tribes t ON t.id = m.tribe_id WHERE m.user_id = ? ORDER BY m.joined_at`
   ).bind(userId).all()).results;
 }
 export async function membershipOf(env, userId, tribeId) {
   if (!tribeId) return null;
   return env.DB.prepare(
-    `SELECT m.tribe_id, m.role, t.name, t.owner_id, t.environment, t.cluster_name, t.require_invite_approval
+    `SELECT m.tribe_id, m.role, m.showcase_tribe_override, t.name, t.owner_id, t.environment, t.cluster_name, t.require_invite_approval, t.hide_tribe_on_showcase
      FROM tribe_memberships m JOIN tribes t ON t.id = m.tribe_id WHERE m.user_id = ? AND m.tribe_id = ?`
   ).bind(userId, tribeId).first();
 }
@@ -46,7 +46,8 @@ async function tribeDetail(request, env, m) {
   }
   return {
     tribe: { id: m.tribe_id, name: m.name, owner_id: m.owner_id, my_role: m.role, environment: m.environment, cluster_name: m.cluster_name || null,
-      require_invite_approval: Number(m.require_invite_approval) ? 1 : 0, join_requests: m.role === 'Owner' ? await pendingJoinRequests(env, m.tribe_id) : [] },
+      require_invite_approval: Number(m.require_invite_approval) ? 1 : 0,
+      hide_tribe_on_showcase: Number(m.hide_tribe_on_showcase) ? 1 : 0, showcase_tribe_override: m.showcase_tribe_override === null || m.showcase_tribe_override === undefined ? null : Number(m.showcase_tribe_override), join_requests: m.role === 'Owner' ? await pendingJoinRequests(env, m.tribe_id) : [] },
     id: m.tribe_id, name: m.name, environment: m.environment, cluster_name: m.cluster_name || null, my_role: m.role,
     members, invites,
   };

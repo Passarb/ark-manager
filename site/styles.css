@@ -621,7 +621,7 @@ body.lightbox-open{overflow:hidden}
 @media (max-width:520px){.lightbox-tip{display:none}.lightbox.zoomed .lightbox-img{width:260%}}
 
 /* Servers tab + Server-first vault */
-/* v20261225-30: compact Tribe-style full-width horizontal Server rows */
+/* v20261225-31: compact Tribe-style full-width horizontal Server rows */
 .server-grid{display:flex;flex-direction:column;gap:10px;margin-bottom:18px}
 .server-card{border:1px solid var(--border);border-radius:14px;padding:10px 12px;background:var(--surface);display:flex;flex-direction:row;flex-wrap:wrap;align-items:center;gap:8px 14px;min-width:0}
 .server-card .row{gap:6px;flex-wrap:wrap}
@@ -813,3 +813,42 @@ select[data-bp-sort],select[data-bp-material]{min-width:0;max-width:100%}
 .discord-banner-x{background:none;border:0;color:#94a3b8;font-size:22px;line-height:1;cursor:pointer;padding:2px 6px}
 .discord-banner-x:hover{color:#e2e8f0}
 body.signed-out #discord-banner,body.auth-pending #discord-banner{display:none!important}
+
+/* v20261225-31: keep Scan Server Info to Verify / Verified aligned across Server rows */
+.server-line{display:flex;align-items:center;min-width:0}
+.server-line .server-head{flex:1 1 auto;min-width:0}
+@media (min-width:721px){.server-card{flex-wrap:nowrap}.server-actions{flex:0 1 auto}}
+.server-verify{flex:0 0 auto;display:flex;justify-content:flex-end;align-items:center;align-self:center}
+.server-verify .btn,.server-verify .pill{white-space:nowrap}
+@media (max-width:720px){
+  .server-verify{order:3;width:100%;justify-content:flex-start}
+  .server-verify:empty{display:none}
+}
+
+/* v20261225-31: Showcase uses the My Vault card style */
+.showcase-card .showcase-proof{margin-top:10px}
+.showcase-card .showcase-by{margin-top:4px}
+.showcase-actions .btn{max-width:100%}
+.tribe-on{flex-wrap:wrap}
+
+/* v20261225-31: guided camera viewfinder */
+body.guided-open{overflow:hidden}
+.guided-cam{position:fixed;inset:0;z-index:200;background:#000;display:flex;flex-direction:column;color:#e2e8f0}
+.guided-stage{position:relative;flex:1 1 auto;min-height:0;overflow:hidden;background:#000}
+.guided-video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.guided-frame{position:absolute;border-radius:14px;box-shadow:0 0 0 9999px rgba(0,0,0,.62);outline:1px solid rgba(34,211,238,.35)}
+.guided-frame i{position:absolute;width:34px;height:34px;border:4px solid #22d3ee;filter:drop-shadow(0 0 6px rgba(34,211,238,.9))}
+.guided-frame .tl{left:-2px;top:-2px;border-right:0;border-bottom:0;border-radius:12px 0 0 0}
+.guided-frame .tr{right:-2px;top:-2px;border-left:0;border-bottom:0;border-radius:0 12px 0 0}
+.guided-frame .bl{left:-2px;bottom:-2px;border-right:0;border-top:0;border-radius:0 0 0 12px}
+.guided-frame .br{right:-2px;bottom:-2px;border-left:0;border-top:0;border-radius:0 0 12px 0}
+.guided-hint{position:absolute;left:12px;right:12px;top:calc(env(safe-area-inset-top) + 12px);text-align:center;font-weight:700;font-size:14px;text-shadow:0 1px 4px #000;pointer-events:none}
+.guided-bar{flex:0 0 auto;padding:10px 12px calc(12px + env(safe-area-inset-bottom));background:#070b12;display:flex;flex-direction:column;gap:10px}
+.guided-presets{display:flex;gap:6px;justify-content:center;flex-wrap:wrap}
+.guided-presets .btn.on{border-color:#22d3ee;color:#a5f3fc;background:rgba(34,211,238,.12)}
+.guided-controls{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.guided-controls .btn{min-width:0}
+.guided-shutter{width:68px;height:68px;border-radius:50%;border:4px solid #e2e8f0;background:#22d3ee;box-shadow:0 0 0 4px rgba(34,211,238,.25);cursor:pointer;flex:0 0 auto}
+.guided-shutter:disabled{opacity:.4}
+.guided-error{text-align:center}
+.guided-error p{margin:0 0 8px}
